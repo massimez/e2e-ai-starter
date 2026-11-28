@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { publicWebEnv } from "@/env";
 import { client, parseApiResponse } from "./api-client";
+import { registerServiceWorker } from "./service-worker";
 
 export interface NotificationPreferenceRecord {
 	category: NotificationCategory;
@@ -39,22 +40,9 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 	return output;
 }
 
-async function getActiveSwRegistration(): Promise<ServiceWorkerRegistration | null> {
-	const registrations = await navigator.serviceWorker.getRegistrations();
-	const matched = registrations.find((reg) =>
-		reg.active?.scriptURL.endsWith("/sw.js")
-	);
-	if (matched) {
-		return matched;
-	}
-	return (await navigator.serviceWorker.getRegistration("/sw.js")) ?? null;
-}
-
 async function subscribeBrowserPush(vapidPublicKey: string): Promise<string> {
-	const registration = await navigator.serviceWorker.register("/sw.js", {
-		scope: "/",
-	});
-	await navigator.serviceWorker.ready;
+	await registerServiceWorker();
+	const registration = await navigator.serviceWorker.ready;
 
 	const existing = await registration.pushManager.getSubscription();
 	const subscription =
@@ -87,7 +75,7 @@ async function subscribeBrowserPush(vapidPublicKey: string): Promise<string> {
 async function unsubscribeBrowserPush(
 	fallbackEndpoint: string | null
 ): Promise<void> {
-	const registration = await getActiveSwRegistration();
+	const registration = await navigator.serviceWorker.getRegistration("/");
 	const subscription = await registration?.pushManager.getSubscription();
 	const endpoint = subscription?.endpoint ?? fallbackEndpoint;
 
@@ -224,7 +212,7 @@ export function usePushNotifications() {
 		}
 
 		try {
-			const registration = await getActiveSwRegistration();
+			const registration = await navigator.serviceWorker.getRegistration("/");
 			const subscription = registration
 				? await registration.pushManager.getSubscription()
 				: null;
