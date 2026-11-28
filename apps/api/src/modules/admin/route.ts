@@ -4,6 +4,7 @@ import { platformAdminMiddleware } from "../../middleware/platform-admin";
 import { rateLimiter } from "../../middleware/rate-limiter";
 import { requireTrustedOrigin } from "../../middleware/request-guards";
 import { adminAuditRoutes } from "./audit/route";
+import { adminBillingRoutes } from "./billing/route";
 import { adminOrganizationsRoutes } from "./organizations/route";
 import { adminOverviewRoutes } from "./overview/route";
 import { adminSystemRoutes } from "./system/route";
@@ -39,5 +40,6 @@ export const adminRoutes = createRouter()
 	.route("/overview", adminOverviewRoutes)
 	.route("/users", adminUsersRoutes)
 	.route("/organizations", adminOrganizationsRoutes)
+	.route("/billing", adminBillingRoutes)
 	.route("/audit", adminAuditRoutes)
 	.route("/system", adminSystemRoutes);

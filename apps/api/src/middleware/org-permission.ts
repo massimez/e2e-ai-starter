@@ -7,6 +7,12 @@ import { createMiddleware } from "hono/factory";
 import { auth } from "../lib/auth/index";
 import { type AppEnv, createErrorResponse } from "../lib/create-hono-app";
 
+interface ParsedPermission {
+	action: string;
+	permission: string;
+	resource: string;
+}
+
 function extractOrgActorOrErrorResponse(
 	c: Context<AppEnv>
 ):
@@ -50,16 +56,80 @@ function extractOrgActorOrErrorResponse(
 	return { ok: true, organizationId, userId };
 }
 
+async function checkSingleOrgPermission(
+	c: Context<AppEnv>,
+	organizationId: string,
+	{ action, permission, resource }: ParsedPermission
+): Promise<boolean> {
+	let allowed = false;
+	try {
+		const result = await auth.api.hasPermission({
+			body: {
+				organizationId,
+				permissions: {
+					[resource]: [action],
+				},
+			},
+			headers: c.req.raw.headers,
+		});
+		allowed = Boolean(result?.success);
+	} catch {
+		allowed = false;
+	}
+	if (!allowed) {
+		return false;
+	}
+	const currentCache = c.get("permissionCache") ?? new Set<string>();
+	currentCache.add(permission);
+	c.set("permissionCache", currentCache);
+	return true;
+}
+
+function checkAnySequentially(
+	c: Context<AppEnv>,
+	organizationId: string,
+	permissions: readonly ParsedPermission[],
+	index = 0
+): Promise<boolean> {
+	const item = permissions[index];
+	if (!item) {
+		return Promise.resolve(false);
+	}
+	return checkSingleOrgPermission(c, organizationId, item).then((allowed) =>
+		allowed
+			? true
+			: checkAnySequentially(c, organizationId, permissions, index + 1)
+	);
+}
+
 export function hasOrgPermission(requiredPermission: string) {
+	return hasAnyOrgPermission([requiredPermission]);
+}
+
+export function hasAnyOrgPermission(requiredPermissions: readonly string[]) {
+	const parsed: ParsedPermission[] = [];
+	let hasInvalidFormat = false;
+	for (const permission of requiredPermissions) {
+		const [resource, action] = permission.split(":");
+		if (!(resource && action)) {
+			hasInvalidFormat = true;
+			break;
+		}
+		parsed.push({ action, permission, resource });
+	}
+
+	const [first] = parsed;
+	const deniedMessage =
+		parsed.length === 1 && first
+			? `You do not have permission to ${first.action} ${first.resource}`
+			: `You do not have permission (${requiredPermissions.join(" or ")})`;
+
 	return createMiddleware<AppEnv>(async (c, next) => {
 		const actor = extractOrgActorOrErrorResponse(c);
 		if (!actor.ok) {
 			return actor.response;
 		}
-		const { organizationId } = actor;
-
-		const [resource, action] = requiredPermission.split(":");
-		if (!(resource && action)) {
+		if (hasInvalidFormat) {
 			return c.json(
 				createErrorResponse(
 					"ValidationError",
@@ -76,45 +146,18 @@ export function hasOrgPermission(requiredPermission: string) {
 			);
 		}
 
-		let cache = c.get("permissionCache");
-		if (cache?.has(requiredPermission)) {
+		const existingCache = c.get("permissionCache");
+		if (parsed.some(({ permission }) => existingCache?.has(permission))) {
 			await next();
 			return;
 		}
 
-		let allowed = false;
-		try {
-			const result = await auth.api.hasPermission({
-				body: {
-					organizationId,
-					permissions: {
-						[resource]: [action],
-					},
-				},
-				headers: c.req.raw.headers,
-			});
-			allowed = Boolean(result?.success);
-		} catch {
-			allowed = false;
+		if (await checkAnySequentially(c, actor.organizationId, parsed)) {
+			await next();
+			return;
 		}
 
-		if (!allowed) {
-			return c.json(
-				createErrorResponse(
-					"Forbidden",
-					`You do not have permission to ${action} ${resource}`
-				),
-				403
-			);
-		}
-
-		if (!cache) {
-			cache = new Set<string>();
-			c.set("permissionCache", cache);
-		}
-		cache.add(requiredPermission);
-
-		await next();
+		return c.json(createErrorResponse("Forbidden", deniedMessage), 403);
 	});
 }
 

@@ -4,6 +4,7 @@ import { rateLimiter } from "./middleware/rate-limiter";
 import { adminRoutes } from "./modules/admin/route";
 import { aiRoutes } from "./modules/ai/route";
 import { authRoutes } from "./modules/auth/route";
+import { billingRoutes } from "./modules/billing/route";
 import { healthRoutes } from "./modules/health/route";
 import { notificationRoutes } from "./modules/notification/route";
 import { organizationRoutes } from "./modules/organization/route";
@@ -29,6 +30,7 @@ export const app = createApp()
 	.route("/auth", authRoutes)
 	.route("/ai", aiRoutes)
 	.route("/admin", adminRoutes)
+	.route("/billing", billingRoutes)
 	.route("/organizations", organizationRoutes)
 	.route("/storage", storageRoutes)
 	.route("/notifications", notificationRoutes);

@@ -5,7 +5,7 @@ import {
 	walletEntry,
 	workspaceWallet,
 } from "@workspace/db/schema";
-import { and, desc, eq, lt, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
 	AppError,
@@ -29,45 +29,22 @@ type WalletEntryInput = Pick<
 
 type WalletTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-const MAX_BALANCE = 2_147_483_647;
+export type WalletTx = WalletTransaction;
+
+export const MAX_WALLET_BALANCE = 2_147_483_647;
 const SPEND_OPERATION_PREFIX = "spend:";
 const REVERSAL_OPERATION_PREFIX = "reversal:";
+const PURCHASE_OPERATION_PREFIX = "purchase:";
 const reversalEntry = alias(walletEntry, "reversal_entry");
 
-function findCharges(
-	database: Database,
-	organizationId: string,
-	...filters: SQL[]
-) {
-	return database
-		.select({
-			actorEmail: user.email,
-			actorId: walletEntry.actorId,
-			createdAt: walletEntry.createdAt,
-			delta: walletEntry.delta,
-			entryId: walletEntry.id,
-			requestId: walletEntry.requestId,
-			reversalEntryId: reversalEntry.id,
-		})
-		.from(walletEntry)
-		.leftJoin(user, eq(user.id, walletEntry.actorId))
-		.leftJoin(
-			reversalEntry,
-			and(
-				eq(reversalEntry.organizationId, walletEntry.organizationId),
-				eq(
-					reversalEntry.operationKey,
-					sql`${REVERSAL_OPERATION_PREFIX}::text || ${walletEntry.id}::text`
-				)
-			)
+function reversalJoinCondition() {
+	return and(
+		eq(reversalEntry.organizationId, walletEntry.organizationId),
+		eq(
+			reversalEntry.operationKey,
+			sql`${REVERSAL_OPERATION_PREFIX}::text || ${walletEntry.id}::text`
 		)
-		.where(
-			and(
-				eq(walletEntry.organizationId, organizationId),
-				lt(walletEntry.delta, 0),
-				...filters
-			)
-		);
+	);
 }
 
 function insufficientCredits() {
@@ -78,25 +55,64 @@ function insufficientCredits() {
 	);
 }
 
+async function lockWalletForUpdate(
+	tx: WalletTransaction,
+	organizationId: string,
+	createIfMissing: boolean
+) {
+	const [existingWallet] = await tx
+		.select()
+		.from(workspaceWallet)
+		.where(eq(workspaceWallet.organizationId, organizationId))
+		.for("update");
+	if (existingWallet || !createIfMissing) {
+		return existingWallet ?? null;
+	}
+
+	await tx
+		.insert(workspaceWallet)
+		.values({ organizationId })
+		.onConflictDoNothing({ target: workspaceWallet.organizationId });
+
+	const [createdWallet] = await tx
+		.select()
+		.from(workspaceWallet)
+		.where(eq(workspaceWallet.organizationId, organizationId))
+		.for("update");
+	return createdWallet ?? null;
+}
+
 async function applyEntryInTx(
 	tx: WalletTransaction,
 	wallet: typeof workspaceWallet.$inferSelect,
 	input: WalletEntryInput
 ) {
-	const [existing] = await tx
-		.select({
-			delta: walletEntry.delta,
-			id: walletEntry.id,
-			reason: walletEntry.reason,
+	const entryId = crypto.randomUUID();
+	const [inserted] = await tx
+		.insert(walletEntry)
+		.values({ ...input, id: entryId })
+		.onConflictDoNothing({
+			target: [walletEntry.organizationId, walletEntry.operationKey],
 		})
-		.from(walletEntry)
-		.where(
-			and(
-				eq(walletEntry.organizationId, input.organizationId),
-				eq(walletEntry.operationKey, input.operationKey)
-			)
-		);
-	if (existing) {
+		.returning({ id: walletEntry.id });
+
+	if (!inserted) {
+		const [existing] = await tx
+			.select({
+				delta: walletEntry.delta,
+				id: walletEntry.id,
+				reason: walletEntry.reason,
+			})
+			.from(walletEntry)
+			.where(
+				and(
+					eq(walletEntry.organizationId, input.organizationId),
+					eq(walletEntry.operationKey, input.operationKey)
+				)
+			);
+		if (!existing) {
+			throw new AppError("Failed to record wallet ledger entry", 500);
+		}
 		if (
 			input.kind === "grant" &&
 			(existing.delta !== input.delta || existing.reason !== input.reason)
@@ -112,43 +128,146 @@ async function applyEntryInTx(
 	if (balance < 0) {
 		throw insufficientCredits();
 	}
-	if (balance > MAX_BALANCE) {
+	if (balance > MAX_WALLET_BALANCE) {
 		throw new ConflictError(
 			"The workspace wallet has reached its credit limit"
 		);
 	}
 
-	const entryId = crypto.randomUUID();
-	await tx.insert(walletEntry).values({ ...input, id: entryId });
 	await tx
 		.update(workspaceWallet)
 		.set({ balance })
 		.where(eq(workspaceWallet.organizationId, input.organizationId));
-	return { applied: true, entryId };
+	return { applied: true, entryId: inserted.id };
 }
 
-async function postEntry(database: Database, input: WalletEntryInput) {
-	return await database.transaction(async (tx) => {
-		if (input.kind === "grant") {
-			await tx
-				.insert(workspaceWallet)
-				.values({ organizationId: input.organizationId })
-				.onConflictDoNothing({ target: workspaceWallet.organizationId });
-		}
+async function postEntryInTx(tx: WalletTransaction, input: WalletEntryInput) {
+	const createIfMissing = input.kind === "grant" || input.kind === "purchase";
+	const wallet = await lockWalletForUpdate(
+		tx,
+		input.organizationId,
+		createIfMissing
+	);
+	if (!wallet) {
+		throw input.delta < 0
+			? insufficientCredits()
+			: new NotFoundError("Workspace wallet");
+	}
+	return await applyEntryInTx(tx, wallet, input);
+}
 
-		const [wallet] = await tx
-			.select()
-			.from(workspaceWallet)
-			.where(eq(workspaceWallet.organizationId, input.organizationId))
-			.for("update");
-		if (!wallet) {
-			throw input.delta < 0
-				? insufficientCredits()
-				: new NotFoundError("Workspace wallet");
-		}
-
-		return await applyEntryInTx(tx, wallet, input);
+export async function creditPurchaseInTx(
+	tx: WalletTransaction,
+	params: {
+		actorId?: string | null;
+		credits: number;
+		orderId: string;
+		organizationId: string;
+		reason: string;
+	}
+) {
+	return await postEntryInTx(tx, {
+		actorId: params.actorId ?? null,
+		delta: params.credits,
+		kind: "purchase",
+		operationKey: PURCHASE_OPERATION_PREFIX + params.orderId.toLowerCase(),
+		organizationId: params.organizationId,
+		reason: params.reason,
 	});
+}
+
+export async function clawbackCreditsInTx(
+	tx: WalletTransaction,
+	params: {
+		credits: number;
+		operationKey: string;
+		organizationId: string;
+		reason: string;
+	}
+): Promise<{
+	applied: boolean;
+	clawedBack: number;
+	entryId: string | null;
+	shortfall: number;
+}> {
+	const wallet = await lockWalletForUpdate(tx, params.organizationId, false);
+	if (!wallet) {
+		return {
+			applied: true,
+			clawedBack: 0,
+			entryId: null,
+			shortfall: params.credits,
+		};
+	}
+
+	const clawedBack = Math.min(wallet.balance, params.credits);
+	const shortfall = params.credits - clawedBack;
+	if (clawedBack <= 0) {
+		const [existing] = await tx
+			.select({ delta: walletEntry.delta, id: walletEntry.id })
+			.from(walletEntry)
+			.where(
+				and(
+					eq(walletEntry.organizationId, params.organizationId),
+					eq(walletEntry.operationKey, params.operationKey)
+				)
+			);
+		if (existing) {
+			const alreadyClawedBack = Math.abs(existing.delta);
+			return {
+				applied: false,
+				clawedBack: alreadyClawedBack,
+				entryId: existing.id,
+				shortfall: Math.max(0, params.credits - alreadyClawedBack),
+			};
+		}
+		return { applied: true, clawedBack: 0, entryId: null, shortfall };
+	}
+
+	const [inserted] = await tx
+		.insert(walletEntry)
+		.values({
+			actorId: null,
+			delta: -clawedBack,
+			id: crypto.randomUUID(),
+			kind: "refund_clawback",
+			operationKey: params.operationKey,
+			organizationId: params.organizationId,
+			reason: params.reason,
+		})
+		.onConflictDoNothing({
+			target: [walletEntry.organizationId, walletEntry.operationKey],
+		})
+		.returning({ id: walletEntry.id });
+
+	if (!inserted) {
+		const [existing] = await tx
+			.select({ delta: walletEntry.delta, id: walletEntry.id })
+			.from(walletEntry)
+			.where(
+				and(
+					eq(walletEntry.organizationId, params.organizationId),
+					eq(walletEntry.operationKey, params.operationKey)
+				)
+			);
+		if (!existing) {
+			throw new AppError("Failed to record wallet clawback entry", 500);
+		}
+		const alreadyClawedBack = Math.abs(existing.delta);
+		return {
+			applied: false,
+			clawedBack: alreadyClawedBack,
+			entryId: existing.id,
+			shortfall: Math.max(0, params.credits - alreadyClawedBack),
+		};
+	}
+
+	await tx
+		.update(workspaceWallet)
+		.set({ balance: wallet.balance - clawedBack })
+		.where(eq(workspaceWallet.organizationId, params.organizationId));
+
+	return { applied: true, clawedBack, entryId: inserted.id, shortfall };
 }
 
 export function createWalletService(database: Database = db) {
@@ -158,15 +277,26 @@ export function createWalletService(database: Database = db) {
 			operationId: string;
 			organizationId: string;
 		}) {
-			const [charge] = await findCharges(
-				database,
-				params.organizationId,
-				eq(
-					walletEntry.operationKey,
-					SPEND_OPERATION_PREFIX + params.operationId
-				),
-				eq(walletEntry.actorId, params.actorId)
-			).limit(1);
+			const [charge] = await database
+				.select({
+					requestId: walletEntry.requestId,
+					reversalEntryId: reversalEntry.id,
+				})
+				.from(walletEntry)
+				.leftJoin(reversalEntry, reversalJoinCondition())
+				.where(
+					and(
+						eq(walletEntry.organizationId, params.organizationId),
+						eq(walletEntry.kind, "workspace_brief"),
+						lt(walletEntry.delta, 0),
+						eq(
+							walletEntry.operationKey,
+							SPEND_OPERATION_PREFIX + params.operationId
+						),
+						eq(walletEntry.actorId, params.actorId)
+					)
+				)
+				.limit(1);
 			if (!charge) {
 				return { requestId: null, status: "not_recorded" } as const;
 			}
@@ -177,11 +307,27 @@ export function createWalletService(database: Database = db) {
 		},
 
 		async findChargesByRequestId(organizationId: string, requestId: string) {
-			return await findCharges(
-				database,
-				organizationId,
-				eq(walletEntry.requestId, requestId)
-			)
+			return await database
+				.select({
+					actorEmail: user.email,
+					actorId: walletEntry.actorId,
+					createdAt: walletEntry.createdAt,
+					delta: walletEntry.delta,
+					entryId: walletEntry.id,
+					requestId: walletEntry.requestId,
+					reversalEntryId: reversalEntry.id,
+				})
+				.from(walletEntry)
+				.leftJoin(user, eq(user.id, walletEntry.actorId))
+				.leftJoin(reversalEntry, reversalJoinCondition())
+				.where(
+					and(
+						eq(walletEntry.organizationId, organizationId),
+						eq(walletEntry.kind, "workspace_brief"),
+						lt(walletEntry.delta, 0),
+						eq(walletEntry.requestId, requestId)
+					)
+				)
 				.orderBy(desc(walletEntry.createdAt), desc(walletEntry.id))
 				.limit(50);
 		},
@@ -230,14 +376,16 @@ export function createWalletService(database: Database = db) {
 			reason: string;
 		}) {
 			try {
-				return await postEntry(database, {
-					actorId: params.actorId,
-					delta: params.credits,
-					kind: "grant",
-					operationKey: `grant:${params.operationId}`,
-					organizationId: params.organizationId,
-					reason: params.reason,
-				});
+				return await database.transaction((tx) =>
+					postEntryInTx(tx, {
+						actorId: params.actorId,
+						delta: params.credits,
+						kind: "grant",
+						operationKey: `grant:${params.operationId}`,
+						organizationId: params.organizationId,
+						reason: params.reason,
+					})
+				);
 			} catch (error) {
 				if (isPgErrorCode(error, "23503")) {
 					throw new NotFoundError("Organization or grant actor", {
@@ -253,14 +401,16 @@ export function createWalletService(database: Database = db) {
 			operationId: string;
 			organizationId: string;
 		}) {
-			const entry = await postEntry(database, {
-				actorId: params.actorId,
-				delta: -WORKSPACE_BRIEF_CREDIT_COST,
-				kind: "workspace_brief",
-				operationKey: SPEND_OPERATION_PREFIX + params.operationId,
-				organizationId: params.organizationId,
-				requestId: params.operationId,
-			});
+			const entry = await database.transaction((tx) =>
+				postEntryInTx(tx, {
+					actorId: params.actorId,
+					delta: -WORKSPACE_BRIEF_CREDIT_COST,
+					kind: "workspace_brief",
+					operationKey: SPEND_OPERATION_PREFIX + params.operationId,
+					organizationId: params.organizationId,
+					requestId: params.operationId,
+				})
+			);
 			if (!entry.applied) {
 				throw new ConflictError(
 					"This AI request was already charged or reversed",
@@ -279,11 +429,11 @@ export function createWalletService(database: Database = db) {
 			reason: string;
 		}) {
 			return await database.transaction(async (tx) => {
-				const [wallet] = await tx
-					.select()
-					.from(workspaceWallet)
-					.where(eq(workspaceWallet.organizationId, params.organizationId))
-					.for("update");
+				const wallet = await lockWalletForUpdate(
+					tx,
+					params.organizationId,
+					false
+				);
 				if (!wallet) {
 					throw new NotFoundError("Wallet charge");
 				}
@@ -295,6 +445,7 @@ export function createWalletService(database: Database = db) {
 						and(
 							eq(walletEntry.organizationId, params.organizationId),
 							eq(walletEntry.id, params.entryId),
+							eq(walletEntry.kind, "workspace_brief"),
 							lt(walletEntry.delta, 0)
 						)
 					);

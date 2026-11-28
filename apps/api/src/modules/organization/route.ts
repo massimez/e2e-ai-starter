@@ -9,6 +9,7 @@ import { NotFoundError } from "../../lib/errors";
 import { getActiveOrgContext } from "../../lib/tenant";
 import { authMiddleware } from "../../middleware/auth";
 import {
+	hasAnyOrgPermission,
 	hasOrgPermission,
 	requireOrgOwner,
 } from "../../middleware/org-permission";
@@ -63,13 +64,17 @@ export const organizationRoutes = createRouter()
 		}
 		return c.json(createSuccessResponse(org));
 	})
-	.get("/current/wallet", hasOrgPermission("ai:read"), async (c) => {
-		const { organizationId } = getActiveOrgContext(c);
-		c.header("Cache-Control", "no-store");
-		return c.json(
-			createSuccessResponse(await walletService.getWallet(organizationId))
-		);
-	})
+	.get(
+		"/current/wallet",
+		hasAnyOrgPermission(["ai:read", "billing:read"]),
+		async (c) => {
+			const { organizationId } = getActiveOrgContext(c);
+			c.header("Cache-Control", "no-store");
+			return c.json(
+				createSuccessResponse(await walletService.getWallet(organizationId))
+			);
+		}
+	)
 
 	// Update current active organization profile
 	.patch(

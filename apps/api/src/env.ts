@@ -13,12 +13,26 @@ import { z } from "zod";
 const DEFAULT_DEV_SECRET =
 	"default_development_secret_key_32_characters_minimum";
 const MODEL_ID_REGEX = /^[a-z0-9-]+\/.+$/iu;
+const ISO_CURRENCY_REGEX = /^[a-z]{3}$/u;
+const KNOWN_BILLING_PROVIDERS = new Set(["mock", "stripe"]);
 
 function parseCsvList(raw: string): string[] {
 	return raw
 		.split(",")
 		.map((item) => item.trim())
 		.filter(Boolean);
+}
+
+function parseBillingProvidersCsv(raw: string): string[] {
+	const unique = new Set<string>();
+	for (const entry of parseCsvList(raw)) {
+		const normalized = entry.toLowerCase();
+		if (normalized === "disabled" || normalized === "none") {
+			continue;
+		}
+		unique.add(normalized);
+	}
+	return [...unique];
 }
 
 function isValidHttpUrl(value: string): boolean {
@@ -58,6 +72,7 @@ function validateProductionEnv(
 	data: {
 		BETTER_AUTH_SECRET: string;
 		BETTER_AUTH_URL: string;
+		BILLING_PUBLIC_APP_URL: string | undefined;
 		CORS_ORIGIN: string;
 		DATABASE_SSL: boolean;
 		DATABASE_URL: string;
@@ -104,6 +119,18 @@ function validateProductionEnv(
 			message:
 				"CORS_ORIGIN entries must use https:// in production (except localhost/127.0.0.1).",
 			path: ["CORS_ORIGIN"],
+		});
+	}
+
+	if (
+		data.BILLING_PUBLIC_APP_URL &&
+		!isHttpsOrLocalUrl(data.BILLING_PUBLIC_APP_URL)
+	) {
+		ctx.addIssue({
+			code: "custom",
+			message:
+				"BILLING_PUBLIC_APP_URL must use https:// in production (except localhost/127.0.0.1).",
+			path: ["BILLING_PUBLIC_APP_URL"],
 		});
 	}
 
@@ -256,6 +283,12 @@ function createApiEnvSchema(rawInput: Record<string, string | undefined>) {
 				.positive()
 				.max(2000)
 				.default(768),
+			// Self-serve billing (disabled by default for zero-config local dev)
+			BILLING_PROVIDERS: z.string().trim().default(""),
+			BILLING_PUBLIC_APP_URL: optionalUrlSchema,
+			BILLING_STRIPE_CURRENCIES: z.string().trim().default("usd,eur"),
+			STRIPE_SECRET_KEY: optionalTrimmedStringSchema,
+			STRIPE_WEBHOOK_SECRET: optionalTrimmedStringSchema,
 		})
 		.superRefine((data, ctx) => {
 			if (
@@ -270,8 +303,55 @@ function createApiEnvSchema(rawInput: Record<string, string | undefined>) {
 				});
 			}
 
+			const billingProviders = parseBillingProvidersCsv(data.BILLING_PROVIDERS);
+			const invalidBillingProviders = billingProviders.filter(
+				(name) => !KNOWN_BILLING_PROVIDERS.has(name)
+			);
+			if (invalidBillingProviders.length > 0) {
+				ctx.addIssue({
+					code: "custom",
+					message: `Unknown BILLING_PROVIDERS entries: ${invalidBillingProviders.join(", ")}.`,
+					path: ["BILLING_PROVIDERS"],
+				});
+			}
+
+			const stripeCurrencies = parseCsvList(data.BILLING_STRIPE_CURRENCIES).map(
+				(currency) => currency.toLowerCase()
+			);
+			if (
+				stripeCurrencies.length === 0 ||
+				stripeCurrencies.some((currency) => !ISO_CURRENCY_REGEX.test(currency))
+			) {
+				ctx.addIssue({
+					code: "custom",
+					message:
+						"BILLING_STRIPE_CURRENCIES must be comma-separated 3-letter ISO currency codes (e.g. usd,eur).",
+					path: ["BILLING_STRIPE_CURRENCIES"],
+				});
+			}
+
+			if (
+				billingProviders.includes("stripe") &&
+				!(data.STRIPE_SECRET_KEY && data.STRIPE_WEBHOOK_SECRET)
+			) {
+				ctx.addIssue({
+					code: "custom",
+					message:
+						'STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are required when "stripe" is enabled in BILLING_PROVIDERS.',
+					path: ["BILLING_PROVIDERS"],
+				});
+			}
+
 			if (data.NODE_ENV !== "production") {
 				return;
+			}
+
+			if (billingProviders.includes("mock")) {
+				ctx.addIssue({
+					code: "custom",
+					message: 'BILLING_PROVIDERS must not include "mock" in production.',
+					path: ["BILLING_PROVIDERS"],
+				});
 			}
 
 			validateProductionEnv(data, rawInput, ctx);
@@ -292,11 +372,25 @@ export function parseApiEnv(
 	}
 
 	const rawEnv = parsed.data;
+	const corsOrigins = parseCsvList(rawEnv.CORS_ORIGIN).map(
+		(origin) => new URL(origin).origin
+	);
 	return {
 		...rawEnv,
-		CORS_ORIGINS: parseCsvList(rawEnv.CORS_ORIGIN).map(
-			(origin) => new URL(origin).origin
+		BILLING_APP_ORIGIN: rawEnv.BILLING_PUBLIC_APP_URL
+			? new URL(rawEnv.BILLING_PUBLIC_APP_URL).origin
+			: (corsOrigins[0] ?? "http://localhost:3000"),
+		BILLING_ENABLED_PROVIDERS: parseBillingProvidersCsv(
+			rawEnv.BILLING_PROVIDERS
 		),
+		BILLING_STRIPE_CURRENCIES_LIST: Array.from(
+			new Set(
+				parseCsvList(rawEnv.BILLING_STRIPE_CURRENCIES).map((currency) =>
+					currency.toLowerCase()
+				)
+			)
+		),
+		CORS_ORIGINS: corsOrigins,
 		ENCRYPTION_SECRET: rawEnv.ENCRYPTION_SECRET ?? rawEnv.BETTER_AUTH_SECRET,
 		TRUSTED_PROXY_CIDRS_LIST: parseCsvList(rawEnv.TRUSTED_PROXY_CIDRS),
 		TURNSTILE_ALLOWED_HOSTNAMES_LIST: parseCsvList(
