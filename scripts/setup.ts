@@ -9,6 +9,7 @@ const ROOT_DIR = resolve(import.meta.dirname, "..");
 const APP_CONFIG_PATH = resolve(ROOT_DIR, "packages/shared/src/config.ts");
 const PACKAGE_JSON_PATH = resolve(ROOT_DIR, "package.json");
 const ICON_SVG_PATH = resolve(ROOT_DIR, "apps/web/src/app/icon.svg");
+const SERVICE_WORKER_PATH = resolve(ROOT_DIR, "apps/web/public/sw.js");
 const ENV_EXAMPLE_PATH = resolve(ROOT_DIR, ".env.example");
 const ENV_PATH = resolve(ROOT_DIR, ".env");
 const WEB_ENV_EXAMPLE_PATH = resolve(ROOT_DIR, "apps/web/.env.example");
@@ -19,6 +20,7 @@ const VALID_SLUG_REGEX = /^[a-z][a-z0-9-]{1,39}$/u;
 const NON_ALNUM_REGEX = /[^a-z0-9]+/gu;
 const EDGE_HYPHEN_REGEX = /^-+|-+$/gu;
 const SVG_TITLE_REGEX = /<title>.*?<\/title>/su;
+const SW_CACHE_PREFIX_REGEX = /^const OFFLINE_CACHE_PREFIX = "[^"]+";$/mu;
 const DATABASE_URL_LINE_REGEX = /^DATABASE_URL=.*$/mu;
 const AUTH_SECRET_LINE_REGEX = /^BETTER_AUTH_SECRET=.*$/mu;
 const REDIS_PREFIX_LINE_REGEX = /^REDIS_PREFIX=.*$/mu;
@@ -130,6 +132,17 @@ export const APP_CONFIG = {
 	tagline: "Multi-Tenant Next.js, Hono, Drizzle & Mastra AI Starter",
 } as const;
 `;
+}
+
+export function renderServiceWorkerSource(
+	source: string,
+	targets: TemplateTargets
+): string {
+	const serializedPrefix = JSON.stringify(`${targets.slug}-offline-`);
+	return source.replace(
+		SW_CACHE_PREFIX_REGEX,
+		() => `const OFFLINE_CACHE_PREFIX = ${serializedPrefix};`
+	);
 }
 
 export function renderTemplateEnv(
@@ -250,6 +263,11 @@ async function main(): Promise<void> {
 		SVG_TITLE_REGEX,
 		() => `<title>${escapedSvgTitle}</title>`
 	);
+	const serviceWorkerRaw = await readFile(SERVICE_WORKER_PATH, "utf8");
+	const nextServiceWorker = renderServiceWorkerSource(
+		serviceWorkerRaw,
+		targets
+	);
 
 	const nextAppConfig = buildAppConfigSource(targets);
 	const envExampleRaw = await readFile(ENV_EXAMPLE_PATH, "utf8");
@@ -277,6 +295,7 @@ async function main(): Promise<void> {
 	await writeFile(PACKAGE_JSON_PATH, nextPackageJson, "utf8");
 	await writeFile(APP_CONFIG_PATH, nextAppConfig, "utf8");
 	await writeFile(ICON_SVG_PATH, nextIconSvg, "utf8");
+	await writeFile(SERVICE_WORKER_PATH, nextServiceWorker, "utf8");
 
 	if (shouldWriteEnv) {
 		await writeFile(ENV_PATH, nextEnv, "utf8");
