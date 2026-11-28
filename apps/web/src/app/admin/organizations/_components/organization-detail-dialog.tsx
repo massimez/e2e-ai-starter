@@ -1,5 +1,6 @@
 "use client";
 
+import { formatBytes } from "@workspace/shared/storage";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -23,7 +24,7 @@ import {
 	useGrantAdminWorkspaceCredits,
 	useUpdateAdminOrganizationStorageLimit,
 } from "@/lib/admin-hooks";
-import { formatBytes, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { WalletChargeLookup } from "./wallet-charge-lookup";
 
 const MB = 1024 * 1024;

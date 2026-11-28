@@ -1,5 +1,6 @@
 "use client";
 
+import { formatBytes } from "@workspace/shared/storage";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
@@ -21,7 +22,7 @@ import { Eye, RefreshCw, Search } from "lucide-react";
 import { useId, useState } from "react";
 import { AdminTableFrame } from "@/app/admin/_components/admin-table-frame";
 import { useAdminOrganizations } from "@/lib/admin-hooks";
-import { formatBytes, formatUtcDate } from "@/lib/format";
+import { formatUtcDate } from "@/lib/format";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { OrganizationDetailDialog } from "./_components/organization-detail-dialog";
 
