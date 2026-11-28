@@ -1,32 +1,47 @@
 # Roadmap & TODO
 
-## 1. User / Workspace AI Wallet & Token Top-Up Billing
+## 1. First release and agency pilot
 
-Enable prepaid credit/token balances so users or organizations can top up their wallet and spend balance on AI chat, embeddings, and workflow runs.
+- [ ] **Cited document Q&A.** Reuse [workspace document search](packages/ai-core/src/mastra/tools/workspace-knowledge-tool.ts). Show the supporting excerpt and a link to the private file in chat. Verify that citations respect workspace and file permissions.
+- [ ] **Document indexing status.** Show which files are ready for AI search and which failed, with an actionable reason and a retry using the existing index action. Keep the file available after an indexing failure.
+- [ ] **Document Q&A regression cases.** Use the two demo workspaces as fixtures and extend the [existing grounding checks](packages/ai-core/src/mastra/evals/workspace-scorers.ts). Check correct citations, an honest response when the documents lack an answer, and isolation between workspaces.
+- [ ] **Two-workspace demo.** Seed two fictional clients and sample documents in a demo environment. Show the upload, ask, and verify flow in a short walkthrough. Link the walkthrough and quickstart from the homepage and README.
+- [ ] **Fresh-install browser smoke test.** Follow the public quickstart from a clean checkout. Cover sign-in, workspace creation, the first AI workflow with a deterministic response, and separation between the two sample workspaces. Add the test to [CI](.github/workflows/ci.yml).
+- [ ] **One verified deployment path.** Use the existing Dockerfiles. Document environment variables, service dependencies, migrations, health checks, backup and restore, and a smoke test. Add a deploy button once the runbook works from an empty account.
+- [ ] **Production alerts.** Use the [existing health and queue checks](apps/api/src/modules/admin/system/service.ts) and logs to alert the operator on outages, failed worker jobs, and sustained AI errors. Verify delivery during the deployment rehearsal.
+- [ ] **Open Graph and social previews.** Reuse the existing [share image](apps/web/src/app/opengraph-image.tsx). Give the homepage and future public pricing and guide pages accurate titles, descriptions, canonical URLs, and Open Graph and X card images with alt text. Verify the generated tags and image URLs on the deployed domain.
+- [ ] **Search indexing.** Keep the [sitemap](apps/web/src/app/sitemap.ts) limited to canonical public pages and verify it in Search Console. Check indexability on production and add `noindex` where needed on crawlable account and preview pages. Add structured data for the public product page and validate it. [Google Search indexing guidance](https://developers.google.com/search/docs/crawling-indexing/block-indexing)
+- [ ] **Terms of Service.** Publish the terms for using the app.
+- [ ] **Privacy Policy.** Describe how the app handles personal and workspace data.
+- [ ] **Cookie Policy.** Document the cookies and browser storage the app uses.
+- [ ] **Contact.** Give users a way to reach the team for support and general inquiries.
 
-- [ ] **Database Schema (`packages/db/src/schema/billing.ts`)**:
-  - `ai_wallets`: `id`, `organizationId` (or `userId`), `balanceMicrocents` / `tokenBalance`, `currency`, `lowBalanceThreshold`, `updatedAt` with non-negative `CHECK (balance >= 0)` constraint.
-  - `ai_wallet_transactions`: immutable append-only ledger (`id`, `walletId`, `type`: `"top_up" | "usage_debit" | "refund" | "grant"`, `amount`, `balanceAfter`, `model`, `promptTokens`, `completionTokens`, `requestId`, `threadId`, `metadata`, `createdAt`) with unique `idempotencyKey`.
-- [ ] **Pre-Flight Balance Check & Cost Guard (`packages/ai-core` & `apps/api/src/modules/ai/`)**:
-  - Reject `POST /api/ai/chat` and `POST /api/ai/workflows/*` with `402 Payment Required` (`AI_INSUFFICIENT_BALANCE`) when the active wallet balance is `<= 0`.
-  - Wire Mastra's `TokenCostControl` processor or `onFinish` usage callback to meter `promptTokens` + `completionTokens` per model pricing table and atomically debit `ai_wallets` + insert an `ai_wallet_transactions` row inside a PostgreSQL transaction.
-- [ ] **Top-Up & Payment Webhook Endpoints (`apps/api/src/modules/billing/`)**:
-  - `GET /api/billing/wallet`: current balance, usage summary, and recent ledger entries.
-  - `POST /api/billing/wallet/top-up`: create checkout/top-up session (e.g. Stripe Checkout / PaymentIntent) and credit the wallet idempotently on webhook confirmation.
-  - Emit a low-balance notification via the `notification` BullMQ queue (`category: "billing"`) when balance drops below `lowBalanceThreshold`.
-- [ ] **Dashboard UI (`apps/web/src/app/dashboard/`)**:
-  - Display live token/credit balance badge and "Top Up Credits" action in `/dashboard/ai` and `/dashboard/settings/billing`.
-  - Show per-model token spend history and top-up receipts.
+Link all four pages from the public footer.
 
----
+## 2. Workspace billing and AI spend
 
-## 2. AI Runtime & Scalability Enhancements
+- [x] **Workspace credit ledger.** `workspace_wallet` and `wallet_entry` support workspace balances, grants, and charges for workspace briefs. [Wallet service](apps/api/src/modules/wallet/service.ts)
+- [ ] **Verify and ship self-serve credit packs.** The catalog, checkout, purchase history, and fulfillment are in progress. Run Stripe test mode separately from the default CI smoke test. Verify checkout return, delayed and repeated webhooks, one credit grant per order, and the resulting wallet balance after a refund. [Billing design](docs/specs/2026-11-27-self-serve-billing-design.md)
+- [ ] **Workspace AI usage and spend limits.** Show model usage and spend in workspace settings, starting with chat. Enforce a workspace budget before paid AI calls, account for concurrent requests, and send low-balance notifications through the existing queue.
+- [ ] **Public credit-pack pricing.** Show pack prices from the existing catalog and require workspace billing permissions at checkout.
+- [ ] **Recurring plans if customers ask.** Start with one workspace plan and a provider-hosted billing portal for invoices, payment methods, and cancellation. Sync subscription state from the provider and use a stable workspace-to-customer mapping.
 
-- [ ] **Per-Request Model Selection & Tenant BYOK**:
-  - Allow selecting a model per conversation in `/dashboard/ai` (validated against `AI_PROVIDERS`) or storing encrypted organization-level provider API keys in PostgreSQL, resolved dynamically via Mastra `RequestContext`.
-- [ ] **Background BullMQ Workflow Execution (`apps/worker`)**:
-  - Add an `ai-workflow` queue in `apps/api/src/lib/queues.ts` and `apps/worker` for long-running multi-step Mastra workflows (`run.startAsync()`), with completion notifications delivered over the existing notification pipeline.
-- [ ] **Tenant-Scoped RAG / Document Knowledge Base (`packages/ai-core`)**:
-  - Index committed text/markdown/PDF files from `apps/api/src/modules/storage` into `PgVector` (`mastra` schema) with mandatory `{ organizationId }` metadata filters and a `query-workspace-knowledge` agent tool.
-- [ ] **Connection Pool Consolidation**:
-  - Add PgBouncer (or shared `pg.Pool` configuration) when scaling `apps/api` horizontally so Drizzle (`@workspace/db`) and Mastra (`@mastra/pg`) share bounded PostgreSQL connections.
+## 3. Documentation and adoption
+
+- [ ] **Guided tour.** Document local setup, deployment, agent customization, and how to add a workspace permission. Publish the first customer case study when available.
+- [ ] **Public blog app.** Publish tutorials, release announcements, and customer case studies. Add a post index, article pages with SEO and social preview metadata, and a link from the homepage.
+- [ ] **Release and upgrade notes.** Tag releases and document changes to environment variables, migrations, and integrations so adopters can apply fixes to their own projects.
+- [ ] **Activation metrics.** Start with workspace creation, first successful AI workflow, and first purchase or deployment inquiry. Keep prompts and documents out of analytics.
+
+## 4. PWA and mobile
+
+- [ ] **Installable PWA.** Add a branded web app manifest, app icons including a maskable icon, and a standalone launch into the dashboard sign-in flow. Reuse the existing [Web Push service worker](apps/web/public/sw.js) and verify install, launch, and push notification behavior on desktop and mobile. [PWA installability guide](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
+- [ ] **Offline fallback if needed.** Show a simple connection screen when the app is offline. Limit service-worker caching to public static assets and the generic offline screen.
+
+## 5. Later AI runtime and scaling work
+
+- [x] **Chat model selection and document retrieval.** Chat can select a configured model. Text, Markdown, and PDF indexing feed workspace-scoped knowledge search.
+- [ ] **Workspace export if customers ask.** Let a workspace owner export authorized files and folder metadata for client handoffs or migration. Audit the export and make its download expire.
+- [ ] **Workspace provider keys.** If customers need to supply their own AI credentials, store encrypted keys per workspace and resolve them server-side.
+- [ ] **Background AI workflows.** Use the existing BullMQ worker and notification pipeline when workflows need to outlive an HTTP request.
+- [ ] **Database connection pooling.** Review Drizzle and Mastra connection limits when horizontal scaling warrants a shared pooler.
