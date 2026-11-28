@@ -28,17 +28,6 @@ describe("onboarding redirect safety", () => {
 
 describe("proxy onboarding gate protection and CSP", () => {
 	test("protects both /dashboard/:path* and /onboarding and sets CSP header", () => {
-		expect(proxyConfig.matcher).toEqual([
-			{
-				missing: [
-					{ key: "next-router-prefetch", type: "header" },
-					{ key: "purpose", type: "header", value: "prefetch" },
-				],
-				source:
-					"/((?!api|_next/static|_next/image|favicon.ico|sw.js|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
-			},
-		]);
-
 		const unauthOnboardingResponse = proxy(
 			new NextRequest("http://localhost:3000/onboarding")
 		);
@@ -79,6 +68,34 @@ describe("proxy onboarding gate protection and CSP", () => {
 		expect(publicResponse.status).toBe(200);
 		expect(publicResponse.headers.get("Content-Security-Policy")).toBeTruthy();
 	});
+});
+
+test.each([
+	"/sw.js",
+	"/offline.html",
+	"/manifest.webmanifest",
+	"/pwa/icon-192.png",
+	"/apple-icon.png",
+])("serves the public PWA asset %s without the page proxy", (url) => {
+	const [matcher] = proxyConfig.matcher;
+	expect(matcher?.source).toBeDefined();
+	expect(url).not.toMatch(new RegExp(`^${matcher?.source}$`, "u"));
+});
+
+test.each([
+	"/",
+	"/dashboard",
+	"/dashboard/ai",
+	"/admin",
+	"/onboarding",
+	"/settings/account",
+	"/sw.js/foo",
+	"/offline.html/bar",
+	"/manifest.webmanifest/extra",
+])("matches %s with the page proxy for CSP and route guards", (url) => {
+	const [matcher] = proxyConfig.matcher;
+	expect(matcher?.source).toBeDefined();
+	expect(url).toMatch(new RegExp(`^${matcher?.source}$`, "u"));
 });
 
 test.each([

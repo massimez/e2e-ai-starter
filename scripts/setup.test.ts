@@ -3,6 +3,7 @@ import {
 	buildAppConfigSource,
 	deriveTemplateTargets,
 	parseCliArgs,
+	renderServiceWorkerSource,
 	renderTemplateEnv,
 	toProjectSlug,
 } from "./setup";
@@ -42,6 +43,27 @@ describe("template setup helpers", () => {
 		expect(source).toContain('defaultDatabaseName: "acme_app_db"');
 		expect(source).toContain('defaultBucketName: "acme-app-uploads"');
 		expect(source).toContain('defaultRedisPrefix: "acme-app"');
+	});
+
+	test("renderServiceWorkerSource updates the offline cache prefix to the project slug", () => {
+		const sample = [
+			'const OFFLINE_PAGE = "/offline.html";',
+			'const OFFLINE_CACHE_PREFIX = "e2e-ai-starter-offline-";',
+			'const OFFLINE_CACHE = OFFLINE_CACHE_PREFIX + "v1";',
+		].join("\n");
+		const targets = deriveTemplateTargets({
+			name: "Acme App",
+			secret: "c".repeat(64),
+			slug: "acme-app",
+		});
+
+		const rendered = renderServiceWorkerSource(sample, targets);
+		expect(rendered).toContain(
+			'const OFFLINE_CACHE_PREFIX = "acme-app-offline-";'
+		);
+		expect(rendered).toContain(
+			'const OFFLINE_CACHE = OFFLINE_CACHE_PREFIX + "v1";'
+		);
 	});
 
 	test("renderTemplateEnv substitutes project database, secret, bucket, prefix, and email", () => {
