@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
+import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { publicWebEnv } from "@/env";
 import { AuthProvider } from "@/providers/auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
@@ -56,6 +57,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
 	colorScheme: "light dark",
+	themeColor: [
+		{ color: "#fafafa", media: "(prefers-color-scheme: light)" },
+		{ color: "#09090b", media: "(prefers-color-scheme: dark)" },
+	],
 };
 
 export default async function RootLayout({
@@ -72,6 +77,7 @@ export default async function RootLayout({
 			suppressHydrationWarning
 		>
 			<body className="bg-background text-foreground min-h-screen font-sans antialiased">
+				<ServiceWorkerRegistration />
 				<a
 					className="bg-background text-foreground focus-visible:ring-ring sr-only fixed top-3 left-3 z-50 rounded-md px-3 py-2 text-sm font-medium shadow-md focus:not-sr-only focus:outline-none focus-visible:ring-2"
 					href="#main-content"
