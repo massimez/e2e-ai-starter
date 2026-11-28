@@ -4,9 +4,9 @@ import { hc } from "hono/client";
 import {
 	ApiError,
 	fetchWithTimeout,
+	orgHeadersInit,
 	parseApiResponse,
 } from "../src/lib/api-client";
-import { orgHeadersInit } from "../src/lib/organization-hooks";
 
 describe("@workspace/web api client helpers", () => {
 	test("parseApiResponse unwraps success envelope data", async () => {

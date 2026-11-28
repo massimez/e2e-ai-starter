@@ -166,4 +166,10 @@ export async function parseApiResponse<T>(
 	return body as T;
 }
 
+export function orgHeadersInit(organizationId?: string) {
+	return organizationId
+		? { headers: { "x-organization-id": organizationId } }
+		: undefined;
+}
+
 export type { InferRequestType, InferResponseType } from "hono/client";

@@ -20,6 +20,7 @@ import {
 	Sparkles,
 	Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import {
 	type AiChargeStatus,
@@ -27,13 +28,12 @@ import {
 	type BriefRequest,
 	type BriefRequestOutcome,
 } from "@/lib/ai-request-recovery";
-import { client, parseApiResponse } from "@/lib/api-client";
+import { client, orgHeadersInit, parseApiResponse } from "@/lib/api-client";
 import { formatUtcDate } from "@/lib/format";
-import { orgHeadersInit } from "@/lib/organization-hooks";
+import type { WorkspaceWallet } from "@/lib/organization-hooks";
 import { renderSafeMarkdown } from "./markdown-renderer";
-import type { WorkspaceWallet } from "./use-ai-workspace";
 
-export interface ThreadHistorySidebarProps {
+interface ThreadHistorySidebarProps {
 	activeThreadId: string | null;
 	canDeleteThreads: boolean;
 	deleteError: string | null;
@@ -205,6 +205,8 @@ export function ThreadHistorySidebar({
 
 const WALLET_ENTRY_LABELS = {
 	grant: "Credit grant",
+	purchase: "Credit purchase",
+	refund_clawback: "Refund clawback",
 	reversal: "Credits restored",
 	workspace_brief: "Workspace summary",
 } as const;
@@ -221,18 +223,28 @@ const BRIEF_RECOVERY_MESSAGES = {
 } as const;
 
 export function WorkspaceWalletCard({
+	canManageBilling = false,
 	wallet,
 	isError,
 }: {
+	canManageBilling?: boolean;
 	wallet?: WorkspaceWallet;
 	isError: boolean;
 }) {
 	return (
 		<Card className="border-border/60 bg-card/70 gap-0 py-0 shadow-xs backdrop-blur-xs">
-			<CardHeader className="border-border/60 border-b px-4 py-3">
+			<CardHeader className="border-border/60 flex flex-row items-center justify-between border-b px-4 py-3">
 				<CardTitle className="text-sm font-semibold">
 					Workspace credits
 				</CardTitle>
+				{canManageBilling ? (
+					<Link
+						className="text-primary text-xs font-medium hover:underline"
+						href="/settings/workspace/billing"
+					>
+						Buy credits
+					</Link>
+				) : null}
 			</CardHeader>
 			<CardContent className="space-y-2 p-3.5 text-xs">
 				{wallet ? (
@@ -321,7 +333,7 @@ function BriefOutcomeNotice({
 	);
 }
 
-export interface WorkspaceBriefCardProps {
+interface WorkspaceBriefCardProps {
 	activeOrgId?: string;
 	canExecuteAi: boolean;
 	creditCost?: number;
@@ -451,38 +463,22 @@ export function WorkspaceBriefCard({
 								mode: "static",
 							})}
 						</div>
-						{data.highlights && data.highlights.length > 0 ? (
-							<div className="space-y-1 pt-1">
-								<div className="text-foreground font-medium">Highlights</div>
-								<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
-									{data.highlights.map((item) => (
-										<li key={item}>{item}</li>
-									))}
-								</ul>
-							</div>
-						) : null}
-						{data.risks && data.risks.length > 0 ? (
-							<div className="space-y-1 pt-1">
-								<div className="text-foreground font-medium">Risks</div>
-								<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
-									{data.risks.map((item) => (
-										<li key={item}>{item}</li>
-									))}
-								</ul>
-							</div>
-						) : null}
-						{data.recommendedActions && data.recommendedActions.length > 0 ? (
-							<div className="space-y-1 pt-1">
-								<div className="text-foreground font-medium">
-									Recommended Actions
+						{[
+							{ items: data.highlights, title: "Highlights" },
+							{ items: data.risks, title: "Risks" },
+							{ items: data.recommendedActions, title: "Recommended Actions" },
+						].map(({ items, title }) =>
+							items && items.length > 0 ? (
+								<div className="space-y-1 pt-1" key={title}>
+									<div className="text-foreground font-medium">{title}</div>
+									<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
+										{items.map((item) => (
+											<li key={item}>{item}</li>
+										))}
+									</ul>
 								</div>
-								<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
-									{data.recommendedActions.map((item) => (
-										<li key={item}>{item}</li>
-									))}
-								</ul>
-							</div>
-						) : null}
+							) : null
+						)}
 					</div>
 				) : null}
 			</CardContent>

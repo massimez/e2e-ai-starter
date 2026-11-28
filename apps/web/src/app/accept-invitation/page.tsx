@@ -88,7 +88,7 @@ function AcceptInvitationContent() {
 					organizationId: acceptedOrgId,
 				});
 			}
-			await syncOrganizationClientState(queryClient, acceptedOrgId);
+			await syncOrganizationClientState(queryClient);
 		},
 		onError: (error) => {
 			toast.error(error.message || "Failed to accept invitation");

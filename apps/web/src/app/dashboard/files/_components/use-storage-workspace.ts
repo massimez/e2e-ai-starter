@@ -8,8 +8,7 @@ import {
 	STORAGE_CONFIG,
 } from "@workspace/shared/storage";
 import { toast } from "sonner";
-import { client, parseApiResponse } from "@/lib/api-client";
-import { orgHeadersInit } from "@/lib/organization-hooks";
+import { client, orgHeadersInit, parseApiResponse } from "@/lib/api-client";
 import type {
 	StorageFolderItem,
 	StorageUploadItem,

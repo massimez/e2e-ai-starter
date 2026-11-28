@@ -7,21 +7,8 @@ import type {
 	AiThreadDetailResponse,
 	AiThreadsResponse,
 } from "@workspace/ai-core/contracts";
-import {
-	client,
-	type InferResponseType,
-	parseApiResponse,
-} from "@/lib/api-client";
-import { organizationKeys, orgHeadersInit } from "@/lib/organization-hooks";
-
-export type WorkspaceWallet = InferResponseType<
-	typeof client.api.organizations.current.wallet.$get,
-	200
->["data"];
-
-export function createThreadId(): string {
-	return crypto.randomUUID();
-}
+import { client, orgHeadersInit, parseApiResponse } from "@/lib/api-client";
+import { organizationKeys, useWorkspaceWallet } from "@/lib/organization-hooks";
 
 export function syncThreadQueryParam(threadId: string | null) {
 	if (typeof window === "undefined") {
@@ -100,16 +87,10 @@ export function useAiWorkspaceData({
 	const queryClient = useQueryClient();
 	const orgScope = activeOrgId ?? "none";
 
-	const walletQuery = useQuery({
-		enabled: Boolean(activeOrgId && currentUserId && canReadWallet),
-		queryFn: async () =>
-			parseApiResponse<WorkspaceWallet>(
-				await client.api.organizations.current.wallet.$get(
-					{},
-					orgHeadersInit(activeOrgId)
-				)
-			),
-		queryKey: organizationKeys.wallet(orgScope, currentUserId),
+	const walletQuery = useWorkspaceWallet({
+		activeOrgId,
+		enabled: canReadWallet,
+		userId: currentUserId,
 	});
 
 	const invalidateWallet = () => {

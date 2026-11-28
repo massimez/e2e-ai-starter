@@ -17,7 +17,6 @@ import {
 	ThreadLoadingCard,
 } from "./ai-workspace-banner";
 import {
-	createThreadId,
 	resolveAgentStatus,
 	syncThreadQueryParam,
 	useAiWorkspaceData,
@@ -46,25 +45,28 @@ export function AiWorkspaceClient() {
 	>(initialUrlThread);
 	const [threadPage, setThreadPage] = useState(0);
 	const [selectedModelId, setSelectedModelId] = useState("");
-	const previousOrgIdRef = useRef<string | undefined>(activeOrgId);
+	const previousOrgIdRef = useRef<string | undefined>(undefined);
 
 	useEffect(() => {
-		if (previousOrgIdRef.current !== activeOrgId) {
+		if (activeOrgId) {
+			const previousOrgId = previousOrgIdRef.current;
 			previousOrgIdRef.current = activeOrgId;
-			setThreadPage(0);
-			setSelectedExistingThreadId(null);
-			setActiveThreadId(createThreadId());
-			syncThreadQueryParam(null);
-			return;
+			if (previousOrgId && previousOrgId !== activeOrgId) {
+				setThreadPage(0);
+				setSelectedExistingThreadId(null);
+				setActiveThreadId(crypto.randomUUID());
+				syncThreadQueryParam(null);
+				return;
+			}
 		}
 		if (activeThreadId === null) {
-			setActiveThreadId(createThreadId());
+			setActiveThreadId(crypto.randomUUID());
 		}
 	}, [activeOrgId, activeThreadId]);
 
 	const handleNewConversation = () => {
 		setSelectedExistingThreadId(null);
-		setActiveThreadId(createThreadId());
+		setActiveThreadId(crypto.randomUUID());
 		syncThreadQueryParam(null);
 	};
 
@@ -175,7 +177,13 @@ export function AiWorkspaceClient() {
 			<div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
 				<div className="order-2 flex flex-col gap-4 lg:order-1">
 					{canReadWallet ? (
-						<WorkspaceWalletCard isError={isWalletError} wallet={wallet} />
+						<WorkspaceWalletCard
+							canManageBilling={
+								!impersonated && hasPermission("billing:manage")
+							}
+							isError={isWalletError}
+							wallet={wallet}
+						/>
 					) : null}
 					<ThreadHistorySidebar
 						activeThreadId={activeThreadId}

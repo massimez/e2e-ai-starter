@@ -6,7 +6,12 @@ import {
 	parseMemberRoles,
 } from "@workspace/shared/permissions";
 import { toast } from "sonner";
-import { client, parseApiResponse } from "./api-client";
+import {
+	client,
+	type InferResponseType,
+	orgHeadersInit,
+	parseApiResponse,
+} from "./api-client";
 import { authClient } from "./auth-client";
 import {
 	organizationKeys,
@@ -18,7 +23,6 @@ export {
 	organizationKeys,
 	useCreateOrganizationRole,
 	useDeleteOrganizationRole,
-	useMyOrganizationPermissions,
 	useOrganizationRoles,
 	useUpdateOrganizationRole,
 } from "./organization-role-hooks";
@@ -46,7 +50,7 @@ export interface OrganizationInvitation {
 	status: string;
 }
 
-export interface FullOrganization {
+interface FullOrganization {
 	createdAt: string | Date;
 	id: string;
 	invitations: OrganizationInvitation[];
@@ -57,16 +61,36 @@ export interface FullOrganization {
 	slug: string;
 }
 
-export function orgHeadersInit(organizationId?: string) {
-	return organizationId
-		? { headers: { "x-organization-id": organizationId } }
-		: undefined;
+export type WorkspaceWallet = InferResponseType<
+	typeof client.api.organizations.current.wallet.$get,
+	200
+>["data"];
+
+export function useWorkspaceWallet({
+	activeOrgId,
+	enabled = true,
+	userId,
+}: {
+	activeOrgId: string | undefined;
+	enabled?: boolean;
+	userId: string | undefined;
+}) {
+	return useQuery<WorkspaceWallet>({
+		enabled: Boolean(activeOrgId && userId && enabled),
+		queryFn: async () =>
+			parseApiResponse<WorkspaceWallet>(
+				await client.api.organizations.current.wallet.$get(
+					{},
+					orgHeadersInit(activeOrgId)
+				)
+			),
+		queryKey: organizationKeys.wallet(activeOrgId ?? "none", userId),
+	});
 }
 
 export function useCurrentOrganization() {
 	const session = authClient.useSession();
 	const activeOrg = authClient.useActiveOrganization();
-	const listOrgs = authClient.useListOrganizations();
 
 	const activeOrgId = activeOrg.data?.id;
 
@@ -134,50 +158,35 @@ export function useCurrentOrganization() {
 		canManageMembers,
 		canManageRoles,
 		canManageSettings,
-		currentMember,
 		currentUserRole,
-		effectivePermissions,
-		error: fullOrgQuery.error,
 		fullOrg,
 		hasPermission,
-		isAdmin,
-		isError: fullOrgQuery.isError,
-		isListPending: listOrgs.isPending,
 		isLoading:
 			activeOrg.isPending || (Boolean(activeOrgId) && fullOrgQuery.isPending),
 		isOwner,
 		isPermissionsPending: Boolean(activeOrgId) && myPermissionsQuery.isPending,
-		organizations: listOrgs.data ?? [],
-		refetch: fullOrgQuery.refetch,
 		session: session.data,
 	};
 }
 
-export interface OrganizationMutationsOptions {
+interface OrganizationMutationsOptions {
 	onSuccessNavigate?: (path: string) => void;
 	showToasts?: boolean;
 }
 
 export async function syncOrganizationClientState(
-	queryClient: ReturnType<typeof useQueryClient>,
-	organizationId?: string
+	queryClient: ReturnType<typeof useQueryClient>
 ) {
 	authClient.$store.notify("$listOrg");
 	authClient.$store.notify("$activeOrgSignal");
 	authClient.$store.notify("$sessionSignal");
 	await queryClient.invalidateQueries({ queryKey: organizationKeys.all });
-	if (organizationId) {
-		await queryClient.invalidateQueries({
-			queryKey: organizationKeys.detail(organizationId),
-		});
-	}
 }
 
 function useOrgMutation<TData, TVariables>(params: {
 	errorFallback: string;
 	mutationFn: (variables: TVariables) => Promise<TData>;
 	onAfterSuccess?: (data: TData, variables: TVariables) => void;
-	resolveOrgId: (data: TData, variables: TVariables) => string | undefined;
 	showToasts: boolean;
 	successMessage?: (data: TData, variables: TVariables) => string;
 }) {
@@ -192,10 +201,7 @@ function useOrgMutation<TData, TVariables>(params: {
 			}
 		},
 		onSuccess: async (data, variables) => {
-			await syncOrganizationClientState(
-				queryClient,
-				params.resolveOrgId(data, variables)
-			);
+			await syncOrganizationClientState(queryClient);
 			if (params.showToasts && params.successMessage) {
 				toast.success(params.successMessage(data, variables));
 			}
@@ -219,7 +225,6 @@ export function useOrganizationMutations(
 			});
 			return unwrapAuthResult(res, "Failed to create organization");
 		},
-		resolveOrgId: (data) => data?.id,
 		showToasts,
 		successMessage: () => "Organization created successfully",
 	});
@@ -236,7 +241,6 @@ export function useOrganizationMutations(
 			});
 			return unwrapAuthResult(res, "Failed to switch organization");
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId ?? undefined,
 		showToasts,
 	});
 
@@ -287,7 +291,6 @@ export function useOrganizationMutations(
 				slug: string | null;
 			}>(response);
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId,
 		showToasts,
 		successMessage: () => "Organization updated successfully",
 	});
@@ -313,7 +316,6 @@ export function useOrganizationMutations(
 			});
 			return unwrapAuthResult(res, "Failed to invite member");
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId,
 		showToasts,
 		successMessage: (_data, variables) =>
 			variables.resend
@@ -334,7 +336,6 @@ export function useOrganizationMutations(
 			});
 			return unwrapAuthResult(res, "Failed to cancel invitation");
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId,
 		showToasts,
 		successMessage: () => "Invitation canceled",
 	});
@@ -357,7 +358,6 @@ export function useOrganizationMutations(
 			});
 			return unwrapAuthResult(res, "Failed to update member role");
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId,
 		showToasts,
 		successMessage: () => "Member role updated",
 	});
@@ -383,7 +383,6 @@ export function useOrganizationMutations(
 				};
 			}>(response);
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId,
 		showToasts,
 		successMessage: () => "Member removed from organization",
 	});
@@ -406,7 +405,6 @@ export function useOrganizationMutations(
 				previousOwnerUserId: string;
 			}>(response);
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId,
 		showToasts,
 		successMessage: () => "Organization ownership transferred",
 	});
@@ -422,7 +420,6 @@ export function useOrganizationMutations(
 		onAfterSuccess: () => {
 			options.onSuccessNavigate?.("/dashboard");
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId,
 		showToasts,
 		successMessage: () => "You have left the organization",
 	});
@@ -438,7 +435,6 @@ export function useOrganizationMutations(
 		onAfterSuccess: () => {
 			options.onSuccessNavigate?.("/dashboard");
 		},
-		resolveOrgId: (_data, variables) => variables.organizationId,
 		showToasts,
 		successMessage: () => "Organization permanently deleted",
 	});
