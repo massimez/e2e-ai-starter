@@ -199,6 +199,13 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 				method: "POST",
 				path: "/api/admin/organizations/org_1/wallet/charges/550e8400-e29b-41d4-a716-446655440000/reverse",
 			},
+			{ method: "GET", path: "/api/admin/billing/packs" },
+			{ method: "POST", path: "/api/admin/billing/packs" },
+			{
+				method: "PATCH",
+				path: "/api/admin/billing/packs/550e8400-e29b-41d4-a716-446655440000",
+			},
+			{ method: "GET", path: "/api/admin/billing/orders" },
 			{ method: "GET", path: "/api/admin/system" },
 			{ method: "POST", path: "/api/admin/system/retention/run" },
 		];

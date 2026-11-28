@@ -8,6 +8,13 @@ import {
 	test,
 } from "bun:test";
 import { db } from "@workspace/db";
+import {
+	billingOrder,
+	invitation,
+	notification,
+	uploads,
+	verification,
+} from "@workspace/db/schema";
 import { encryptSecretValue } from "@workspace/shared/crypto";
 import { type Job, UnrecoverableError } from "bullmq";
 import { WebPushError } from "web-push";
@@ -726,28 +733,35 @@ describe("automated data retention processor", () => {
 		mock.restore();
 	});
 
-	test("runs all 5 cleanup stages and prunes expired audit logs via SECURITY DEFINER function", async () => {
-		const returningChain = (count: number) => ({
-			returning: () =>
-				Promise.resolve(
-					Array.from({ length: count }, (_, idx) => ({ id: `row_${idx}` }))
-				),
-		});
+	test("runs all 6 cleanup stages including stale pending billing orders and audit log pruning", async () => {
+		const invitationSteps: string[] = [];
+		const deleteCounts = new Map<unknown, number>([
+			[verification, 1],
+			[invitation, 2],
+			[notification, 3],
+		]);
+		const updateCounts = new Map<unknown, number>([
+			[invitation, 1],
+			[uploads, 2],
+			[billingOrder, 3],
+		]);
 
-		let deleteCall = 0;
-		spyOn(db, "delete").mockImplementation((() => ({
+		spyOn(db, "delete").mockImplementation(((table: unknown) => ({
 			where: () => {
-				deleteCall += 1;
-				return returningChain(deleteCall);
+				if (table === invitation) {
+					invitationSteps.push("delete");
+				}
+				return Promise.resolve({ count: deleteCounts.get(table) ?? 0 });
 			},
 		})) as never);
 
-		let updateCall = 0;
-		spyOn(db, "update").mockImplementation((() => ({
+		spyOn(db, "update").mockImplementation(((table: unknown) => ({
 			set: () => ({
 				where: () => {
-					updateCall += 1;
-					return returningChain(updateCall);
+					if (table === invitation) {
+						invitationSteps.push("update");
+					}
+					return Promise.resolve({ count: updateCounts.get(table) ?? 0 });
 				},
 			}),
 		})) as never);
@@ -763,6 +777,7 @@ describe("automated data retention processor", () => {
 		});
 
 		expect(executeSpy).toHaveBeenCalledTimes(1);
+		expect(invitationSteps).toEqual(["update", "delete"]);
 		expect(summary).toEqual({
 			abandonedUploadsMarkedFailed: 2,
 			expiredAuditLogsDeleted: 4,
@@ -771,6 +786,7 @@ describe("automated data retention processor", () => {
 			expiredVerificationsDeleted: 1,
 			oldReadNotificationsDeleted: 3,
 			ranAt: "2026-11-26T03:00:00.000Z",
+			stalePendingBillingOrdersCanceled: 3,
 		});
 	});
 
