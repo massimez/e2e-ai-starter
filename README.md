@@ -73,7 +73,7 @@ e2e-ai-starter/
 │   │       └── storage/            # Private S3/R2/MinIO presign, commit, stream/URL, quota & delete
 │   ├── web/                        # Next.js 16 App Router web app (Port 3000)
 │   │   ├── .env.example            # Strictly web-scoped env template (copied to apps/web/.env)
-│   │   ├── public/sw.js            # Web Push Service Worker (push + safe notification click)
+│   │   ├── public/sw.js            # PWA service worker (Web Push and offline fallback)
 │   │   ├── src/app/api/[...path]/  # Streaming runtime Route Handler proxying to INTERNAL_API_URL
 │   │   ├── src/app/dashboard/ai/   # Tenant-scoped Mastra streaming chat UI (@ai-sdk/react)
 │   │   ├── src/app/dashboard/settings/ # Workspace settings (general, members, roles, notifications, advanced)
