@@ -3,10 +3,12 @@ import {
 	NOTIFICATION_CATEGORIES,
 	NOTIFICATION_CHANNELS,
 } from "@workspace/shared/queues";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { closeDb, db } from "./index";
 import {
 	account,
+	billingPack,
+	billingPackPrice,
 	member,
 	notificationPreference,
 	organization,
@@ -48,6 +50,58 @@ async function hashBetterAuthPassword(password: string): Promise<string> {
 	return `${salt}:${derivedKey.toString("hex")}`;
 }
 
+type SeedTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function seedCredentialUser(
+	tx: SeedTx,
+	params: {
+		accountId: string;
+		email: string;
+		firstName: string;
+		id: string;
+		lastName: string;
+		name: string;
+		passwordHash: string | undefined;
+		role: "admin" | "user";
+	}
+): Promise<string> {
+	await tx
+		.insert(user)
+		.values({
+			email: params.email,
+			emailVerified: true,
+			firstName: params.firstName,
+			id: params.id,
+			lastName: params.lastName,
+			locale: "en",
+			name: params.name,
+			role: params.role,
+		})
+		.onConflictDoNothing();
+
+	const [resolved] = await tx
+		.select({ id: user.id })
+		.from(user)
+		.where(eq(user.email, params.email))
+		.limit(1);
+	const activeUserId = resolved?.id ?? params.id;
+
+	if (params.passwordHash && activeUserId === params.id) {
+		await tx
+			.insert(account)
+			.values({
+				accountId: activeUserId,
+				id: params.accountId,
+				password: params.passwordHash,
+				providerId: "credential",
+				userId: activeUserId,
+			})
+			.onConflictDoNothing();
+	}
+
+	return activeUserId;
+}
+
 async function seed() {
 	if (
 		process.env.NODE_ENV === "production" &&
@@ -77,75 +131,28 @@ async function seed() {
 			: undefined;
 
 		await db.transaction(async (tx) => {
-			await tx
-				.insert(user)
-				.values({
-					email: "admin@acme.example",
-					emailVerified: true,
-					firstName: "Acme",
-					id: demoUserId,
-					lastName: "Admin",
-					locale: "en",
-					name: "Acme Admin",
-					role: "user",
-				})
-				.onConflictDoNothing();
-
-			const [resolvedDemoUser] = await tx
-				.select({ id: user.id })
-				.from(user)
-				.where(eq(user.email, "admin@acme.example"))
-				.limit(1);
-			const activeDemoUserId = resolvedDemoUser?.id ?? demoUserId;
-
-			if (demoPasswordHash && activeDemoUserId === demoUserId) {
-				await tx
-					.insert(account)
-					.values({
-						accountId: activeDemoUserId,
-						id: demoAccountId,
-						password: demoPasswordHash,
-						providerId: "credential",
-						userId: activeDemoUserId,
-					})
-					.onConflictDoNothing();
-			}
+			const activeDemoUserId = await seedCredentialUser(tx, {
+				accountId: demoAccountId,
+				email: "admin@acme.example",
+				firstName: "Acme",
+				id: demoUserId,
+				lastName: "Admin",
+				name: "Acme Admin",
+				passwordHash: demoPasswordHash,
+				role: "user",
+			});
 
 			// Dedicated Platform Backoffice operator (user.role = "admin", not a tenant workspace user)
-			await tx
-				.insert(user)
-				.values({
-					email: "superadmin@acme.example",
-					emailVerified: true,
-					firstName: "Platform",
-					id: backofficeUserId,
-					lastName: "Operator",
-					locale: "en",
-					name: "Platform Operator",
-					role: "admin",
-				})
-				.onConflictDoNothing();
-
-			const [resolvedBackofficeUser] = await tx
-				.select({ id: user.id })
-				.from(user)
-				.where(eq(user.email, "superadmin@acme.example"))
-				.limit(1);
-			const activeBackofficeUserId =
-				resolvedBackofficeUser?.id ?? backofficeUserId;
-
-			if (demoPasswordHash && activeBackofficeUserId === backofficeUserId) {
-				await tx
-					.insert(account)
-					.values({
-						accountId: activeBackofficeUserId,
-						id: backofficeAccountId,
-						password: demoPasswordHash,
-						providerId: "credential",
-						userId: activeBackofficeUserId,
-					})
-					.onConflictDoNothing();
-			}
+			await seedCredentialUser(tx, {
+				accountId: backofficeAccountId,
+				email: "superadmin@acme.example",
+				firstName: "Platform",
+				id: backofficeUserId,
+				lastName: "Operator",
+				name: "Platform Operator",
+				passwordHash: demoPasswordHash,
+				role: "admin",
+			});
 
 			await tx
 				.insert(organization)
@@ -202,6 +209,74 @@ async function seed() {
 				.insert(notificationPreference)
 				.values(prefRows)
 				.onConflictDoNothing();
+
+			const starterPacks = [
+				{
+					active: true,
+					credits: 100,
+					description: "Ideal for trying out executive workspace summaries.",
+					name: "Starter Pack",
+					prices: [{ amountMinor: 1000, currency: "usd" }],
+					slug: "starter-100",
+					sortOrder: 10,
+				},
+				{
+					active: true,
+					credits: 500,
+					description: "Best value for active teams running regular briefs.",
+					name: "Growth Pack",
+					prices: [{ amountMinor: 4000, currency: "usd" }],
+					slug: "growth-500",
+					sortOrder: 20,
+				},
+				{
+					active: true,
+					credits: 2000,
+					description: "High-volume workspace AI credit bundle.",
+					name: "Scale Pack",
+					prices: [{ amountMinor: 14_000, currency: "usd" }],
+					slug: "scale-2000",
+					sortOrder: 30,
+				},
+			] as const;
+
+			await tx
+				.insert(billingPack)
+				.values(starterPacks.map(({ prices: _prices, ...packRow }) => packRow))
+				.onConflictDoNothing({ target: billingPack.slug });
+
+			const existingPacks = await tx
+				.select({ id: billingPack.id, slug: billingPack.slug })
+				.from(billingPack)
+				.where(
+					inArray(
+						billingPack.slug,
+						starterPacks.map((pack) => pack.slug)
+					)
+				);
+			const packIdBySlug = new Map(
+				existingPacks.map((pack) => [pack.slug, pack.id])
+			);
+			const priceRows = starterPacks.flatMap((pack) => {
+				const packId = packIdBySlug.get(pack.slug);
+				if (!packId) {
+					return [];
+				}
+				return pack.prices.map((price) => ({
+					amountMinor: price.amountMinor,
+					currency: price.currency,
+					packId,
+					providerPriceIds: {},
+				}));
+			});
+			if (priceRows.length > 0) {
+				await tx
+					.insert(billingPackPrice)
+					.values(priceRows)
+					.onConflictDoNothing({
+						target: [billingPackPrice.packId, billingPackPrice.currency],
+					});
+			}
 		});
 
 		console.log(

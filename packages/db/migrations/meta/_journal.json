@@ -78,6 +78,13 @@
       "when": 1795782250191,
       "tag": "0010_workspace_wallet",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795861633649,
+      "tag": "0011_billing_packs_and_orders",
+      "breakpoints": true
     }
   ]
 }

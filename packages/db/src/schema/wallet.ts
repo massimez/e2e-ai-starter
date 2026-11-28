@@ -37,7 +37,13 @@ export const walletEntry = pgTable(
 			}),
 		operationKey: text("operation_key").notNull(),
 		kind: text("kind", {
-			enum: ["grant", "workspace_brief", "reversal"],
+			enum: [
+				"grant",
+				"purchase",
+				"workspace_brief",
+				"reversal",
+				"refund_clawback",
+			],
 		}).notNull(),
 		delta: integer("delta").notNull(),
 		actorId: text("actor_id").references(() => user.id, {
@@ -65,8 +71,8 @@ export const walletEntry = pgTable(
 			.where(sql`${table.requestId} is not null`),
 		check(
 			"wallet_entry_delta_check",
-			sql`(${table.kind} in ('grant', 'reversal') and ${table.delta} > 0)
-				or (${table.kind} = 'workspace_brief' and ${table.delta} < 0)`
+			sql`(${table.kind} in ('grant', 'purchase', 'reversal') and ${table.delta} > 0)
+				or (${table.kind} in ('workspace_brief', 'refund_clawback') and ${table.delta} < 0)`
 		),
 	]
 );

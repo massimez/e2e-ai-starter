@@ -15,6 +15,7 @@ import {
 export const statements = {
 	...defaultStatements,
 	ai: ["read", "execute", "manage"],
+	billing: ["read", "manage"],
 	member: [...defaultStatements.member, "invite", "remove"],
 	notification: ["read", "manage"],
 	setting: ["read", "update"],
@@ -28,6 +29,7 @@ export const roles = {
 	admin: ac.newRole({
 		...adminAc.statements,
 		ai: ["read", "execute", "manage"],
+		billing: ["read", "manage"],
 		member: [...adminAc.statements.member, "invite", "remove"],
 		notification: ["read", "manage"],
 		setting: ["read", "update"],
@@ -67,7 +69,8 @@ export interface PermissionMatrixEntry {
 		| "Workspace & Governance"
 		| "Team & Access"
 		| "Storage"
-		| "AI & Agents";
+		| "AI & Agents"
+		| "Billing";
 	description: string;
 	member: boolean;
 	owner: boolean;
@@ -198,6 +201,20 @@ export const PERMISSION_MATRIX: readonly PermissionMatrixEntry[] = [
 		"Chat with AI agents and invoke workspace tools",
 		"ai",
 		"execute"
+	),
+	matrixEntry(
+		"Billing",
+		"View Billing & Orders",
+		"View credit packs, workspace billing status, and purchase history",
+		"billing",
+		"read"
+	),
+	matrixEntry(
+		"Billing",
+		"Manage Billing & Top-Ups",
+		"Purchase workspace credit packs via checkout",
+		"billing",
+		"manage"
 	),
 ];
 

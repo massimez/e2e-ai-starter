@@ -12,6 +12,10 @@
       "types": "./src/crypto.ts",
       "default": "./src/crypto.ts"
     },
+    "./currency": {
+      "types": "./src/currency.ts",
+      "default": "./src/currency.ts"
+    },
     "./logger": {
       "types": "./src/logger.ts",
       "default": "./src/logger.ts"
