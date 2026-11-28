@@ -76,6 +76,34 @@ const nextConfig: NextConfig = {
 				source: "/(.*)",
 				headers: securityHeaders,
 			},
+			{
+				source: "/sw.js",
+				headers: [
+					{
+						key: "Cache-Control",
+						value: "no-cache, no-store, must-revalidate",
+					},
+					{
+						key: "Content-Type",
+						value: "application/javascript; charset=utf-8",
+					},
+					{
+						key: "Content-Security-Policy",
+						value: "default-src 'none'; connect-src 'self'; script-src 'self'",
+					},
+				],
+			},
+			{
+				source: "/offline.html",
+				headers: [
+					{
+						key: "Content-Security-Policy",
+						value:
+							"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+					},
+					{ key: "X-Robots-Tag", value: "noindex" },
+				],
+			},
 		];
 	},
 	async redirects() {
