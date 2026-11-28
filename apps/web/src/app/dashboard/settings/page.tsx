@@ -2,6 +2,7 @@ import {
 	AlertTriangle,
 	Bell,
 	Building2,
+	CreditCard,
 	ShieldCheck,
 	Users,
 } from "lucide-react";
@@ -41,6 +42,14 @@ const settingsCategories = [
 		title: "Notification Channels",
 	},
 	{
+		badge: "Billing",
+		description:
+			"Purchase one-time workspace AI credit packs and inspect payment receipts.",
+		href: "/settings/workspace/billing",
+		icon: CreditCard,
+		title: "Billing & Credits",
+	},
+	{
 		badge: "Critical",
 		description:
 			"Transfer primary workspace ownership or execute permanent organization deletion.",
@@ -58,8 +67,8 @@ export default function SettingsIndexPage() {
 					Workspace Settings
 				</h1>
 				<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-					Manage your organization profile, team access, roles, notification
-					channels, and governance controls.
+					Manage your organization profile, team access, roles, billing &amp;
+					credits, notification channels, and governance controls.
 				</p>
 			</header>
 

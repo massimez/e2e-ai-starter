@@ -1,5 +1,6 @@
 "use client";
 
+import { formatBytes } from "@workspace/shared/storage";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -20,6 +21,7 @@ import {
 	Activity,
 	ArrowUpRight,
 	Building2,
+	CreditCard,
 	HardDrive,
 	RefreshCw,
 	ScrollText,
@@ -32,7 +34,7 @@ import {
 	type AdminOverviewResponse,
 	useAdminOverview,
 } from "@/lib/admin-hooks";
-import { formatBytes, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 
 function MetricCard({
 	detail,
@@ -279,6 +281,13 @@ export default function AdminOverviewPage() {
 					title="Organizations & Quotas"
 				/>
 				<DashboardTile
+					badge="Billing"
+					description="Manage self-serve multi-currency credit packs and monitor cross-tenant purchases, refunds, disputes, and shortfalls."
+					href="/admin/billing"
+					icon={CreditCard}
+					title="Billing & Credit Packs"
+				/>
+				<DashboardTile
 					badge="ISO 27001"
 					description="Inspect cross-tenant and global append-only audit logs, security denials, impersonation trails, and export CSV/JSON evidence."
 					href="/admin/audit"
@@ -287,6 +296,7 @@ export default function AdminOverviewPage() {
 				/>
 				<DashboardTile
 					badge="Ops"
+					className="md:col-span-2"
 					description="Verify PostgreSQL, Redis, and S3 health, monitor BullMQ queue depths, and trigger on-demand data retention sweeps."
 					href="/admin/system"
 					icon={Activity}

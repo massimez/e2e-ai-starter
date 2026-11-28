@@ -7,6 +7,7 @@ import {
 	Bell,
 	Building,
 	Building2,
+	CreditCard,
 	LayoutGrid,
 	ScrollText,
 	ShieldCheck,
@@ -43,6 +44,11 @@ const workspaceNav = [
 		label: "Notifications",
 	},
 	{
+		href: "/settings/workspace/billing",
+		icon: CreditCard,
+		label: "Billing",
+	},
+	{
 		href: "/settings/workspace/advanced",
 		icon: AlertTriangle,
 		label: "Danger Zone",
@@ -59,6 +65,7 @@ const adminNav = [
 	{ href: "/admin", icon: LayoutGrid, label: "Overview" },
 	{ href: "/admin/users", icon: Users, label: "Users" },
 	{ href: "/admin/organizations", icon: Building2, label: "Organizations" },
+	{ href: "/admin/billing", icon: CreditCard, label: "Billing" },
 	{ href: "/admin/audit", icon: ScrollText, label: "Audit Logs" },
 	{ href: "/admin/system", icon: Activity, label: "System" },
 ];

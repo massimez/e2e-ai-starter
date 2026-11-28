@@ -13,13 +13,14 @@ import {
 	type InferResponseType,
 	parseApiResponse,
 } from "./api-client";
+import { type BILLING_ORDER_STATUS_META, billingKeys } from "./billing-hooks";
 import { organizationKeys } from "./organization-role-hooks";
 
 export type AdminOverviewResponse = InferResponseType<
 	typeof client.api.admin.overview.$get,
 	200
 >["data"];
-export type AdminUsersPageResponse = InferResponseType<
+type AdminUsersPageResponse = InferResponseType<
 	typeof client.api.admin.users.$get,
 	200
 >["data"];
@@ -28,26 +29,32 @@ export type AdminUserDetailResponse = InferResponseType<
 	(typeof client.api.admin.users)[":userId"]["$get"],
 	200
 >["data"];
-export type AdminOrganizationsPageResponse = InferResponseType<
+type AdminOrganizationsPageResponse = InferResponseType<
 	typeof client.api.admin.organizations.$get,
 	200
 >["data"];
-export type AdminOrganizationListItem =
-	AdminOrganizationsPageResponse["items"][number];
 export type AdminOrganizationDetailResponse = InferResponseType<
 	(typeof client.api.admin.organizations)[":organizationId"]["$get"],
 	200
 >["data"];
-export type AdminWalletChargesResponse = InferResponseType<
+type AdminWalletChargesResponse = InferResponseType<
 	(typeof client.api.admin.organizations)[":organizationId"]["wallet"]["charges"]["$get"],
 	200
 >["data"];
-export type AdminWalletGrantResponse = InferResponseType<
+type AdminWalletGrantResponse = InferResponseType<
 	(typeof client.api.admin.organizations)[":organizationId"]["wallet"]["grants"]["$post"],
 	200
 >["data"];
-export type AdminWalletReverseResponse = InferResponseType<
+type AdminWalletReverseResponse = InferResponseType<
 	(typeof client.api.admin.organizations)[":organizationId"]["wallet"]["charges"][":entryId"]["reverse"]["$post"],
+	200
+>["data"];
+export type AdminBillingPack = InferResponseType<
+	typeof client.api.admin.billing.packs.$get,
+	200
+>["data"][number];
+type AdminBillingOrdersPageResponse = InferResponseType<
+	typeof client.api.admin.billing.orders.$get,
 	200
 >["data"];
 export type AuditLogsPageResponse = InferResponseType<
@@ -59,7 +66,7 @@ export type AdminSystemStatusResponse = InferResponseType<
 	typeof client.api.admin.system.$get,
 	200
 >["data"];
-export type AdminRetentionTriggerResponse = InferResponseType<
+type AdminRetentionTriggerResponse = InferResponseType<
 	typeof client.api.admin.system.retention.run.$post,
 	202
 >["data"];
@@ -74,7 +81,7 @@ export interface AdminPagination {
 	totalPages: number;
 }
 
-export interface AdminUserQueryFilters {
+interface AdminUserQueryFilters {
 	limit?: number;
 	page?: number;
 	role?: "all" | "admin" | "user";
@@ -83,13 +90,13 @@ export interface AdminUserQueryFilters {
 	twoFactor?: "all" | "enabled" | "disabled";
 }
 
-export interface AdminOrganizationQueryFilters {
+interface AdminOrganizationQueryFilters {
 	limit?: number;
 	page?: number;
 	search?: string;
 }
 
-export interface AdminAuditLogQueryFilters {
+interface AdminAuditLogQueryFilters {
 	action?: string;
 	entityType?: string;
 	from?: string;
@@ -102,9 +109,20 @@ export interface AdminAuditLogQueryFilters {
 	userId?: string;
 }
 
-export const adminKeys = {
+export interface AdminBillingOrderQueryFilters {
+	hasShortfall?: "all" | "true" | "false";
+	limit?: number;
+	organizationId?: string;
+	page?: number;
+	status?: keyof typeof BILLING_ORDER_STATUS_META | "all";
+}
+
+const adminKeys = {
 	audit: (filters: AdminAuditLogQueryFilters) =>
 		["admin", "audit", "list", filters] as const,
+	billingOrders: (filters: AdminBillingOrderQueryFilters) =>
+		["admin", "billing", "orders", filters] as const,
+	billingPacks: ["admin", "billing", "packs"] as const,
 	organizationDetail: (organizationId: string) =>
 		["admin", "organizations", "detail", organizationId] as const,
 	organizations: (filters: AdminOrganizationQueryFilters) =>
@@ -134,24 +152,24 @@ function serializeQueryParams(
 	return query;
 }
 
-function invalidateUserQueries(queryClient: QueryClient, userId: string) {
+function invalidateUserQueries(queryClient: QueryClient) {
 	return Promise.all([
 		queryClient.invalidateQueries({ queryKey: adminKeys.usersAll }),
-		queryClient.invalidateQueries({ queryKey: adminKeys.userDetail(userId) }),
 		queryClient.invalidateQueries({ queryKey: adminKeys.overview }),
 	]);
 }
 
-function invalidateOrganizationQueries(
-	queryClient: QueryClient,
-	organizationId: string
-) {
+function invalidateOrganizationQueries(queryClient: QueryClient) {
 	return Promise.all([
 		queryClient.invalidateQueries({ queryKey: adminKeys.organizationsAll }),
-		queryClient.invalidateQueries({
-			queryKey: adminKeys.organizationDetail(organizationId),
-		}),
 		queryClient.invalidateQueries({ queryKey: adminKeys.overview }),
+	]);
+}
+
+function invalidateBillingPackQueries(queryClient: QueryClient) {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: adminKeys.billingPacks }),
+		queryClient.invalidateQueries({ queryKey: billingKeys.catalogAll }),
 	]);
 }
 
@@ -206,8 +224,7 @@ export function useUpdateAdminUserRole() {
 					param: { userId: params.userId },
 				})
 			),
-		onSuccess: (_data, { userId }) =>
-			invalidateUserQueries(queryClient, userId),
+		onSuccess: () => invalidateUserQueries(queryClient),
 	});
 }
 
@@ -228,8 +245,7 @@ export function useBanAdminUser() {
 					param: { userId: params.userId },
 				})
 			),
-		onSuccess: (_data, { userId }) =>
-			invalidateUserQueries(queryClient, userId),
+		onSuccess: () => invalidateUserQueries(queryClient),
 	});
 }
 
@@ -242,7 +258,7 @@ export function useUnbanAdminUser() {
 					param: { userId },
 				})
 			),
-		onSuccess: (_data, userId) => invalidateUserQueries(queryClient, userId),
+		onSuccess: () => invalidateUserQueries(queryClient),
 	});
 }
 
@@ -255,8 +271,7 @@ export function useRevokeAdminUserSession() {
 					param: { sessionId: params.sessionId, userId: params.userId },
 				})
 			),
-		onSuccess: (_data, { userId }) =>
-			invalidateUserQueries(queryClient, userId),
+		onSuccess: () => invalidateUserQueries(queryClient),
 	});
 }
 
@@ -269,7 +284,7 @@ export function useRevokeAllAdminUserSessions() {
 					param: { userId },
 				})
 			),
-		onSuccess: (_data, userId) => invalidateUserQueries(queryClient, userId),
+		onSuccess: () => invalidateUserQueries(queryClient),
 	});
 }
 
@@ -320,8 +335,7 @@ export function useUpdateAdminOrganizationStorageLimit() {
 					param: { organizationId: params.organizationId },
 				})
 			),
-		onSuccess: (_data, { organizationId }) =>
-			invalidateOrganizationQueries(queryClient, organizationId),
+		onSuccess: () => invalidateOrganizationQueries(queryClient),
 	});
 }
 
@@ -468,5 +482,81 @@ export function useTriggerRetentionSweep() {
 			),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: adminKeys.system }),
+	});
+}
+
+export function useAdminBillingPacks() {
+	return useQuery<AdminBillingPack[]>({
+		queryFn: async () =>
+			await parseApiResponse<AdminBillingPack[]>(
+				await client.api.admin.billing.packs.$get()
+			),
+		queryKey: adminKeys.billingPacks,
+		staleTime: 15_000,
+	});
+}
+
+export interface AdminBillingPackPriceInput {
+	amountMinor: number;
+	currency: string;
+	providerPriceIds?: Record<string, string>;
+}
+
+interface AdminBillingPackInput {
+	active: boolean;
+	credits: number;
+	description: string;
+	name: string;
+	prices: AdminBillingPackPriceInput[];
+	slug: string;
+	sortOrder: number;
+}
+
+export function useCreateAdminBillingPack() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input: AdminBillingPackInput) =>
+			await parseApiResponse<AdminBillingPack>(
+				await client.api.admin.billing.packs.$post({ json: input })
+			),
+		onSuccess: () => invalidateBillingPackQueries(queryClient),
+	});
+}
+
+export function useUpdateAdminBillingPack() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async ({
+			packId,
+			...patch
+		}: Partial<AdminBillingPackInput> & { packId: string }) =>
+			await parseApiResponse<AdminBillingPack>(
+				await client.api.admin.billing.packs[":packId"].$patch({
+					json: patch,
+					param: { packId },
+				})
+			),
+		onSuccess: () => invalidateBillingPackQueries(queryClient),
+	});
+}
+
+export function useAdminBillingOrders(filters: AdminBillingOrderQueryFilters) {
+	return useQuery<AdminBillingOrdersPageResponse>({
+		placeholderData: (previous) => previous,
+		queryFn: async () =>
+			await parseApiResponse<AdminBillingOrdersPageResponse>(
+				await client.api.admin.billing.orders.$get({
+					query: serializeQueryParams({
+						hasShortfall:
+							filters.hasShortfall === "all" ? undefined : filters.hasShortfall,
+						limit: filters.limit,
+						organizationId: filters.organizationId,
+						page: filters.page,
+						status: filters.status === "all" ? undefined : filters.status,
+					}),
+				})
+			),
+		queryKey: adminKeys.billingOrders(filters),
+		staleTime: 10_000,
 	});
 }
