@@ -6,7 +6,7 @@ import {
 	fetchWithTimeout,
 	orgHeadersInit,
 	parseApiResponse,
-} from "../src/lib/api-client";
+} from "./api-client";
 
 describe("@workspace/web api client helpers", () => {
 	test("parseApiResponse unwraps success envelope data", async () => {

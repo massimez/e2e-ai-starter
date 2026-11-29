@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { getInternalApiUrl, parseServerWebEnv, publicWebEnv } from "../src/env";
+import { getInternalApiUrl, parseServerWebEnv, publicWebEnv } from "./env";
 
 describe("@workspace/web environment validation", () => {
 	const originalInternal = process.env.INTERNAL_API_URL;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseSessionDevice } from "../src/lib/session-device";
+import { parseSessionDevice } from "./session-device";
 
 test.each([
 	[

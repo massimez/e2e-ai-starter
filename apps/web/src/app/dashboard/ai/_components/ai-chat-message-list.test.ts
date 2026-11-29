@@ -6,7 +6,7 @@ import {
 	ChatMessagePart,
 	getStreamingAssistantStatus,
 	hasVisibleMessageContent,
-} from "../src/app/dashboard/ai/_components/ai-chat-message-list";
+} from "./ai-chat-message-list";
 
 describe("getStreamingAssistantStatus", () => {
 	test("returns 'thinking' when assistant message has no visible parts yet", () => {

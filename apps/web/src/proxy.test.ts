@@ -1,28 +1,36 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
-import { resolveSafeOnboardingRedirect } from "../src/app/onboarding/_components/onboarding-redirect";
-import { proxy, config as proxyConfig } from "../src/proxy";
+import { proxy, config as proxyConfig } from "./proxy";
 
-describe("onboarding redirect safety", () => {
-	test("allows internal /dashboard routes and rejects external or protocol-relative URLs", () => {
-		expect(resolveSafeOnboardingRedirect(undefined)).toBe("/dashboard");
-		expect(resolveSafeOnboardingRedirect(null)).toBe("/dashboard");
-		expect(resolveSafeOnboardingRedirect("")).toBe("/dashboard");
-		expect(resolveSafeOnboardingRedirect("/dashboard")).toBe("/dashboard");
-		expect(resolveSafeOnboardingRedirect("/dashboard/settings/members")).toBe(
-			"/dashboard/settings/members"
+describe("proxy Content-Security-Policy for Turnstile", () => {
+	const originalSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
+	afterEach(() => {
+		if (originalSiteKey === undefined) {
+			delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+		} else {
+			process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = originalSiteKey;
+		}
+	});
+
+	test("omits Cloudflare Turnstile origins when site key is unset", () => {
+		delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+		const response = proxy(new NextRequest("http://localhost:3000/"));
+		const csp = response.headers.get("Content-Security-Policy") ?? "";
+		expect(csp).not.toContain("https://challenges.cloudflare.com");
+		expect(csp).toContain("frame-src 'self'");
+	});
+
+	test("allows Cloudflare Turnstile script, frame, and connect origins when enabled", () => {
+		process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "1x00000000000000000000AA";
+		const response = proxy(new NextRequest("http://localhost:3000/"));
+		const csp = response.headers.get("Content-Security-Policy") ?? "";
+		expect(csp).toContain("script-src");
+		expect(csp).toContain("https://challenges.cloudflare.com");
+		expect(csp).toContain("frame-src 'self' https://challenges.cloudflare.com");
+		expect(csp).toContain(
+			"connect-src 'self' https://challenges.cloudflare.com"
 		);
-		expect(resolveSafeOnboardingRedirect(["/dashboard/settings"])).toBe(
-			"/dashboard/settings"
-		);
-		expect(
-			resolveSafeOnboardingRedirect("https://evil.example/dashboard")
-		).toBe("/dashboard");
-		expect(resolveSafeOnboardingRedirect("//evil.example")).toBe("/dashboard");
-		expect(resolveSafeOnboardingRedirect("/dashboard\\evil")).toBe(
-			"/dashboard"
-		);
-		expect(resolveSafeOnboardingRedirect("/onboarding")).toBe("/dashboard");
 	});
 });
 

@@ -3,8 +3,8 @@ import type { WorkspaceBriefResponse } from "@workspace/ai-core/contracts";
 import {
 	type AiChargeStatus,
 	attemptWorkspaceBrief,
-} from "../src/lib/ai-request-recovery";
-import { ApiError } from "../src/lib/api-client";
+} from "./ai-request-recovery";
+import { ApiError } from "./api-client";
 
 const request = { id: "request-1", modelId: "google/gemini-3.5-flash-lite" };
 

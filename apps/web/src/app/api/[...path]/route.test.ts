@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { NextRequest } from "next/server";
-import { GET, POST } from "../src/app/api/[...path]/route";
+import { GET, POST } from "./route";
 
 describe("/api/[...path] runtime proxy route", () => {
 	const originalInternal = process.env.INTERNAL_API_URL;

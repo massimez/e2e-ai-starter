@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { renderSafeMarkdown } from "../src/app/dashboard/ai/_components/markdown-renderer";
+import { renderSafeMarkdown } from "./markdown-renderer";
 
 describe("renderSafeMarkdown", () => {
 	test("handles h4-h6 headings, hashtags, and mid-stream # tokens without hanging", () => {
