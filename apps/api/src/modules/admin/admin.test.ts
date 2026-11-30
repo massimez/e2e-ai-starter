@@ -754,7 +754,8 @@ describe("admin system service", () => {
 		const service = createAdminSystemService(redisDeps);
 		const status = await service.getSystemStatus();
 		expect(status.status).toBe("ok");
-		expect(status.queues).toHaveLength(3);
+		expect(status.queues).toHaveLength(4);
+		expect(status.queues.map((q) => q.name)).toContain("knowledge-index-queue");
 		expect(status.queues[0]?.counts?.waiting).toBe(2);
 
 		const sweep = await service.triggerRetentionSweep();

@@ -104,7 +104,7 @@ describe("ChatMessagePart", () => {
 				partKey: "part-run",
 			})
 		);
-		expect(runningHtml).toContain("Knowledge RAG");
+		expect(runningHtml).toContain("Document search");
 		expect(runningHtml).toContain("Running");
 		expect(runningHtml).toContain("animate-spin");
 
@@ -121,7 +121,7 @@ describe("ChatMessagePart", () => {
 				partKey: "part-done",
 			})
 		);
-		expect(doneHtml).toContain("Knowledge RAG");
+		expect(doneHtml).toContain("Document search");
 		expect(doneHtml).toContain("Done");
 		expect(doneHtml).not.toContain("animate-spin");
 	});

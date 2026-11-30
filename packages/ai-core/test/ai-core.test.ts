@@ -3,20 +3,20 @@ import { RequestContext } from "@mastra/core/request-context";
 import { db } from "@workspace/db";
 import { PgDialect } from "drizzle-orm/pg-core";
 import {
-	chunkKnowledgeText,
 	createInputGuardrailProcessors,
 	createMastraRuntime,
 	createOutputGuardrailProcessors,
 	createTenantRequestContext,
 	createWorkspaceAssistantAgent,
+	createWorkspaceDocumentSectionTool,
 	createWorkspaceKnowledgeTool,
 	createWorkspaceMemoryOptions,
 	DEFAULT_AI_AGENT_ID,
 	deleteTenantMemoryData,
 	EnsureFinalResponseProcessor,
-	indexWorkspaceUploadKnowledge,
+	formatDocumentSectionModelOutput,
+	formatKnowledgeToolModelOutput,
 	listAvailableAiModels,
-	searchWorkspaceKnowledge,
 	secretRedactionScorer,
 	workspaceContextTool,
 	workspaceFilesTool,
@@ -207,7 +207,31 @@ describe("@workspace/ai-core contracts", () => {
 			google: { outputDimensionality: 768 },
 		});
 		expect(
-			buildEmbeddingProviderOptions("openai/text-embedding-3-small", 1536)
+			buildEmbeddingProviderOptions(
+				"google/gemini-embedding-001",
+				768,
+				"document"
+			)
+		).toEqual({
+			google: {
+				outputDimensionality: 768,
+				taskType: "RETRIEVAL_DOCUMENT",
+			},
+		});
+		expect(
+			buildEmbeddingProviderOptions("google/gemini-embedding-001", 768, "query")
+		).toEqual({
+			google: {
+				outputDimensionality: 768,
+				taskType: "RETRIEVAL_QUERY",
+			},
+		});
+		expect(
+			buildEmbeddingProviderOptions(
+				"openai/text-embedding-3-small",
+				1536,
+				"query"
+			)
 		).toEqual({
 			openai: { dimensions: 1536 },
 		});
@@ -573,7 +597,7 @@ describe("guardrails, working memory, and createMastraRuntime", () => {
 	test("configures input/output guardrail processors, generateTitle, and dynamic storage tool gating", async () => {
 		const inputProcessors = createInputGuardrailProcessors();
 		const outputProcessors = createOutputGuardrailProcessors();
-		expect(inputProcessors).toHaveLength(3);
+		expect(inputProcessors).toHaveLength(4);
 		expect(outputProcessors).toHaveLength(1);
 
 		const memoryWithVectors = createWorkspaceMemoryOptions({
@@ -615,6 +639,18 @@ describe("guardrails, working memory, and createMastraRuntime", () => {
 			}) as unknown as RequestContext,
 		});
 		expect(Object.keys(toolsWithStorage)).toContain("workspaceFilesTool");
+		const instructions = await agent.getInstructions({
+			requestContext: createTenantRequestContext({
+				canReadStorage: true,
+				organizationId: "org_acme",
+				userId: "user_admin",
+				userRole: "admin",
+			}) as unknown as RequestContext,
+		});
+		expect(instructions).toContain("[source:UPLOAD_ID:CHUNK_INDEX]");
+		expect(instructions).toContain(
+			"couldn't find the answer in the indexed workspace documents"
+		);
 	});
 
 	test("workspaceBriefWorkflow computes SQL GROUP BY roleBreakdown, skips storage when unauthorized, and passes toolChoice none", async () => {
@@ -718,7 +754,7 @@ describe("guardrails, working memory, and createMastraRuntime", () => {
 		});
 	});
 
-	test("deleteTenantMemoryData deletes all paginated threads for target users", async () => {
+	test("deleteTenantMemoryData deletes threads and clears working memory for target users", async () => {
 		const deletedIds: string[] = [];
 		const listThreadsMock = mock(({ page }: { page: number }) =>
 			Promise.resolve(
@@ -746,10 +782,19 @@ describe("guardrails, working memory, and createMastraRuntime", () => {
 			})
 		).toBe(0);
 
+		const updateResource = mock(() => Promise.resolve());
 		const runtimeWithMemory = {
 			memory: {
 				deleteThread: deleteThreadMock,
 				listThreads: listThreadsMock,
+			},
+			storage: {
+				getStore: () =>
+					Promise.resolve({
+						getResourceById: () =>
+							Promise.resolve({ workingMemory: "Private notes" }),
+						updateResource,
+					}),
 			},
 		} as unknown as ReturnType<typeof createMastraRuntime>;
 
@@ -761,100 +806,192 @@ describe("guardrails, working memory, and createMastraRuntime", () => {
 
 		expect(count).toBe(2);
 		expect(deletedIds).toEqual(["thread_a", "thread_b"]);
+		expect(updateResource).toHaveBeenCalledWith({
+			resourceId: "org_1:user_1",
+			workingMemory: "",
+		});
 	});
 
-	test("chunks, indexes, and searches tenant-scoped workspace knowledge via PgVector and tool", async () => {
-		const chunks = chunkKnowledgeText(
-			"Paragraph one about workspace security.\n\nParagraph two about storage quotas and S3 uploads.",
-			60,
-			10
-		);
-		expect(chunks.length).toBeGreaterThanOrEqual(2);
-
-		const upsertedPayloads: unknown[] = [];
-		const fakeVector = {
-			createIndex: mock(() => Promise.resolve()),
-			deleteVectors: mock(() => Promise.resolve()),
-			query: mock(() =>
-				Promise.resolve([
-					{
-						id: "org_acme:upload_1:0",
-						metadata: {
-							chunkIndex: 0,
-							fileName: "policy.txt",
-							organizationId: "org_acme",
-							text: "Paragraph one about workspace security.",
-							uploadId: "upload_1",
-						},
-						score: 0.9123,
-					},
-					{
-						id: "org_other:upload_2:0",
-						metadata: {
-							chunkIndex: 0,
-							fileName: "secret.txt",
-							organizationId: "org_other",
-							text: "Foreign tenant chunk that must be filtered out.",
-							uploadId: "upload_2",
-						},
-						score: 0.95,
-					},
-				])
-			),
-			upsert: mock((payload: unknown) => {
-				upsertedPayloads.push(payload);
-				return Promise.resolve(["org_acme:upload_1:0"]);
-			}),
-		};
-		const fakeEmbedFn = mock(({ values }: { values: string[] }) =>
-			Promise.resolve(values.map(() => [0.1, 0.2, 0.3]))
+	test("searches tenant-scoped workspace knowledge and reads document sections via tools", async () => {
+		const uploadId = "550e8400-e29b-41d4-a716-446655440000";
+		const retrieveMock = mock(() =>
+			Promise.resolve([
+				{
+					chunkIndex: 0,
+					fileName: "policy.txt",
+					folderId: "550e8400-e29b-41d4-a716-446655440099",
+					headingPath: ["Security"],
+					pageEnd: null,
+					pageStart: null,
+					retrieval: { denseRank: 1, lexicalRank: 1, rerankScore: 0.92 },
+					score: 0.92,
+					text: "Paragraph one about workspace security.",
+					uploadId,
+				},
+			])
 		);
 
-		const indexed = await indexWorkspaceUploadKnowledge({
-			content: "Paragraph one about workspace security.",
-			embedFn: fakeEmbedFn,
-			fileName: "policy.txt",
-			organizationId: "org_acme",
-			uploadId: "upload_1",
-			vector: fakeVector as never,
-		});
-		expect(indexed.chunkCount).toBe(1);
-		expect(upsertedPayloads).toHaveLength(1);
-
-		const searchResults = await searchWorkspaceKnowledge({
-			embedFn: fakeEmbedFn,
-			organizationId: "org_acme",
-			query: "security policy",
-			vector: fakeVector as never,
-		});
-		expect(searchResults).toHaveLength(1);
-		expect(searchResults[0]?.fileName).toBe("policy.txt");
-
-		spyOn(db, "select").mockReturnValue(
+		const select = spyOn(db, "select").mockReturnValueOnce(
 			mockLimitedSelect([{ role: "member" }]) as never
 		);
 		const knowledgeTool = createWorkspaceKnowledgeTool({
-			embedFn: fakeEmbedFn,
-			getVector: () => fakeVector as never,
+			retrieveFn: retrieveMock as never,
 		});
 		if (!knowledgeTool.execute) {
 			throw new Error("Expected knowledgeTool.execute to be defined");
 		}
+		const context = {
+			requestContext: createTenantRequestContext({
+				canReadStorage: true,
+				organizationId: "org_acme",
+				userId: "user_1",
+				userRole: "member",
+			}),
+		};
 		const toolResult = await knowledgeTool.execute(
-			{ limit: 5, query: "security policy" },
 			{
-				requestContext: createTenantRequestContext({
-					canReadStorage: true,
-					organizationId: "org_acme",
-					userId: "user_1",
-					userRole: "member",
-				}),
-			}
+				fileIds: [uploadId],
+				folderIds: ["550e8400-e29b-41d4-a716-446655440099"],
+				limit: 5,
+				query: "security policy",
+			},
+			context
 		);
 		expect(toolResult).toMatchObject({
+			chunks: [
+				{
+					fileName: "policy.txt",
+					headingPath: ["Security"],
+					text: "Paragraph one about workspace security.",
+					uploadId,
+				},
+			],
 			organizationId: "org_acme",
 			returnedCount: 1,
 		});
+		expect(retrieveMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				folderIds: ["550e8400-e29b-41d4-a716-446655440099"],
+				organizationId: "org_acme",
+				query: "security policy",
+				uploadIds: [uploadId],
+			})
+		);
+
+		select.mockReturnValueOnce(
+			mockLimitedSelect([{ role: "member" }]) as never
+		);
+		retrieveMock.mockResolvedValueOnce([]);
+		expect(
+			await knowledgeTool.execute(
+				{ limit: 5, query: "unknown policy" },
+				context
+			)
+		).toEqual({
+			chunks: [],
+			organizationId: "org_acme",
+			returnedCount: 0,
+		});
+
+		const readSectionMock = mock(() =>
+			Promise.resolve({
+				chunkIndex: 0,
+				fileName: "policy.txt",
+				found: true,
+				headingPath: ["Security"],
+				organizationId: "org_acme",
+				pageEnd: null,
+				pageStart: null,
+				text: "Full section content about workspace security.",
+				truncated: false,
+				uploadId,
+			})
+		);
+		select.mockReturnValueOnce(
+			mockLimitedSelect([{ role: "member" }]) as never
+		);
+		const sectionTool = createWorkspaceDocumentSectionTool({
+			readSectionFn: readSectionMock as never,
+		});
+		if (!sectionTool.execute) {
+			throw new Error("Expected sectionTool.execute to be defined");
+		}
+		const sectionResult = await sectionTool.execute(
+			{ chunkIndex: 0, uploadId, windowRadius: 2 },
+			context
+		);
+		expect(sectionResult).toMatchObject({
+			fileName: "policy.txt",
+			found: true,
+			headingPath: ["Security"],
+			organizationId: "org_acme",
+		});
+	});
+
+	test("formats knowledge and document section tool outputs into XML-delimited untrusted evidence blocks", () => {
+		const uploadId = "11111111-1111-4111-8111-111111111111";
+		const knowledgeXml = formatKnowledgeToolModelOutput({
+			chunks: [
+				{
+					chunkIndex: 2,
+					fileName: 'policy "2026".pdf',
+					headingPath: ["Security", "Encryption"],
+					pageEnd: 4,
+					pageStart: 3,
+					score: 0.91,
+					text: "All customer data is encrypted at rest.",
+					uploadId,
+				},
+			],
+			organizationId: "org_acme",
+			returnedCount: 1,
+		});
+		expect(knowledgeXml.type).toBe("text");
+		expect(knowledgeXml.value).toContain(
+			`<document source="${uploadId}:2" file="policy &quot;2026&quot;.pdf" location="pp. 3-4 | Security &gt; Encryption">`
+		);
+		expect(knowledgeXml.value).toContain(
+			"All customer data is encrypted at rest."
+		);
+
+		const emptyKnowledgeXml = formatKnowledgeToolModelOutput({
+			chunks: [],
+			organizationId: "org_acme",
+			returnedCount: 0,
+		});
+		expect(emptyKnowledgeXml.value).toContain("No matching passages");
+
+		const sectionXml = formatDocumentSectionModelOutput({
+			chunkIndex: 2,
+			fileName: "policy.pdf",
+			found: true,
+			headingPath: ["Security"],
+			organizationId: "org_acme",
+			pageEnd: 3,
+			pageStart: 3,
+			text: "Full security section body.",
+			truncated: true,
+			uploadId,
+		});
+		expect(sectionXml.type).toBe("text");
+		expect(sectionXml.value).toContain(
+			`<document_section source="${uploadId}:2" file="policy.pdf" location="p. 3 | Security">`
+		);
+		expect(sectionXml.value).toContain("[passage truncated]");
+
+		const missingSectionXml = formatDocumentSectionModelOutput({
+			chunkIndex: 2,
+			fileName: "",
+			found: false,
+			headingPath: [],
+			organizationId: "org_acme",
+			pageEnd: null,
+			pageStart: null,
+			text: "",
+			truncated: false,
+			uploadId,
+		});
+		expect(missingSectionXml.value).toContain("not found");
 	});
 
 	test("evaluates outputs with secretRedactionScorer and workspaceGroundingScorer and lists available models", async () => {
