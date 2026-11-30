@@ -7,7 +7,7 @@ This is a Bun workspaces monorepo using Turborepo:
 - `apps/api`: Hono API service running natively on Bun (Port 3001). Hosts Better Auth endpoints (`organization` + native `dynamicAccessControl`), `hasOrgPermission` (`auth.api.hasPermission`), tenant isolation middleware (`query`, `param`, `x-organization-id`), `auditMiddleware` (`audit_log`), organization ownership transfer, private S3/R2/MinIO object storage, BullMQ/inline queue producers (`QUEUE_DRIVER=redis|inline`), Mastra AI runtime endpoints (`/api/ai/*`), and notifications. Exposes type-only RPC via `@workspace/api/hc`.
 - `apps/web`: Next.js 16 App Router web application (Port 3000) with Tailwind CSS v4, React 19, `src/proxy.ts` optimistic session routing guard (`["/dashboard/:path*", "/onboarding"]`), runtime streaming `/api/[...path]` proxy (`getInternalApiUrl()`), isolated `apps/web/.env` configuration (no backend secrets), typed Hono RPC client (`client`, `parseApiResponse`), Better Auth browser client (`authClient`), React Query organization hooks in `src/lib/`, `SiteFooter`, and `/dashboard/ai` streaming chat UI using `@ai-sdk/react`.
 - `apps/worker`: Standalone BullMQ worker process (Port 3002 health probe server) processing `email` and `notification` queues (in-app, Resend/dev-preview email, Web Push via `web-push`).
-- `packages/ai-core`: Mastra AI core workspace (`@workspace/ai-core`) containing `workspace-assistant` (`AI_PROVIDERS` registry), tenant-scoped `RequestContext` tools backed by `@workspace/db`, `@mastra/pg` (`PostgresStore` + `PgVector`) isolated in `MASTRA_DB_SCHEMA` (`mastra`), `workspace-brief` workflow, and browser-safe contracts (`@workspace/ai-core/contracts`).
+- `packages/ai-core`: Mastra AI core workspace (`@workspace/ai-core`) containing `workspace-assistant` (`AI_PROVIDERS` registry), tenant-scoped `RequestContext` tools backed by `@workspace/db`, Drizzle-owned Postgres hybrid RAG (`knowledge_documents`, `knowledge_chunks` with `halfvec` HNSW + `tsvector` GIN + RRF + pluggable `RagReranker` + structure-aware/contextual chunking), `@mastra/pg` (`PostgresStore` + `PgVector`) isolated in `MASTRA_DB_SCHEMA` (`mastra`) for agent memory, `workspace-brief` workflow, and browser-safe contracts (`@workspace/ai-core/contracts`).
 - `packages/db`: Drizzle ORM schema (`schemaFilter: ["public"]`), SQL migrations (with `pgvector`), connection pool with HMR caching and graceful shutdown, relations, and seed script.
 - `packages/ui`: Shared React components, auth modal/form flows, notification center, organization switcher, and brand icons.
 - `.agents/skills`: Specialized agent skills for architecture, security, design, and Next.js best practices.
@@ -43,7 +43,7 @@ This is a Bun workspaces monorepo using Turborepo:
   - `apps/api` owns database persistence, Better Auth configuration, object storage access, and BullMQ job enqueueing.
   - `apps/web` reads only web-scoped variables from `apps/web/.env` and forwards `/api/*` via `apps/web/src/app/api/[...path]/route.ts`.
   - Shared constants/contracts live in `@workspace/shared/{config,logger,network,permissions,queues,storage}` — never import runtime code from `@workspace/api`.
-  - `@workspace/ai-core` depends only on Mastra, AI SDK, Zod, Drizzle, and `@workspace/db` — never `@workspace/api`.
+  - `@workspace/ai-core` depends only on Mastra, AI SDK, Zod, Drizzle, `unpdf`, and `@workspace/db` — never `@workspace/api`.
 
 ## Architecture Decisions Rule (Major Changes Only)
 

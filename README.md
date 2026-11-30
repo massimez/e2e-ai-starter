@@ -147,6 +147,8 @@ bun run dev
 | `bun run db:migrate` | Run pending database migrations |
 | `bun run db:seed` | Seed demo user/org (`admin@acme.example`), storage quota & notification preferences |
 | `bun run db:studio` | Launch Drizzle Studio GUI |
+| `bun run eval:rag` | Run RAG pipeline and scorer unit tests, plus retrieval integration tests when `RAG_TEST_DATABASE_URL` is set |
+| `bun run rag:reindex` | Backfill or reindex workspace knowledge documents (`--force`, `--org <id>`) |
 
 ---
 
@@ -162,7 +164,7 @@ The Mastra workspace (`packages/ai-core`) uses Mastra's `provider/model` router 
 | **OpenRouter** | `openrouter/anthropic/claude-sonnet-4.5` | `OPENROUTER_API_KEY` | Use a `google/*` or `openai/*` embedder *(or omit for thread-only memory)* |
 
 - **Decoupled embeddings:** `MASTRA_EMBEDDING_MODEL` (`google/*` or `openai/*`) is independent of `MASTRA_DEFAULT_MODEL`. If the embedding provider's key is missing, thread history still persists in PostgreSQL and semantic recall is automatically disabled.
-- **pgvector dimension limit:** `MASTRA_EMBEDDING_DIMENSIONS` defaults to `768` and must be `<= 2000` (pgvector HNSW limit).
+- **pgvector dimension limit:** `MASTRA_EMBEDDING_DIMENSIONS` must be `768`, matching the current `halfvec(768)` schema. A dimension change requires a migration and reindex.
 
 ---
 
@@ -177,15 +179,17 @@ The Mastra workspace (`packages/ai-core`) uses Mastra's `provider/model` router 
    - `POST /api/organizations/transfer-ownership` transfers ownership atomically from `owner` to an active `admin`.
 3. **Private Multi-Tenant Storage (`apps/api/src/modules/storage/`)**:
    - Uses S3/R2/MinIO presigned PUT uploads, `HeadObject` size/MIME verification on commit, row-locked per-organization storage quotas, and private file streaming / short-lived signed downloads.
+   - Browser uploads use a signed `If-None-Match: *` header to prevent replacement at an existing key. The bucket CORS policy must allow `Content-Type` and `If-None-Match` on PUT from the web application's origin.
    - Buckets remain private by default; SVG uploads (`image/svg+xml`) are rejected to prevent stored XSS.
 4. **Multi-Channel Notifications (`apps/api/src/modules/notification/` & `apps/worker`)**:
    - Supports in-app, Resend HTML email (with console preview in `NODE_ENV=development` when `RESEND_API_KEY` is unset), and Web Push via `web-push` (`apps/web/public/sw.js`). Set `QUEUE_DRIVER="inline"` in local dev to skip Redis email queueing if running without `apps/worker`.
 5. **Web Routing & Next.js Proxy (`apps/web`)**:
    - `apps/web/src/proxy.ts` performs optimistic session cookie checks for `["/dashboard/:path*", "/onboarding"]`; Server Components verify sessions via `getServerSession()`.
    - `apps/web/src/app/api/[...path]/route.ts` streams all `/api/*` requests to runtime `getInternalApiUrl()` (`INTERNAL_API_URL || NEXT_PUBLIC_API_URL || "http://localhost:3001"`) preserving multi-`Set-Cookie` headers and SSE streams with no 30s timeout.
-6. **Mastra AI, Tenant Memory & `pgvector` Isolation (`packages/ai-core`, `/api/ai/*`, `/dashboard/ai`)**:
-   - `packages/ai-core` defines `workspace-assistant`, `AI_PROVIDERS`, `workspace-brief` workflow, and read-only Drizzle tools (`workspaceContextTool`, `workspaceMembersTool`, `workspaceFilesTool`) scoped strictly via `RequestContext`.
-   - `@mastra/pg` (`PostgresStore` + `PgVector`) persists state inside `MASTRA_DB_SCHEMA` (`mastra`), isolated from Drizzle's `schemaFilter: ["public"]`.
+6. **Mastra AI, Hybrid Postgres RAG & Tenant Memory (`packages/ai-core`, `/api/ai/*`, `/dashboard/ai`)**:
+   - `packages/ai-core` defines `workspace-assistant`, `AI_PROVIDERS`, `workspace-brief` workflow, and read-only Drizzle tools (`workspaceContextTool`, `workspaceMembersTool`, `workspaceFilesTool`, `workspaceKnowledgeTool`, `workspaceDocumentSectionTool`) scoped strictly via `RequestContext`.
+   - Workspace RAG uses Drizzle-owned tables (`knowledge_documents` and `knowledge_chunks`) with `halfvec(768)` HNSW + `tsvector` GIN fused via Reciprocal Rank Fusion (RRF), a pluggable `RagReranker` (optional Mastra LLM scorer evaluates up to 10 passages individually), two-stage async BullMQ/inline indexing with a recovery/backfill sweeper, and transactional search-index removal on file/folder delete. Object cleanup is also retried after the upload URL expires.
+   - `@mastra/pg` (`PostgresStore` + `PgVector`) persists agent conversation memory inside `MASTRA_DB_SCHEMA` (`mastra`), isolated from Drizzle's `schemaFilter: ["public"]`.
 
 ---
 
