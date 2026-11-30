@@ -37,6 +37,7 @@ export async function uploadFileToStorage(file: File): Promise<string> {
 		body: file,
 		headers: {
 			"Content-Type": file.type,
+			"If-None-Match": "*",
 		},
 		method: "PUT",
 	});

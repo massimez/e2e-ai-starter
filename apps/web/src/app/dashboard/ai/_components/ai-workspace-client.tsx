@@ -142,6 +142,7 @@ export function AiWorkspaceClient() {
 				agentId={agentStatus.defaultAgentId}
 				apiKeyEnvVars={agentStatus.apiKeyEnvVars}
 				canExecuteAi={canExecuteAi}
+				canReadStorage={hasPermission("storage:read")}
 				initialMessages={loadedMessages}
 				isConfigured={agentStatus.isConfigured}
 				isImpersonated={impersonated}

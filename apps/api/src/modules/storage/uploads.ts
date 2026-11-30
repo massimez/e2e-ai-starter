@@ -1,10 +1,10 @@
-import path from "node:path";
 import { logError } from "@workspace/shared/logger";
 import {
 	isRagIndexableContentType,
+	type KnowledgeIndexStatus,
+	normalizeStorageContentType,
 	STORAGE_CONFIG,
 } from "@workspace/shared/storage";
-import { extractText } from "unpdf";
 import { env } from "../../env";
 import { AppError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
@@ -13,11 +13,8 @@ import {
 	isAllowedContentType,
 	isValidFileSize,
 } from "../../lib/storage";
-import {
-	deleteUploadKnowledgeFromMastra,
-	indexUploadKnowledgeInMastra,
-	isSemanticRecallEnabled,
-} from "../ai/runtime";
+import { isSemanticRecallEnabled } from "../ai/runtime";
+import { scheduleUploadExtraction } from "../knowledge/extract";
 import { deleteS3ObjectWithRetry } from "./folders";
 import {
 	assertQuotaFits,
@@ -43,8 +40,6 @@ import type {
 	UpdateUploadInput,
 } from "./schema";
 
-const MAX_RAG_INDEX_BYTES = 256 * 1024;
-
 async function verifyUploadedObject(uploadRow: UploadRow): Promise<number> {
 	try {
 		const head = await headS3Object({
@@ -65,10 +60,10 @@ async function verifyUploadedObject(uploadRow: UploadRow): Promise<number> {
 				"fileKeys"
 			);
 		}
-		const actualContentType =
-			head.ContentType?.split(";")[0]?.trim().toLowerCase() ?? "";
-		const expectedContentType =
-			uploadRow.contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+		const actualContentType = normalizeStorageContentType(head.ContentType);
+		const expectedContentType = normalizeStorageContentType(
+			uploadRow.contentType
+		);
 
 		if (!(actualContentType && isAllowedContentType(actualContentType))) {
 			throw new ValidationError(
@@ -99,65 +94,6 @@ async function verifyUploadedObject(uploadRow: UploadRow): Promise<number> {
 			statusCode: 502,
 		});
 	}
-}
-
-async function readBoundedStreamText(
-	stream: ReadableStream<Uint8Array>,
-	maxBytes: number
-): Promise<string> {
-	const reader = stream.getReader();
-	const chunks: Uint8Array[] = [];
-	let totalBytes = 0;
-
-	try {
-		while (totalBytes < maxBytes) {
-			// biome-ignore lint/performance/noAwaitInLoops: sequential stream reader loop
-			const { done, value } = await reader.read();
-			if (done || !value) {
-				break;
-			}
-			const remaining = maxBytes - totalBytes;
-			const slice =
-				value.byteLength > remaining ? value.subarray(0, remaining) : value;
-			chunks.push(slice);
-			totalBytes += slice.byteLength;
-			if (totalBytes >= maxBytes) {
-				await reader.cancel();
-				break;
-			}
-		}
-	} finally {
-		reader.releaseLock();
-	}
-
-	const combined = new Uint8Array(totalBytes);
-	let offset = 0;
-	for (const chunk of chunks) {
-		combined.set(chunk, offset);
-		offset += chunk.byteLength;
-	}
-	return new TextDecoder().decode(combined);
-}
-
-async function extractUploadKnowledgeText(
-	stream: ReadableStream<Uint8Array>,
-	normalizedType: string
-): Promise<string> {
-	if (normalizedType === "application/pdf") {
-		try {
-			const buffer = await new Response(stream).arrayBuffer();
-			const { text } = await extractText(new Uint8Array(buffer), {
-				mergePages: true,
-			});
-			return text.slice(0, MAX_RAG_INDEX_BYTES);
-		} catch (error) {
-			throw new ValidationError(
-				"Could not extract text from PDF (file may be encrypted or corrupted)",
-				{ cause: error, field: "contentType" }
-			);
-		}
-	}
-	return await readBoundedStreamText(stream, MAX_RAG_INDEX_BYTES);
 }
 
 export function createUploadService(repository: StorageRepository) {
@@ -285,6 +221,26 @@ export function createUploadService(repository: StorageRepository) {
 				return updatedRows;
 			});
 
+			// Auto-schedule background RAG extraction for committed indexable files.
+			// Never fail the upload commit if scheduling encounters an error; the sweeper recovers.
+			const indexableRows = result.filter((row) =>
+				isRagIndexableContentType(row.contentType)
+			);
+			await Promise.allSettled(
+				indexableRows.map((row) =>
+					scheduleUploadExtraction({
+						organizationId,
+						reason: "commit",
+						uploadId: row.id,
+					}).catch((error) => {
+						logError("commitUploads:ScheduleExtraction", error, {
+							organizationId,
+							uploadId: row.id,
+						});
+					})
+				)
+			);
+
 			return {
 				committedCount: result.length,
 				fileKeys: uniqueKeys,
@@ -320,9 +276,9 @@ export function createUploadService(repository: StorageRepository) {
 						throw new NotFoundError("File not found or unauthorized");
 					}
 
-					const deleted = await tx.softDeleteUploadById(
+					const [deleted] = await tx.softDeleteUploadsByIds(
 						organizationId,
-						existing.id,
+						[existing.id],
 						now,
 						userId
 					);
@@ -339,15 +295,6 @@ export function createUploadService(repository: StorageRepository) {
 				});
 
 			await deleteS3ObjectWithRetry(deletedBucket, deletedFileKey, deletedId);
-			await deleteUploadKnowledgeFromMastra({
-				organizationId,
-				uploadId: deletedId,
-			}).catch((error) => {
-				logError("deleteUpload:KnowledgeCleanup", error, {
-					organizationId,
-					uploadId: deletedId,
-				});
-			});
 
 			return {
 				fileKey: deletedFileKey,
@@ -429,19 +376,13 @@ export function createUploadService(repository: StorageRepository) {
 			};
 		},
 
-		async indexUploadKnowledge(params: {
-			id: string;
-			organizationId: string;
-			userId?: string;
-		}) {
+		async indexUploadKnowledge(params: { id: string; organizationId: string }) {
 			const record = await requireCommittedUpload(
 				repository,
 				params.organizationId,
 				params.id
 			);
-			const normalizedType =
-				record.contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
-			if (!isRagIndexableContentType(normalizedType)) {
+			if (!isRagIndexableContentType(record.contentType)) {
 				throw new ValidationError(
 					"Only PDF, Markdown, plain text, CSV, and JSON files can be indexed for AI knowledge search",
 					"contentType"
@@ -450,48 +391,19 @@ export function createUploadService(repository: StorageRepository) {
 
 			if (!isSemanticRecallEnabled()) {
 				return {
-					chunkCount: 0,
-					id: record.id,
-					indexed: false,
+					errorMessage: "Embedding provider API key is not configured.",
+					status: "unavailable" as const,
 				};
 			}
 
-			const { stream } = await fetchUploadFileStream(params);
-			const rawText = await extractUploadKnowledgeText(stream, normalizedType);
-			const fileName =
-				typeof record.metadata?.originalName === "string" &&
-				record.metadata.originalName.trim().length > 0
-					? record.metadata.originalName.trim()
-					: path.posix.basename(record.fileKey) || record.id;
-
-			const { chunkCount, indexed } = await indexUploadKnowledgeInMastra({
-				content: rawText,
-				fileName,
+			await scheduleUploadExtraction({
+				force: true,
 				organizationId: params.organizationId,
+				reason: "retry",
 				uploadId: record.id,
 			});
 
-			const nextMetadata = {
-				...(record.metadata ?? {}),
-				ragChunkCount: chunkCount,
-				ragIndexedAt: indexed ? new Date().toISOString() : null,
-			};
-
-			await repository.updateUpload({
-				id: record.id,
-				organizationId: params.organizationId,
-				updates: {
-					metadata: nextMetadata,
-					updatedAt: new Date(),
-					updatedBy: params.userId ?? null,
-				},
-			});
-
-			return {
-				chunkCount,
-				id: record.id,
-				indexed,
-			};
+			return { errorMessage: null, status: "accepted" as const };
 		},
 
 		async listUploads(params: {
@@ -512,12 +424,25 @@ export function createUploadService(repository: StorageRepository) {
 			const totalPages = Math.max(1, Math.ceil(total / query.limit));
 
 			return {
-				items: items.map((item) => {
+				items: items.map(({ knowledgeDoc, ...item }) => {
 					const fileUrl = getPrivateFileProxyUrl(item.id);
+					const isIndexable =
+						item.status === "committed" &&
+						isRagIndexableContentType(item.contentType);
+					const fallbackStatus: KnowledgeIndexStatus | null = isIndexable
+						? "extracting"
+						: null;
+					const ragStatus = knowledgeDoc?.status ?? fallbackStatus;
 					return {
 						...item,
 						fileUrl,
 						publicUrl: fileUrl,
+						ragChunkCount: knowledgeDoc?.chunkCount ?? 0,
+						ragErrorMessage: knowledgeDoc?.errorMessage ?? null,
+						ragIndexedAt: knowledgeDoc?.indexedAt
+							? knowledgeDoc.indexedAt.toISOString()
+							: null,
+						ragStatus,
 					};
 				}),
 				pagination: {
@@ -624,7 +549,7 @@ export function createUploadService(repository: StorageRepository) {
 
 				return await tx.insertPendingUpload({
 					bucket: env.S3_BUCKET,
-					contentType: input.contentType,
+					contentType: normalizeStorageContentType(input.contentType),
 					createdBy: userId,
 					expiresAt,
 					fileKey,
@@ -676,22 +601,15 @@ export function createUploadService(repository: StorageRepository) {
 				}
 			}
 
-			const nextFolderId =
-				input.folderId === undefined ? existing.folderId : input.folderId;
-			const nextMetadata =
-				input.fileName === undefined
-					? existing.metadata
-					: {
-							...(existing.metadata ?? {}),
-							originalName: input.fileName,
-						};
-
 			const updated = await repository.updateUpload({
 				id: existing.id,
+				metadataPatch:
+					input.fileName === undefined
+						? undefined
+						: { originalName: input.fileName },
 				organizationId,
 				updates: {
-					folderId: nextFolderId,
-					metadata: nextMetadata,
+					folderId: input.folderId,
 					updatedAt: new Date(),
 					updatedBy: userId ?? null,
 				},

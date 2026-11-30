@@ -14,12 +14,17 @@ import {
 	DEFAULT_EMBEDDING_MODEL,
 	DEFAULT_MASTRA_DB_SCHEMA,
 	formatTenantMemoryResourceId,
+	type RagRerankDriver,
 	type TenantAiContext,
 	tenantAiContextSchema,
 } from "./contracts";
 import { createWorkspaceAssistantAgent } from "./mastra/agents/assistant-agent";
 import { createWorkspaceMemoryOptions } from "./mastra/memory/working-memory";
+import { RAG_CONFIG } from "./mastra/rag/config";
+import type { RagReranker } from "./mastra/rag/rerank";
+import type { RetrievalTelemetry } from "./mastra/rag/retrieve";
 import { workspaceContextTool } from "./mastra/tools/workspace-context-tool";
+import { createWorkspaceDocumentSectionTool } from "./mastra/tools/workspace-document-section-tool";
 import { workspaceFilesTool } from "./mastra/tools/workspace-files-tool";
 import { createWorkspaceKnowledgeTool } from "./mastra/tools/workspace-knowledge-tool";
 import { workspaceMembersTool } from "./mastra/tools/workspace-members-tool";
@@ -37,6 +42,13 @@ export interface MastraRuntimeConfig {
 	logLevel?: "debug" | "info" | "warn" | "error";
 	/** Maximum connections for the shared Mastra PostgreSQL pool. Defaults to 5. */
 	maxPoolConnections?: number;
+	onRagRerankError?: (error: unknown) => void;
+	onRagTelemetry?: (telemetry: RetrievalTelemetry) => void;
+	ragCandidates?: number;
+	ragMinRerankScore?: number;
+	ragRerankDriver?: RagRerankDriver;
+	ragReranker?: RagReranker;
+	ragRerankModel?: string;
 	schemaName?: string;
 }
 
@@ -111,14 +123,18 @@ export async function deleteTenantMemoryData(params: {
 	if (!runtime.memory || userIds.length === 0) {
 		return 0;
 	}
-	const { memory } = runtime;
+	const { memory, storage } = runtime;
+	const store = await storage?.getStore("memory");
 	const counts = await Promise.all(
-		userIds.map((userId) =>
-			deleteThreadsForResource(
-				memory,
-				formatTenantMemoryResourceId(organizationId, userId)
-			)
-		)
+		userIds.map(async (userId) => {
+			const resourceId = formatTenantMemoryResourceId(organizationId, userId);
+			const count = await deleteThreadsForResource(memory, resourceId);
+			const resource = await store?.getResourceById({ resourceId });
+			if (resource?.workingMemory) {
+				await store?.updateResource({ resourceId, workingMemory: "" });
+			}
+			return count;
+		})
 	);
 	return counts.reduce((sum, count) => sum + count, 0);
 }
@@ -207,13 +223,23 @@ export function createMastraRuntime(
 		schemaName
 	);
 
+	const enableSemanticRecall = config.enableSemanticRecall ?? true;
 	const knowledgeTool = createWorkspaceKnowledgeTool({
+		candidates: config.ragCandidates,
 		embeddingDimension,
 		embeddingModel,
-		getVector: () => vector,
+		enabled: () => enableSemanticRecall,
+		minRerankScore: config.ragMinRerankScore,
+		onRerankError: config.onRagRerankError,
+		onTelemetry: config.onRagTelemetry,
+		rerankDriver: config.ragRerankDriver,
+		rerankModel: config.ragRerankModel ?? RAG_CONFIG.rerankModel ?? model,
+		reranker: config.ragReranker,
 	});
+	const documentSectionTool = createWorkspaceDocumentSectionTool();
 
 	const workspaceAssistant = createWorkspaceAssistantAgent({
+		documentSectionTool,
 		knowledgeTool,
 		memory,
 		model,
@@ -254,6 +280,7 @@ export function createMastraRuntime(
 		...(observability ? { observability } : {}),
 		tools: {
 			workspaceContextTool,
+			workspaceDocumentSectionTool: documentSectionTool,
 			workspaceFilesTool,
 			workspaceKnowledgeTool: knowledgeTool,
 			workspaceMembersTool,

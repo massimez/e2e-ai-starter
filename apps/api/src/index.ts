@@ -7,6 +7,11 @@ import { closeRedis } from "./lib/redis/client";
 import { closeQueues } from "./lib/redis/queue";
 import { drainAuditLogs } from "./middleware/audit";
 import { closeAiRuntime } from "./modules/ai/service";
+import { drainKnowledgeWork } from "./modules/knowledge/extract";
+import {
+	startKnowledgeSweeper,
+	stopKnowledgeSweeper,
+} from "./modules/knowledge/sweeper";
 
 const server = Bun.serve({
 	fetch(req, bunServer) {
@@ -21,6 +26,8 @@ logInfo("APIServer", `Listening on http://localhost:${server.port}`, {
 	env: env.NODE_ENV,
 	healthUrl: `http://localhost:${server.port}/api/health`,
 });
+
+startKnowledgeSweeper();
 
 let isShuttingDown = false;
 
@@ -57,7 +64,8 @@ async function shutdown(signal: string): Promise<void> {
 			);
 			await server.stop(true);
 		}
-		await drainAuditLogs(3000);
+		stopKnowledgeSweeper();
+		await Promise.allSettled([drainAuditLogs(3000), drainKnowledgeWork(3000)]);
 		await Promise.allSettled([
 			closeAiRuntime(),
 			closeQueues(),

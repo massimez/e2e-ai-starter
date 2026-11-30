@@ -1,9 +1,12 @@
 import { db } from "@workspace/db";
 import {
+	knowledgeDocuments,
 	organizationStorageLimits,
 	storageFolders,
+	storageObjectDeletions,
 	uploads,
 } from "@workspace/db/schema";
+import { STORAGE_CONFIG } from "@workspace/shared/storage";
 import {
 	and,
 	asc,
@@ -20,6 +23,25 @@ import {
 import { AppError, ConflictError, isPgErrorCode } from "../../lib/errors";
 import { withActiveOrg } from "../../lib/tenant";
 import type { ListUploadsQuery } from "./schema";
+
+export const indexableUploadContentType = inArray(
+	sql`lower(btrim(split_part(${uploads.contentType}, ';', 1)))`,
+	STORAGE_CONFIG.RAG_INDEXABLE_CONTENT_TYPES
+);
+
+function pendingObjectDeletion(row: UploadRow, deletedAt: Date) {
+	return {
+		uploadId: row.id,
+		bucket: row.bucket,
+		fileKey: row.fileKey,
+		dueAt: new Date(
+			Math.max(
+				row.expiresAt?.getTime() ?? 0,
+				deletedAt.getTime() + STORAGE_CONFIG.PRESIGN_EXPIRY_SECONDS * 1000
+			)
+		),
+	};
+}
 
 export type UploadRow = typeof uploads.$inferSelect;
 export type UploadInsert = typeof uploads.$inferInsert;
@@ -253,43 +275,40 @@ function createDrizzleStorageTxRepository(tx: typeof db) {
 				.returning();
 		},
 
-		async softDeleteUploadById(
-			organizationId: string,
-			id: string,
-			now: Date,
-			updatedBy?: string
-		) {
-			const [deleted] = await tx
-				.update(uploads)
-				.set({
-					deletedAt: now,
-					updatedAt: now,
-					updatedBy: updatedBy ?? null,
-				})
-				.where(withActiveOrg(uploads, organizationId, eq(uploads.id, id)))
-				.returning();
-			return deleted ?? null;
-		},
-
 		async softDeleteUploadsByIds(
 			organizationId: string,
 			ids: string[],
 			now: Date,
 			updatedBy?: string
-		): Promise<void> {
+		): Promise<UploadRow[]> {
 			if (ids.length === 0) {
-				return;
+				return [];
 			}
-			await tx
+			const deleted = await tx
 				.update(uploads)
 				.set({
 					deletedAt: now,
 					updatedAt: now,
 					updatedBy: updatedBy ?? null,
 				})
-				.where(
-					withActiveOrg(uploads, organizationId, inArray(uploads.id, ids))
-				);
+				.where(withActiveOrg(uploads, organizationId, inArray(uploads.id, ids)))
+				.returning();
+			if (deleted.length === 0) {
+				return [];
+			}
+			await tx
+				.insert(storageObjectDeletions)
+				.values(deleted.map((row) => pendingObjectDeletion(row, now)));
+			await tx.delete(knowledgeDocuments).where(
+				and(
+					eq(knowledgeDocuments.organizationId, organizationId),
+					inArray(
+						knowledgeDocuments.uploadId,
+						deleted.map((row) => row.id)
+					)
+				)
+			);
+			return deleted;
 		},
 	};
 }
@@ -333,6 +352,24 @@ export function createDrizzleStorageRepository(database = db) {
 				}
 				throw error;
 			}
+		},
+
+		async findCommittedUploadIds(organizationId: string, ids: string[]) {
+			if (ids.length === 0) {
+				return [];
+			}
+			const rows = await database
+				.select({ id: uploads.id })
+				.from(uploads)
+				.where(
+					withActiveOrg(
+						uploads,
+						organizationId,
+						inArray(uploads.id, ids),
+						eq(uploads.status, "committed")
+					)
+				);
+			return rows.map((row) => row.id);
 		},
 
 		async findCommittedUploadById(organizationId: string, id: string) {
@@ -469,10 +506,25 @@ export function createDrizzleStorageRepository(database = db) {
 				...extraConditions
 			);
 
-			const [items, totalRows] = await Promise.all([
+			const [rows, totalRows] = await Promise.all([
 				database
-					.select()
+					.select({
+						knowledgeDoc: {
+							chunkCount: knowledgeDocuments.chunkCount,
+							errorMessage: knowledgeDocuments.errorMessage,
+							indexedAt: knowledgeDocuments.indexedAt,
+							status: knowledgeDocuments.status,
+						},
+						upload: uploads,
+					})
 					.from(uploads)
+					.leftJoin(
+						knowledgeDocuments,
+						and(
+							eq(knowledgeDocuments.uploadId, uploads.id),
+							eq(knowledgeDocuments.organizationId, organizationId)
+						)
+					)
 					.where(whereClause)
 					.orderBy(desc(uploads.createdAt))
 					.limit(query.limit)
@@ -481,7 +533,10 @@ export function createDrizzleStorageRepository(database = db) {
 			]);
 
 			return {
-				items,
+				items: rows.map(({ knowledgeDoc, upload }) => ({
+					...upload,
+					knowledgeDoc: knowledgeDoc?.status ? knowledgeDoc : null,
+				})),
 				total: totalRows[0]?.total ?? 0,
 			};
 		},
@@ -532,17 +587,25 @@ export function createDrizzleStorageRepository(database = db) {
 
 		async updateUpload(params: {
 			id: string;
+			metadataPatch?: NonNullable<UploadInsert["metadata"]>;
 			organizationId: string;
-			updates: Partial<UploadInsert>;
+			updates: Partial<Omit<UploadInsert, "metadata">>;
 		}) {
+			const { metadataPatch } = params;
 			const [updated] = await database
 				.update(uploads)
-				.set(params.updates)
+				.set({
+					...params.updates,
+					metadata: metadataPatch
+						? sql`COALESCE(${uploads.metadata}, '{}'::jsonb) || ${sql.param(metadataPatch, uploads.metadata)}::jsonb`
+						: undefined,
+				})
 				.where(
 					withActiveOrg(
 						uploads,
 						params.organizationId,
-						eq(uploads.id, params.id)
+						eq(uploads.id, params.id),
+						eq(uploads.status, "committed")
 					)
 				)
 				.returning();

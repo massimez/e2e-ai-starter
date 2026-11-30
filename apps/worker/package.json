@@ -11,6 +11,7 @@
     "start": "bun run src/index.ts"
   },
   "dependencies": {
+    "@workspace/ai-core": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/shared": "workspace:*",
     "bullmq": "catalog:",

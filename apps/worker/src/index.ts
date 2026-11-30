@@ -17,6 +17,11 @@ import {
 	processEmailJob,
 } from "./processors/email";
 import {
+	KNOWLEDGE_INDEX_QUEUE_NAME,
+	type KnowledgeIndexJobData,
+	processKnowledgeIndexJob,
+} from "./processors/knowledge-index";
+import {
 	NOTIFICATION_QUEUE_NAME,
 	type NotificationJobData,
 	processNotificationJob,
@@ -38,6 +43,11 @@ logInfo("WorkerService", "Booting BullMQ workers", {
 const emailWorker = createWorker<EmailJobData>(
 	EMAIL_QUEUE_NAME,
 	processEmailJob
+);
+const knowledgeIndexWorker = createWorker<KnowledgeIndexJobData>(
+	KNOWLEDGE_INDEX_QUEUE_NAME,
+	processKnowledgeIndexJob,
+	{ concurrency: env.RAG_WORKER_CONCURRENCY }
 );
 const notificationWorker = createWorker<NotificationJobData>(
 	NOTIFICATION_QUEUE_NAME,
@@ -89,6 +99,7 @@ function attachWorkerListeners(label: string, worker: Worker): void {
 }
 
 attachWorkerListeners("EmailWorker", emailWorker);
+attachWorkerListeners("KnowledgeIndexWorker", knowledgeIndexWorker);
 attachWorkerListeners("NotificationWorker", notificationWorker);
 attachWorkerListeners("RetentionWorker", retentionWorker);
 
@@ -113,7 +124,12 @@ void retentionQueue
 	});
 
 logInfo("WorkerService", "Workers registered", {
-	queues: [emailWorker.name, notificationWorker.name, retentionWorker.name],
+	queues: [
+		emailWorker.name,
+		knowledgeIndexWorker.name,
+		notificationWorker.name,
+		retentionWorker.name,
+	],
 });
 
 let isShuttingDown = false;
@@ -121,6 +137,7 @@ let isShuttingDown = false;
 function handleWorkerLivenessRequest(): Response {
 	const workersHealthy =
 		emailWorker.isRunning() &&
+		knowledgeIndexWorker.isRunning() &&
 		notificationWorker.isRunning() &&
 		retentionWorker.isRunning();
 	let status = "degraded";
@@ -137,6 +154,7 @@ function handleWorkerLivenessRequest(): Response {
 			uptime: process.uptime(),
 			workers: {
 				email: emailWorker.isRunning(),
+				knowledgeIndex: knowledgeIndexWorker.isRunning(),
 				notification: notificationWorker.isRunning(),
 				retention: retentionWorker.isRunning(),
 			},
@@ -234,6 +252,7 @@ async function shutdown(signal: string): Promise<void> {
 		await healthServer?.stop(true);
 		const workerResults = await Promise.allSettled([
 			emailWorker.close(),
+			knowledgeIndexWorker.close(),
 			notificationWorker.close(),
 			retentionWorker.close(),
 			retentionQueue.close(),

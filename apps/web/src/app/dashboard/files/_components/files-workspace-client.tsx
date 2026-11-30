@@ -131,8 +131,6 @@ export function FilesWorkspaceClient() {
 					activeOrgId,
 					file,
 					folderId: selectedFolderId,
-					onIndexKnowledge: (uploadId) =>
-						indexKnowledgeMutation.mutateAsync(uploadId),
 				});
 			}
 			toast.success(

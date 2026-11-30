@@ -1,3 +1,4 @@
+import { RAG_EMBEDDING_COLUMN_DIMENSIONS } from "@workspace/ai-core/contracts";
 import { APP_CONFIG } from "@workspace/shared/config";
 import {
 	LOG_FORMATS,
@@ -282,7 +283,10 @@ function createApiEnvSchema(rawInput: Record<string, string | undefined>) {
 				.int()
 				.positive()
 				.max(2000)
-				.default(768),
+				.default(RAG_EMBEDDING_COLUMN_DIMENSIONS)
+				.refine((value) => value === RAG_EMBEDDING_COLUMN_DIMENSIONS, {
+					message: `MASTRA_EMBEDDING_DIMENSIONS must match the knowledge_chunks halfvec column dimension (${RAG_EMBEDDING_COLUMN_DIMENSIONS}). Create a new migration and run scripts/rag-reindex.ts to change dimensions.`,
+				}),
 			// Self-serve billing (disabled by default for zero-config local dev)
 			BILLING_PROVIDERS: z.string().trim().default(""),
 			BILLING_PUBLIC_APP_URL: optionalUrlSchema,

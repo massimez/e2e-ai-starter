@@ -3,6 +3,7 @@
 import {
 	formatBytes,
 	isRagIndexableContentType,
+	type KnowledgeIndexStatus,
 	STORAGE_CONFIG,
 } from "@workspace/shared/storage";
 import { Badge } from "@workspace/ui/components/badge";
@@ -45,6 +46,49 @@ import {
 	type StorageFolderItem,
 	type StorageUploadItem,
 } from "./files-workspace-dialogs";
+
+const INDEX_STATUS_DISPLAY = {
+	extracting: {
+		description: "Extracting searchable text from the file.",
+		label: "Extracting",
+		variant: "secondary",
+	},
+	failed: {
+		description: "Retry indexing from the file list.",
+		label: "Indexing failed",
+		variant: "destructive",
+	},
+	no_text: {
+		description: "Try uploading a copy with selectable text.",
+		label: "No searchable text found",
+		variant: "warning",
+	},
+	partial: {
+		description:
+			"Only the beginning is searchable. Split the file to index the rest.",
+		label: "Partly indexed",
+		variant: "warning",
+	},
+	processing: {
+		description: "Generating chunks and embeddings for AI search.",
+		label: "Indexing",
+		variant: "secondary",
+	},
+	queued: {
+		description: "Waiting in the background indexing queue.",
+		label: "Queued",
+		variant: "secondary",
+	},
+	ready: { label: "AI ready", variant: "primary" },
+	unavailable: {
+		description: "Ask an administrator to check the embedding configuration.",
+		label: "Indexing unavailable",
+		variant: "secondary",
+	},
+} as const satisfies Record<
+	KnowledgeIndexStatus,
+	{ description?: string; label: string; variant: string }
+>;
 
 interface FilesExplorerCardProps {
 	activeFolder: StorageFolderItem | null;
@@ -335,6 +379,62 @@ interface CommittedFileRowProps {
 	showFolderBadge: boolean;
 }
 
+function FileIndexStatus({
+	chunkCount,
+	errorMessage,
+	isIndexed,
+	status,
+}: {
+	chunkCount: number;
+	errorMessage?: string | null;
+	isIndexed: boolean;
+	status?: KnowledgeIndexStatus | null;
+}) {
+	if (!(status && Object.hasOwn(INDEX_STATUS_DISPLAY, status))) {
+		return isIndexed ? (
+			<Badge appearance="light" size="sm" variant="primary">
+				AI Indexed ({chunkCount})
+			</Badge>
+		) : null;
+	}
+
+	const display = INDEX_STATUS_DISPLAY[status];
+	const isInFlight =
+		status === "extracting" || status === "queued" || status === "processing";
+	const fallbackDescription =
+		"description" in display ? display.description : undefined;
+	const detailText =
+		(status === "failed" || status === "unavailable" || status === "partial") &&
+		errorMessage?.trim()
+			? errorMessage.trim()
+			: fallbackDescription;
+
+	return (
+		<>
+			<Badge
+				appearance="light"
+				className={isInFlight ? "gap-1" : undefined}
+				size="sm"
+				variant={display.variant}
+			>
+				{isInFlight ? (
+					<Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+				) : null}
+				{display.label}
+				{(status === "ready" || status === "partial") && ` (${chunkCount})`}
+			</Badge>
+			{detailText ? (
+				<p className="text-muted-foreground basis-full text-xs">
+					{status === "failed" && isIndexed
+						? "The previous index is still available. "
+						: null}
+					{detailText}
+				</p>
+			) : null}
+		</>
+	);
+}
+
 function CommittedFileRow({
 	assignedFolder,
 	canCreateStorage,
@@ -351,8 +451,12 @@ function CommittedFileRow({
 }: CommittedFileRowProps) {
 	const displayName = resolveDisplayFileName(item);
 	const canIndex = isRagIndexableContentType(item.contentType);
-	const chunkCount = item.metadata?.ragChunkCount ?? 0;
-	const isIndexed = Boolean(item.metadata?.ragIndexedAt && chunkCount > 0);
+	const chunkCount = item.ragChunkCount ?? 0;
+	const isIndexed = Boolean(item.ragIndexedAt && chunkCount > 0);
+	const status = item.ragStatus;
+	const isInFlightStatus =
+		status === "extracting" || status === "queued" || status === "processing";
+	const canRetryIndex = status === "failed" || status === "unavailable";
 	const { badgeClassName, Icon: FileTypeIcon } = getFileTypePresentation(
 		item.contentType
 	);
@@ -384,10 +488,13 @@ function CommittedFileRow({
 							</button>
 						) : null}
 
-						{isIndexed ? (
-							<Badge appearance="light" size="sm" variant="primary">
-								AI Indexed ({chunkCount})
-							</Badge>
+						{canIndex ? (
+							<FileIndexStatus
+								chunkCount={chunkCount}
+								errorMessage={item.ragErrorMessage}
+								isIndexed={isIndexed}
+								status={status}
+							/>
 						) : null}
 					</div>
 
@@ -402,7 +509,10 @@ function CommittedFileRow({
 			</div>
 
 			<div className="flex shrink-0 items-center gap-1.5">
-				{canIndex && canCreateStorage && !isIndexed ? (
+				{canIndex &&
+				canCreateStorage &&
+				!isInFlightStatus &&
+				(!isIndexed || canRetryIndex) ? (
 					<Button
 						className="h-8 text-xs"
 						disabled={isIndexingThis}
@@ -419,7 +529,7 @@ function CommittedFileRow({
 						) : (
 							<Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
 						)}
-						Index AI
+						{canRetryIndex ? "Retry indexing" : "Index for AI"}
 					</Button>
 				) : null}
 

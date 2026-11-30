@@ -33,6 +33,10 @@ import {
 	getStreamingAssistantStatus,
 	hasVisibleMessageContent,
 } from "./ai-chat-message-list";
+import {
+	resolveWorkspaceCitations,
+	WorkspaceCitations,
+} from "./ai-chat-sources";
 
 const STARTER_PROMPTS = [
 	"What is my workspace role and current storage usage?",
@@ -158,9 +162,11 @@ function StreamingStatusIndicator({
 function ChatMessageItem({
 	isActiveStream,
 	message,
+	storageOrganizationId,
 }: {
 	isActiveStream: boolean;
 	message: UIMessage;
+	storageOrganizationId?: string;
 }) {
 	const isUser = message.role === "user";
 	if (!(isActiveStream || isUser || hasVisibleMessageContent(message))) {
@@ -168,6 +174,10 @@ function ChatMessageItem({
 	}
 	const streamingStatus =
 		isActiveStream && !isUser ? getStreamingAssistantStatus(message) : null;
+	const { message: displayMessage, sources } = resolveWorkspaceCitations(
+		message,
+		storageOrganizationId
+	);
 
 	return (
 		<li
@@ -184,7 +194,7 @@ function ChatMessageItem({
 						: "border-border/70 bg-muted/40 text-foreground border"
 				}`}
 			>
-				{buildKeyedMessageParts(message).map(({ key, part }) => (
+				{buildKeyedMessageParts(displayMessage).map(({ key, part }) => (
 					<ChatMessagePart
 						isUser={isUser}
 						key={key}
@@ -192,6 +202,12 @@ function ChatMessageItem({
 						partKey={key}
 					/>
 				))}
+				{storageOrganizationId && sources.length > 0 ? (
+					<WorkspaceCitations
+						organizationId={storageOrganizationId}
+						sources={sources}
+					/>
+				) : null}
 				{streamingStatus ? (
 					<StreamingStatusIndicator
 						className="mt-1.5 text-xs"
@@ -213,6 +229,7 @@ export interface AiChatSessionPaneProps {
 	agentId: string;
 	apiKeyEnvVars: string[];
 	canExecuteAi: boolean;
+	canReadStorage: boolean;
 	initialMessages: UIMessage[];
 	isConfigured: boolean;
 	isImpersonated?: boolean;
@@ -233,6 +250,7 @@ export function AiChatSessionPane({
 	agentId,
 	apiKeyEnvVars,
 	canExecuteAi,
+	canReadStorage,
 	initialMessages,
 	isConfigured,
 	isImpersonated = false,
@@ -511,6 +529,9 @@ export function AiChatSessionPane({
 									isActiveStream={isStreaming && index === messages.length - 1}
 									key={message.id}
 									message={message}
+									storageOrganizationId={
+										canReadStorage ? activeOrgId : undefined
+									}
 								/>
 							))}
 							{isStreaming && messages.at(-1)?.role !== "assistant" ? (

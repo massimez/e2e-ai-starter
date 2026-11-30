@@ -1,5 +1,6 @@
 "use client";
 
+import type { KnowledgeIndexStatus } from "@workspace/shared/storage";
 import { Button } from "@workspace/ui/components/button";
 import {
 	Dialog,
@@ -53,10 +54,12 @@ export interface StorageUploadItem {
 	id: string;
 	metadata: {
 		originalName?: string;
-		ragChunkCount?: number;
-		ragIndexedAt?: string | null;
 		[key: string]: unknown;
 	} | null;
+	ragChunkCount?: number;
+	ragErrorMessage?: string | null;
+	ragIndexedAt?: string | null;
+	ragStatus?: KnowledgeIndexStatus | null;
 	size: number | null;
 	status: "pending" | "committed" | "failed";
 }

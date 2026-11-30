@@ -2,14 +2,14 @@ import {
 	type AiModelOption,
 	createMastraRuntime,
 	deleteTenantMemoryData,
-	deleteWorkspaceKnowledgeForUpload,
 	getAiProviderInfo,
 	hasAiProviderApiKey,
-	indexWorkspaceUploadKnowledge,
 	isSupportedEmbeddingModel,
 	listAvailableAiModels,
 	type MastraRuntime,
+	RAG_CONFIG,
 } from "@workspace/ai-core";
+import { logInfo, logWarning } from "@workspace/shared/logger";
 import { env } from "../../env";
 import { AppError, ValidationError } from "../../lib/errors";
 
@@ -101,6 +101,21 @@ export function getAiRuntime(): MastraRuntime {
 			embeddingModel: env.MASTRA_EMBEDDING_MODEL,
 			enableSemanticRecall: isSemanticRecallEnabled(),
 			logLevel: resolveMastraLogLevel(env.LOG_LEVEL),
+			onRagRerankError: () => {
+				logWarning(
+					"AIRuntime:RagRerank",
+					"Reranker failed. Falling back to RRF ordering."
+				);
+			},
+			onRagTelemetry: (telemetry) => {
+				logInfo("AIRuntime:RagRetrieve", "Completed hybrid knowledge search", {
+					...telemetry,
+				});
+			},
+			ragCandidates: RAG_CONFIG.candidates,
+			ragMinRerankScore: RAG_CONFIG.minRerankScore,
+			ragRerankDriver: RAG_CONFIG.rerankDriver,
+			ragRerankModel: RAG_CONFIG.rerankModel ?? env.MASTRA_DEFAULT_MODEL,
 			schemaName: env.MASTRA_DB_SCHEMA,
 		});
 	}
@@ -143,15 +158,9 @@ export async function closeAiRuntime(): Promise<void> {
 export async function cleanupTenantAiMemory(
 	organizationId: string,
 	userIds: readonly string[],
-	options?: { deleteOrganizationKnowledge?: boolean }
+	_options?: { deleteOrganizationKnowledge?: boolean }
 ): Promise<number> {
 	const runtime = getAiRuntime();
-	if (options?.deleteOrganizationKnowledge && runtime.vector) {
-		await deleteWorkspaceKnowledgeForUpload({
-			organizationId,
-			vector: runtime.vector,
-		});
-	}
 	if (userIds.length === 0 || !runtime.memory) {
 		return 0;
 	}
@@ -160,43 +169,5 @@ export async function cleanupTenantAiMemory(
 		organizationId,
 		runtime,
 		userIds,
-	});
-}
-
-export async function indexUploadKnowledgeInMastra(params: {
-	content: string;
-	fileName: string;
-	organizationId: string;
-	uploadId: string;
-}): Promise<{ chunkCount: number; indexed: boolean }> {
-	if (!isSemanticRecallEnabled()) {
-		return { chunkCount: 0, indexed: false };
-	}
-	const runtime = getAiRuntime();
-	if (!runtime.vector) {
-		return { chunkCount: 0, indexed: false };
-	}
-	await ensureStorageInitialized(runtime);
-	const { chunkCount } = await indexWorkspaceUploadKnowledge({
-		content: params.content,
-		embeddingDimension: runtime.embeddingDimension,
-		embeddingModel: runtime.embeddingModel,
-		fileName: params.fileName,
-		organizationId: params.organizationId,
-		uploadId: params.uploadId,
-		vector: runtime.vector,
-	});
-	return { chunkCount, indexed: chunkCount > 0 };
-}
-
-export async function deleteUploadKnowledgeFromMastra(params: {
-	organizationId: string;
-	uploadId: string;
-}): Promise<void> {
-	const runtime = getAiRuntime();
-	await deleteWorkspaceKnowledgeForUpload({
-		organizationId: params.organizationId,
-		uploadId: params.uploadId,
-		vector: runtime.vector,
 	});
 }

@@ -1,6 +1,5 @@
 import { logError } from "@workspace/shared/logger";
 import { NotFoundError } from "../../lib/errors";
-import { deleteUploadKnowledgeFromMastra } from "../ai/runtime";
 import { collectDescendantFolderIds } from "./helpers";
 import type { StorageRepository } from "./repository";
 import { deleteS3Object, isS3NotFoundError } from "./s3";
@@ -85,14 +84,14 @@ export function createFolderService(repository: StorageRepository) {
 						folderIdsToRemove
 					);
 
-					await tx.softDeleteUploadsByIds(
+					const deleted = await tx.softDeleteUploadsByIds(
 						organizationId,
 						folderUploads.map((item) => item.id),
 						now,
 						userId
 					);
 
-					const totalCommittedBytes = folderUploads.reduce(
+					const totalCommittedBytes = deleted.reduce(
 						(sum, row) =>
 							row.status === "committed" && row.size && row.size > 0
 								? sum + row.size
@@ -119,26 +118,16 @@ export function createFolderService(repository: StorageRepository) {
 					}
 
 					return {
-						deletedUploads: folderUploads,
+						deletedUploads: deleted,
 						reclaimedBytes: totalCommittedBytes,
 					};
 				}
 			);
 
 			await Promise.allSettled(
-				deletedUploads.flatMap((row) => [
-					deleteS3ObjectWithRetry(row.bucket, row.fileKey, row.id),
-					deleteUploadKnowledgeFromMastra({
-						organizationId,
-						uploadId: row.id,
-					}).catch((error) => {
-						logError("deleteStorageFolder:KnowledgeCleanup", error, {
-							folderId: id,
-							organizationId,
-							uploadId: row.id,
-						});
-					}),
-				])
+				deletedUploads.map((row) =>
+					deleteS3ObjectWithRetry(row.bucket, row.fileKey, row.id)
+				)
 			);
 
 			return {

@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import { auditLog } from "./audit";
+import { knowledgeChunks, knowledgeDocuments } from "./knowledge";
 import {
 	notification,
 	notificationPreference,
@@ -61,6 +62,7 @@ export const organizationRelations = relations(
 	organization,
 	({ many, one }) => ({
 		invitations: many(invitation),
+		knowledgeDocuments: many(knowledgeDocuments),
 		members: many(member),
 		notifications: many(notification),
 		roles: many(organizationRole),
@@ -137,6 +139,10 @@ export const uploadsRelations = relations(uploads, ({ one }) => ({
 		fields: [uploads.folderId],
 		references: [storageFolders.id],
 	}),
+	knowledgeDocument: one(knowledgeDocuments, {
+		fields: [uploads.id],
+		references: [knowledgeDocuments.uploadId],
+	}),
 	organization: one(organization, {
 		fields: [uploads.organizationId],
 		references: [organization.id],
@@ -146,6 +152,39 @@ export const uploadsRelations = relations(uploads, ({ one }) => ({
 		references: [user.id],
 	}),
 }));
+
+export const knowledgeDocumentsRelations = relations(
+	knowledgeDocuments,
+	({ many, one }) => ({
+		chunks: many(knowledgeChunks),
+		organization: one(organization, {
+			fields: [knowledgeDocuments.organizationId],
+			references: [organization.id],
+		}),
+		upload: one(uploads, {
+			fields: [knowledgeDocuments.uploadId],
+			references: [uploads.id],
+		}),
+	})
+);
+
+export const knowledgeChunksRelations = relations(
+	knowledgeChunks,
+	({ one }) => ({
+		document: one(knowledgeDocuments, {
+			fields: [knowledgeChunks.documentId],
+			references: [knowledgeDocuments.id],
+		}),
+		organization: one(organization, {
+			fields: [knowledgeChunks.organizationId],
+			references: [organization.id],
+		}),
+		upload: one(uploads, {
+			fields: [knowledgeChunks.uploadId],
+			references: [uploads.id],
+		}),
+	})
+);
 
 export const notificationRelations = relations(notification, ({ one }) => ({
 	organization: one(organization, {

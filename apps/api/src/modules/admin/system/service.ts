@@ -2,6 +2,7 @@ import { db } from "@workspace/db";
 import { logError } from "@workspace/shared/logger";
 import {
 	EMAIL_QUEUE_NAME,
+	KNOWLEDGE_INDEX_QUEUE_NAME,
 	NOTIFICATION_QUEUE_NAME,
 	RETENTION_QUEUE_NAME,
 	type RetentionJobData,
@@ -15,6 +16,8 @@ import { ValidationError } from "../../../lib/errors";
 import { redis } from "../../../lib/redis/client";
 import { createQueue } from "../../../lib/redis/queue";
 import { emailQueue } from "../../email/queue";
+import { knowledgeIndexQueue } from "../../knowledge/queue";
+import { reindexWorkspaceKnowledge } from "../../knowledge/reindex";
 import { notificationQueue } from "../../notification/queue";
 import { hasConfiguredS3Credentials } from "../../storage/s3";
 
@@ -60,6 +63,9 @@ export interface AdminSystemDeps {
 function getQueueByName(name: string): Queue {
 	if (name === EMAIL_QUEUE_NAME) {
 		return emailQueue as unknown as Queue;
+	}
+	if (name === KNOWLEDGE_INDEX_QUEUE_NAME) {
+		return knowledgeIndexQueue as unknown as Queue;
 	}
 	if (name === NOTIFICATION_QUEUE_NAME) {
 		return notificationQueue as unknown as Queue;
@@ -130,6 +136,7 @@ async function measureCheck(
 
 const MONITORED_QUEUES = [
 	EMAIL_QUEUE_NAME,
+	KNOWLEDGE_INDEX_QUEUE_NAME,
 	NOTIFICATION_QUEUE_NAME,
 	RETENTION_QUEUE_NAME,
 ] as const;
@@ -219,6 +226,18 @@ export function createAdminSystemService(
 				queues,
 				status: overallStatus,
 				uptimeSeconds: Math.floor(process.uptime()),
+			};
+		},
+
+		async triggerRagReindex(params?: {
+			force?: boolean;
+			organizationId?: string;
+		}) {
+			const summary = await reindexWorkspaceKnowledge(params);
+			return {
+				...summary,
+				enqueuedAt: new Date().toISOString(),
+				queue: KNOWLEDGE_INDEX_QUEUE_NAME,
 			};
 		},
 

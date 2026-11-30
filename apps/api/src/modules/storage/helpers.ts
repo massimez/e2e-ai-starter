@@ -9,6 +9,7 @@ import type {
 } from "./repository";
 
 export { escapeLikePattern as escapeIlikePattern } from "@workspace/db/schema";
+export { getPrivateFileProxyUrl } from "@workspace/shared/storage";
 
 const UNSAFE_DISPOSITION_CHARS_REGEX = /[\r\n"\\]/gu;
 const SAFE_INLINE_IMAGE_TYPES = new Set([
@@ -18,10 +19,6 @@ const SAFE_INLINE_IMAGE_TYPES = new Set([
 	"image/webp",
 	"image/gif",
 ]);
-
-export function getPrivateFileProxyUrl(uploadId: string): string {
-	return `/api/storage/files/${uploadId}`;
-}
 
 export function resolveFilePresentation(
 	fileKey: string,

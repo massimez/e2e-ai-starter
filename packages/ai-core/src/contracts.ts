@@ -4,7 +4,13 @@ export const DEFAULT_AI_AGENT_ID = "workspace-assistant";
 export const DEFAULT_CHAT_MODEL = "google/gemini-3.5-flash-lite";
 export const DEFAULT_EMBEDDING_MODEL = "google/gemini-embedding-001";
 export const DEFAULT_EMBEDDING_DIMENSIONS = 768;
+export const RAG_EMBEDDING_COLUMN_DIMENSIONS = 768;
 export const DEFAULT_MASTRA_DB_SCHEMA = "mastra";
+
+export const RAG_RERANK_DRIVERS = ["llm", "none"] as const;
+export type RagRerankDriver = (typeof RAG_RERANK_DRIVERS)[number];
+
+export type EmbeddingTaskType = "document" | "query";
 
 /**
  * Chat/embedding providers supported out of the box. Model IDs use Mastra's
@@ -103,15 +109,27 @@ export function isSupportedEmbeddingModel(modelId: string): boolean {
 
 /**
  * Provider-specific options that pin embedding output size so vectors fit
- * the pgvector index (max 2000 dimensions for HNSW).
+ * the pgvector index (max 2000 dimensions for HNSW) and set retrieval task types
+ * where supported by the provider.
  */
 export function buildEmbeddingProviderOptions(
 	modelId: string,
-	dimensions: number
-): Record<string, Record<string, number>> {
+	dimensions: number,
+	taskType?: EmbeddingTaskType
+): Record<string, Record<string, number | string>> {
 	const id = getModelProviderId(modelId);
 	if (id === "google") {
-		return { google: { outputDimensionality: dimensions } };
+		return {
+			google: {
+				outputDimensionality: dimensions,
+				...(taskType
+					? {
+							taskType:
+								taskType === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
+						}
+					: {}),
+			},
+		};
 	}
 	if (id === "openai") {
 		return { openai: { dimensions } };
@@ -360,13 +378,63 @@ export type WorkspaceBriefResponse = z.infer<
 	typeof workspaceBriefResponseSchema
 >;
 
+export const workspaceKnowledgeRetrievalMetaSchema = z.object({
+	denseRank: z.number().int().positive().nullable().optional(),
+	lexicalRank: z.number().int().positive().nullable().optional(),
+	rerankScore: z.number().nullable().optional(),
+});
+
 export const workspaceKnowledgeChunkSchema = z.object({
 	chunkIndex: z.number().int().nonnegative(),
 	fileName: z.string(),
+	folderId: z.string().nullable().optional(),
+	headingPath: z.array(z.string()).optional(),
+	pageEnd: z.number().int().positive().nullable().optional(),
+	pageStart: z.number().int().positive().nullable().optional(),
+	retrieval: workspaceKnowledgeRetrievalMetaSchema.optional(),
 	score: z.number(),
 	text: z.string(),
 	uploadId: z.string(),
 });
+
+export const WORKSPACE_KNOWLEDGE_TOOL_ID = "search-workspace-knowledge";
+export const WORKSPACE_DOCUMENT_SECTION_TOOL_ID = "read-document-section";
+
+export function isWorkspaceKnowledgeToolName(name: string): boolean {
+	return (
+		name === WORKSPACE_KNOWLEDGE_TOOL_ID || name === "workspaceKnowledgeTool"
+	);
+}
+
+export function isWorkspaceDocumentSectionToolName(name: string): boolean {
+	return (
+		name === WORKSPACE_DOCUMENT_SECTION_TOOL_ID ||
+		name === "workspaceDocumentSectionTool"
+	);
+}
+
+export const workspaceKnowledgeOutputSchema = z.object({
+	chunks: z.array(workspaceKnowledgeChunkSchema),
+	organizationId: z.string(),
+	returnedCount: z.number().int().nonnegative(),
+});
+
+export const workspaceDocumentSectionOutputSchema = z.object({
+	chunkIndex: z.number().int().nonnegative(),
+	fileName: z.string(),
+	found: z.boolean(),
+	headingPath: z.array(z.string()),
+	organizationId: z.string(),
+	pageEnd: z.number().int().positive().nullable(),
+	pageStart: z.number().int().positive().nullable(),
+	text: z.string(),
+	truncated: z.boolean(),
+	uploadId: z.string(),
+});
+
+export type WorkspaceDocumentSectionOutput = z.infer<
+	typeof workspaceDocumentSectionOutputSchema
+>;
 
 export type WorkspaceKnowledgeChunk = z.infer<
 	typeof workspaceKnowledgeChunkSchema

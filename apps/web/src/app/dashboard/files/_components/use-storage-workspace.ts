@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	formatBytes,
 	isAllowedContentType,
-	isRagIndexableContentType,
+	type KnowledgeIndexStatus,
 	STORAGE_CONFIG,
 } from "@workspace/shared/storage";
 import { toast } from "sonner";
@@ -44,13 +44,47 @@ function resolveUploadContentType(file: File): string {
 	return file.type || "text/plain";
 }
 
+export async function indexWorkspaceFile(
+	uploadId: string,
+	activeOrgId?: string
+) {
+	return parseApiResponse<{
+		errorMessage: string | null;
+		status: "accepted" | "unavailable";
+	}>(
+		await client.api.storage.files[":id"].reindex.$post(
+			{ param: { id: uploadId } },
+			orgHeadersInit(activeOrgId)
+		)
+	);
+}
+
+const ACTIVE_INDEX_STATUSES = new Set<KnowledgeIndexStatus>([
+	"extracting",
+	"queued",
+	"processing",
+]);
+const ACTIVE_INDEX_POLL_INTERVAL_MS = 3000;
+
+export function hasInFlightRagIndexing(
+	items: readonly StorageUploadItem[] | undefined
+): boolean {
+	if (!items) {
+		return false;
+	}
+	return items.some(
+		(item) =>
+			Boolean(item.ragStatus) &&
+			ACTIVE_INDEX_STATUSES.has(item.ragStatus as KnowledgeIndexStatus)
+	);
+}
+
 export async function uploadAndCommitSingleFile(params: {
 	activeOrgId: string | undefined;
 	file: File;
 	folderId: string | null;
-	onIndexKnowledge: (uploadId: string) => Promise<unknown>;
 }) {
-	const { activeOrgId, file, folderId, onIndexKnowledge } = params;
+	const { activeOrgId, file, folderId } = params;
 	const contentType = resolveUploadContentType(file);
 	if (!isAllowedContentType(contentType)) {
 		throw new Error(`File type "${contentType}" is not allowed`);
@@ -83,6 +117,7 @@ export async function uploadAndCommitSingleFile(params: {
 		body: file,
 		headers: {
 			"Content-Type": contentType,
+			"If-None-Match": "*",
 		},
 		method: "PUT",
 	});
@@ -101,10 +136,6 @@ export async function uploadAndCommitSingleFile(params: {
 			orgHeadersInit(activeOrgId)
 		)
 	);
-
-	if (isRagIndexableContentType(contentType)) {
-		await onIndexKnowledge(presigned.uploadId).catch(() => null);
-	}
 }
 
 export function useStorageQueries(params: {
@@ -163,6 +194,10 @@ export function useStorageQueries(params: {
 			selectedFolderId ?? "all",
 			searchQuery.trim(),
 		],
+		refetchInterval: (query) =>
+			hasInFlightRagIndexing(query.state.data?.items)
+				? ACTIVE_INDEX_POLL_INTERVAL_MS
+				: false,
 	});
 
 	return { foldersQuery, uploadsQuery, usageQuery };
@@ -283,28 +318,16 @@ export function useStorageMutations(params: {
 	});
 
 	const indexKnowledgeMutation = useMutation({
-		mutationFn: async (uploadId: string) =>
-			parseApiResponse<{ chunkCount: number; id: string; indexed: boolean }>(
-				await client.api.storage.files[":id"].index.$post(
-					{ param: { id: uploadId } },
-					orgHeadersInit(activeOrgId)
-				)
-			),
+		mutationFn: (uploadId: string) => indexWorkspaceFile(uploadId, activeOrgId),
 		onError: (err: Error) => {
 			toast.error(err.message || "Could not index file for AI search");
 		},
 		onSuccess: (result) => {
-			if (result.indexed) {
-				toast.success(
-					`Indexed ${result.chunkCount} knowledge chunks for AI search`
-				);
-			} else {
-				toast.info(
-					"File saved (configure an embedding API key to enable pgvector indexing)"
-				);
-			}
-			invalidateStorage();
+			toast.info(
+				result.errorMessage ?? "Queued file for background AI indexing"
+			);
 		},
+		onSettled: invalidateStorage,
 	});
 
 	const deleteUploadMutation = useMutation({

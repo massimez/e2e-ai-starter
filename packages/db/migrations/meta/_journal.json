@@ -85,6 +85,20 @@
       "when": 1795861633649,
       "tag": "0011_billing_packs_and_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795984992585,
+      "tag": "0012_enterprise_rag",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796063318267,
+      "tag": "0013_storage_object_deletion",
+      "breakpoints": true
     }
   ]
 }

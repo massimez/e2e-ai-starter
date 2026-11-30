@@ -1,8 +1,17 @@
 import { z } from "zod";
 
 export const EMAIL_QUEUE_NAME = "email-queue";
+export const KNOWLEDGE_INDEX_QUEUE_NAME = "knowledge-index-queue";
 export const NOTIFICATION_QUEUE_NAME = "notification-queue";
 export const RETENTION_QUEUE_NAME = "retention-queue";
+
+export const knowledgeIndexJobDataSchema = z.object({
+	documentId: z.uuid(),
+	organizationId: z.string().trim().min(1),
+	reason: z.enum(["commit", "retry", "reindex", "backfill"]).default("commit"),
+});
+
+export type KnowledgeIndexJobData = z.infer<typeof knowledgeIndexJobDataSchema>;
 
 export const retentionJobDataSchema = z.object({
 	triggeredBy: z.enum(["schedule", "manual"]).default("schedule"),

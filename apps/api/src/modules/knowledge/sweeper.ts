@@ -1,0 +1,253 @@
+import { db } from "@workspace/db";
+import { knowledgeDocuments, uploads } from "@workspace/db/schema";
+import { logError, logInfo } from "@workspace/shared/logger";
+import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { env } from "../../env";
+import { runObjectDeletionSweep } from "../storage/object-deletion";
+import { indexableUploadContentType } from "../storage/repository";
+import {
+	dispatchUploadExtraction,
+	MAX_KNOWLEDGE_ATTEMPTS,
+	scheduleUploadExtraction,
+} from "./extract";
+import { enqueueKnowledgeIndex } from "./queue";
+
+const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const BOOT_SWEEP_DELAY_MS = 5000;
+const STALE_QUEUED_MS = 5 * 60 * 1000;
+const SWEEP_BATCH_SIZE = 50;
+const SWEEPER_ADVISORY_LOCK_KEY = 7_421_903;
+
+let bootTimer: ReturnType<typeof setTimeout> | null = null;
+let intervalTimer: ReturnType<typeof setInterval> | null = null;
+
+export async function runKnowledgeSweep(): Promise<{
+	backfilled: number;
+	recoveredExtracting: number;
+	recoveredQueued: number;
+	skippedLock: boolean;
+}> {
+	const now = new Date();
+	const staleQueueCutoff = new Date(now.getTime() - STALE_QUEUED_MS);
+
+	// Claim all work inside one short transaction using a transaction-scoped advisory lock
+	// so the lock is guaranteed to release on commit/rollback on the same pooled connection.
+	const claimed = await db.transaction(async (tx) => {
+		const lockResult = await tx.execute(
+			sql`SELECT pg_try_advisory_xact_lock(${SWEEPER_ADVISORY_LOCK_KEY}) AS locked`
+		);
+		const [lockRow] = Array.from(lockResult) as Array<{ locked?: boolean }>;
+		if (!lockRow?.locked) {
+			return null;
+		}
+
+		const missingDocs = await tx
+			.select({
+				organizationId: uploads.organizationId,
+				uploadId: uploads.id,
+			})
+			.from(uploads)
+			.leftJoin(knowledgeDocuments, eq(knowledgeDocuments.uploadId, uploads.id))
+			.where(
+				and(
+					eq(uploads.status, "committed"),
+					isNull(uploads.deletedAt),
+					indexableUploadContentType,
+					isNull(knowledgeDocuments.id)
+				)
+			)
+			.limit(SWEEP_BATCH_SIZE);
+
+		const stuckDocs = await tx
+			.select({
+				attempts: knowledgeDocuments.attempts,
+				id: knowledgeDocuments.id,
+				organizationId: knowledgeDocuments.organizationId,
+				status: knowledgeDocuments.status,
+			})
+			.from(knowledgeDocuments)
+			.where(
+				or(
+					and(
+						eq(knowledgeDocuments.status, "extracting"),
+						or(
+							isNull(knowledgeDocuments.leaseExpiresAt),
+							lt(knowledgeDocuments.leaseExpiresAt, now)
+						)
+					),
+					and(
+						eq(knowledgeDocuments.status, "queued"),
+						lt(knowledgeDocuments.updatedAt, staleQueueCutoff)
+					),
+					and(
+						eq(knowledgeDocuments.status, "processing"),
+						lt(knowledgeDocuments.leaseExpiresAt, now)
+					)
+				)
+			)
+			.orderBy(asc(knowledgeDocuments.updatedAt))
+			.limit(SWEEP_BATCH_SIZE)
+			.for("update", { skipLocked: true });
+
+		const toExtract: Array<{ id: string; organizationId: string }> = [];
+		const toEnqueue: Array<{
+			id: string;
+			organizationId: string;
+		}> = [];
+		const failedIds: string[] = [];
+
+		for (const doc of stuckDocs) {
+			if (doc.status !== "queued" && doc.attempts >= MAX_KNOWLEDGE_ATTEMPTS) {
+				failedIds.push(doc.id);
+				continue;
+			}
+			if (doc.status === "extracting") {
+				toExtract.push({ id: doc.id, organizationId: doc.organizationId });
+			} else {
+				toEnqueue.push({
+					id: doc.id,
+					organizationId: doc.organizationId,
+				});
+			}
+		}
+
+		if (failedIds.length > 0) {
+			await tx
+				.update(knowledgeDocuments)
+				.set({
+					errorCode: "unknown",
+					errorMessage:
+						"Document indexing failed after multiple attempts. Retry indexing from the file list.",
+					leaseExpiresAt: null,
+					status: "failed",
+					updatedAt: now,
+				})
+				.where(inArray(knowledgeDocuments.id, failedIds));
+		}
+
+		if (toExtract.length > 0) {
+			await tx
+				.update(knowledgeDocuments)
+				.set({
+					updatedAt: now,
+				})
+				.where(
+					inArray(
+						knowledgeDocuments.id,
+						toExtract.map((item) => item.id)
+					)
+				);
+		}
+
+		if (toEnqueue.length > 0) {
+			await tx
+				.update(knowledgeDocuments)
+				.set({
+					leaseExpiresAt: null,
+					status: "queued",
+					updatedAt: now,
+				})
+				.where(
+					inArray(
+						knowledgeDocuments.id,
+						toEnqueue.map((item) => item.id)
+					)
+				);
+		}
+
+		return { missingDocs, toEnqueue, toExtract };
+	});
+
+	if (!claimed) {
+		return {
+			backfilled: 0,
+			recoveredExtracting: 0,
+			recoveredQueued: 0,
+			skippedLock: true,
+		};
+	}
+
+	let backfilled = 0;
+	for (const item of claimed.missingDocs) {
+		// biome-ignore lint/performance/noAwaitInLoops: bounded sequential batch prevents DB/S3 burst
+		const scheduled = await scheduleUploadExtraction({
+			organizationId: item.organizationId,
+			reason: "backfill",
+			uploadId: item.uploadId,
+		});
+		if (scheduled) {
+			backfilled += 1;
+		}
+	}
+
+	for (const doc of claimed.toExtract) {
+		dispatchUploadExtraction({
+			documentId: doc.id,
+			organizationId: doc.organizationId,
+			reason: "retry",
+		});
+	}
+
+	let recoveredQueued = 0;
+	for (const doc of claimed.toEnqueue) {
+		// biome-ignore lint/performance/noAwaitInLoops: bounded sequential enqueue
+		await enqueueKnowledgeIndex({
+			documentId: doc.id,
+			organizationId: doc.organizationId,
+			reason: "retry",
+		});
+		recoveredQueued += 1;
+	}
+
+	const recoveredExtracting = claimed.toExtract.length;
+	if (backfilled + recoveredExtracting + recoveredQueued > 0) {
+		logInfo("KnowledgeSweeper", "Completed knowledge sweep", {
+			backfilled,
+			recoveredExtracting,
+			recoveredQueued,
+		});
+	}
+
+	return {
+		backfilled,
+		recoveredExtracting,
+		recoveredQueued,
+		skippedLock: false,
+	};
+}
+
+export function startKnowledgeSweeper(): void {
+	if (env.NODE_ENV === "test") {
+		return;
+	}
+
+	const trigger = () => {
+		void runObjectDeletionSweep().catch((error) => {
+			logError("StorageDeletionSweep", error);
+		});
+		void runKnowledgeSweep().catch((error) => {
+			logError("KnowledgeSweeper", error);
+		});
+	};
+
+	bootTimer = setTimeout(trigger, BOOT_SWEEP_DELAY_MS);
+	if (typeof bootTimer.unref === "function") {
+		bootTimer.unref();
+	}
+
+	intervalTimer = setInterval(trigger, SWEEP_INTERVAL_MS);
+	if (typeof intervalTimer.unref === "function") {
+		intervalTimer.unref();
+	}
+}
+
+export function stopKnowledgeSweeper(): void {
+	if (bootTimer) {
+		clearTimeout(bootTimer);
+		bootTimer = null;
+	}
+	if (intervalTimer) {
+		clearInterval(intervalTimer);
+		intervalTimer = null;
+	}
+}

@@ -6,8 +6,13 @@ import {
 	type Processor,
 	RegexFilterProcessor,
 	TokenLimiterProcessor,
+	ToolCallFilter,
 	UnicodeNormalizer,
 } from "@mastra/core/processors";
+import {
+	WORKSPACE_DOCUMENT_SECTION_TOOL_ID,
+	WORKSPACE_KNOWLEDGE_TOOL_ID,
+} from "../../contracts";
 
 const DEFAULT_MAX_INPUT_TOKENS = 16_000;
 const DEFAULT_MAX_AGENT_STEPS = 5;
@@ -40,8 +45,10 @@ export class EnsureFinalResponseProcessor
 /**
  * Deterministic input guardrail processors:
  * 1. Normalizes Unicode and strips control characters.
- * 2. Caps input context tokens contiguously to preserve conversation coherence.
- * 3. Forces final-step text synthesis when reaching maxSteps.
+ * 2. Prunes stale prior-turn RAG tool payloads from model prompts while preserving
+ *    current-turn tool calls, memory, and UI citation history.
+ * 3. Caps input context tokens contiguously to preserve conversation coherence.
+ * 4. Forces final-step text synthesis when reaching maxSteps.
  */
 export function createInputGuardrailProcessors(
 	maxTokens = DEFAULT_MAX_INPUT_TOKENS,
@@ -53,6 +60,16 @@ export function createInputGuardrailProcessors(
 			preserveEmojis: true,
 			stripControlChars: true,
 			trim: true,
+		}),
+		new ToolCallFilter({
+			exclude: [
+				WORKSPACE_KNOWLEDGE_TOOL_ID,
+				"workspaceKnowledgeTool",
+				WORKSPACE_DOCUMENT_SECTION_TOOL_ID,
+				"workspaceDocumentSectionTool",
+				"search-workspace-files",
+				"workspaceFilesTool",
+			],
 		}),
 		new TokenLimiterProcessor({
 			limit: maxTokens,

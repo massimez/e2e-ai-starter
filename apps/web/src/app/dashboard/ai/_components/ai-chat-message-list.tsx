@@ -1,5 +1,6 @@
 "use client";
 
+import { isWorkspaceKnowledgeToolName } from "@workspace/ai-core/contracts";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { ChevronRight, Loader2, Wrench } from "lucide-react";
 import { renderSafeMarkdown } from "./markdown-renderer";
@@ -8,10 +9,10 @@ const TOOL_LABELS: Record<string, string> = {
 	"get-workspace-context": "Workspace context",
 	"list-workspace-members": "Team members",
 	"search-workspace-files": "Workspace files",
-	"search-workspace-knowledge": "Knowledge RAG",
+	"search-workspace-knowledge": "Document search",
 	workspaceContextTool: "Workspace context",
 	workspaceFilesTool: "Workspace files",
-	workspaceKnowledgeTool: "Knowledge RAG",
+	workspaceKnowledgeTool: "Document search",
 	workspaceMembersTool: "Team members",
 };
 
@@ -146,8 +147,13 @@ function ToolMessagePart({
 	part: Extract<UIMessage["parts"][number], { toolCallId: string }>;
 }) {
 	const toolName = getToolName(part);
-	const inputPreview = "input" in part ? formatJsonPreview(part.input) : null;
-	const outputPreview = resolveToolOutputPreview(part);
+	const isDocumentSearch = isWorkspaceKnowledgeToolName(toolName);
+	const inputPreview =
+		!isDocumentSearch && "input" in part ? formatJsonPreview(part.input) : null;
+	const outputPreview =
+		isDocumentSearch && part.state === "output-available"
+			? null
+			: resolveToolOutputPreview(part);
 	const hasDetails = Boolean(inputPreview || outputPreview);
 	const isRunning = isToolPartRunning(part);
 
