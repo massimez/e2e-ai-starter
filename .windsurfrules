@@ -1,0 +1,18 @@
+# Windsurf Workspace Rules
+
+Canonical instructions live in `AGENTS.md`.
+Path-scoped workspace rules live in `.agents/rules/`:
+- `apps/api/**` -> `.agents/rules/api-security-and-tenancy.md`
+- `apps/web/**` -> `.agents/rules/web-boundaries.md`
+- `packages/ai-core/**` -> `.agents/rules/ai-core-isolation.md`
+- `packages/db/**`, `packages/shared/**` -> `.agents/rules/db-and-shared.md`
+
+Check `docs/DECISIONS.md` and `docs/solutions/README.md` before modifying core architecture or debugging recurring issues.
+
+## Non-Negotiable Constraints
+1. Formatting: Biome/Ultracite with tabs and double quotes (`bun run fix && bun run check && bun run check-types`).
+2. Dependencies: `bunfig.toml` uses `linker = "isolated"` — declare every imported dependency in the local workspace `package.json`.
+3. Package Boundaries: Never import runtime code from `@workspace/api` outside `apps/api` (only `import type` from `@workspace/api/hc` in `apps/web`). Keep `packages/shared` as a pure leaf package.
+4. Auth Boundaries: Account (`authMiddleware`), Tenant (`authMiddleware` + `tenantBoundaryMiddleware` + `hasOrgPermission`), Backoffice (`authMiddleware` + `platformAdminMiddleware` via `user.role`, never `member.role`).
+5. Next.js Proxy: Never add `/api/*` rewrites to `next.config.*`; use `apps/web/src/app/api/[...path]/route.ts`.
+6. Secrets: Never read or output `.env*` files; use `.env.example` and `apps/web/.env.example`.
