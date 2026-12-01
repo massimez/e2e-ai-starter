@@ -2,7 +2,7 @@ import "./globals.css";
 import { APP_CONFIG } from "@workspace/shared/config";
 import { Toaster } from "@workspace/ui/components/sonner";
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
+import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import { headers } from "next/headers";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
@@ -11,16 +11,16 @@ import { AuthProvider } from "@/providers/auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
 
-const ibmPlexSans = IBM_Plex_Sans({
+const schibstedGrotesk = Schibsted_Grotesk({
 	display: "swap",
 	subsets: ["latin"],
-	variable: "--font-ibm-plex-sans",
+	variable: "--font-schibsted-grotesk",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const geistMono = Geist_Mono({
 	display: "swap",
 	subsets: ["latin"],
-	variable: "--font-jetbrains-mono",
+	variable: "--font-geist-mono",
 });
 
 const SITE_TITLE = `${APP_CONFIG.name}: ${APP_CONFIG.tagline}`;
@@ -72,7 +72,7 @@ export default async function RootLayout({
 
 	return (
 		<html
-			className={`${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
+			className={`${schibstedGrotesk.variable} ${geistMono.variable}`}
 			lang="en"
 			suppressHydrationWarning
 		>
