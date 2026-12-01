@@ -10,7 +10,9 @@ This is a Bun workspaces monorepo using Turborepo:
 - `packages/ai-core`: Mastra AI core workspace (`@workspace/ai-core`) containing `workspace-assistant` (`AI_PROVIDERS` registry), tenant-scoped `RequestContext` tools backed by `@workspace/db`, Drizzle-owned Postgres hybrid RAG (`knowledge_documents`, `knowledge_chunks` with `halfvec` HNSW + `tsvector` GIN + RRF + pluggable `RagReranker` + structure-aware/contextual chunking), `@mastra/pg` (`PostgresStore` + `PgVector`) isolated in `MASTRA_DB_SCHEMA` (`mastra`) for agent memory, `workspace-brief` workflow, and browser-safe contracts (`@workspace/ai-core/contracts`).
 - `packages/db`: Drizzle ORM schema (`schemaFilter: ["public"]`), SQL migrations (with `pgvector`), connection pool with HMR caching and graceful shutdown, relations, and seed script.
 - `packages/ui`: Shared React components, auth modal/form flows, notification center, organization switcher, and brand icons.
+- `.agents/rules`: Path-scoped workspace rules (symlinked into `.claude/rules`) for `apps/api`, `apps/web`, `packages/ai-core`, `packages/db`, and `packages/shared`.
 - `.agents/skills`: Specialized agent skills for architecture, security, design, and Next.js best practices.
+- `docs/solutions`: Seeded troubleshooting notes and known gotchas (`docs/solutions/README.md`) — check before debugging recurring stack issues.
 - `docs/specs`: Optional short design specs (`YYYY-MM-DD-<feature>-design.md`) for major or radical changes.
 - `docs/DECISIONS.md`: Lightweight log of major architectural changes and replaced core tools (`D1`, `D2`, ...).
 
