@@ -107,7 +107,7 @@ export const APP_CONFIG = {
 	defaultFromEmail: "noreply@example.com",
 	defaultRedisPrefix: ${serializedPrefix},
 	description:
-		"Bun and Turborepo starter with Better Auth multi-tenancy, RBAC, Hono RPC, Drizzle ORM, Mastra AI agents (Gemini, OpenAI, Anthropic, OpenRouter) and pgvector, private S3/R2 storage, and BullMQ workers.",
+		"Dedicated Hono API on Bun, BullMQ workers, hybrid Postgres RAG with evals, credit-ledger Stripe billing, dynamic RBAC, and ISO 27001-aligned audit controls, shipped with coding-agent rules and boundary hooks.",
 	keywords: [
 		"nextjs",
 		"nextjs-16",
@@ -117,19 +117,24 @@ export const APP_CONFIG = {
 		"turborepo",
 		"mastra",
 		"ai-agents",
+		"hybrid-rag",
 		"better-auth",
 		"drizzle-orm",
 		"postgresql",
 		"pgvector",
 		"bullmq",
 		"redis",
+		"stripe",
+		"credit-billing",
 		"multi-tenant",
 		"rbac",
+		"coding-agents",
+		"mcp",
 		"tailwind-css",
 		"typescript",
 	],
 	name: ${serializedName},
-	tagline: "Multi-Tenant Next.js, Hono, Drizzle & Mastra AI Starter",
+	tagline: "Production Multi-Tenant AI SaaS Monorepo",
 } as const;
 `;
 }
