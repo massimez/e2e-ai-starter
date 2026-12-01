@@ -81,8 +81,8 @@ const FAQ_ITEMS = [
 	},
 	{
 		answer:
-			"We do not ship a 26-provider stack generator or a visual theme switcher. The stack is deliberately opinionated so dynamic RBAC, transactional RAG deletion, row-locked S3 quotas, credit clawbacks, and PostgreSQL audit immutability triggers stay tested together.",
-		question: "What don't you have?",
+			"Setup uses a fixed stack so dynamic RBAC, transactional RAG deletion, row-locked S3 quotas, credit clawbacks, and PostgreSQL audit immutability triggers stay tested together.",
+		question: "How flexible is the stack during setup?",
 	},
 	{
 		answer:

@@ -3,10 +3,11 @@ import { APP_CONFIG } from "@workspace/shared/config";
 import { Toaster } from "@workspace/ui/components/sonner";
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { publicWebEnv } from "@/env";
+import { getThemePalette, THEME_PALETTE_COOKIE } from "@/lib/theme-palettes";
 import { AuthProvider } from "@/providers/auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
@@ -68,11 +69,17 @@ export default async function RootLayout({
 }: {
 	children: React.ReactNode;
 }) {
-	const nonce = (await headers()).get("x-nonce") ?? undefined;
+	const [requestHeaders, cookieStore] = await Promise.all([
+		headers(),
+		cookies(),
+	]);
+	const nonce = requestHeaders.get("x-nonce") ?? undefined;
+	const palette = getThemePalette(cookieStore.get(THEME_PALETTE_COOKIE)?.value);
 
 	return (
 		<html
 			className={`${schibstedGrotesk.variable} ${geistMono.variable}`}
+			data-palette={palette}
 			lang="en"
 			suppressHydrationWarning
 		>
