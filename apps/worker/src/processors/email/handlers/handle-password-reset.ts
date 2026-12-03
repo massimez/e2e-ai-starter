@@ -1,4 +1,5 @@
 import { sendEmail } from "../../../lib/email-sender";
+import { createEmailTranslator } from "../messages";
 import {
 	escapeHtml,
 	renderEmailLayout,
@@ -7,29 +8,49 @@ import {
 } from "../templates";
 import type { EmailJobData } from "../types";
 
-export async function handlePasswordReset(
-	data: Extract<EmailJobData, { template: "reset-password" }>,
-	idempotencyKey?: string
-): Promise<void> {
-	const { to, payload, subject } = data;
-	const greeting = payload.name?.trim()
-		? `Hi ${escapeHtml(payload.name.trim())}, `
-		: "";
+type PasswordResetEmail = Extract<EmailJobData, { template: "reset-password" }>;
+
+export function renderPasswordResetEmail({
+	locale,
+	payload,
+	subject: queuedSubject,
+}: PasswordResetEmail) {
+	const t = createEmailTranslator(locale);
+	const name = payload.name?.trim() || "";
+	const heading = t("passwordReset.heading");
+	const intro = t("passwordReset.intro", {
+		name,
+		nameKnown: name ? "yes" : "no",
+	});
+	const action = t("passwordReset.action");
+	const note = t("passwordReset.note");
 	const resetUrl = sanitizeHttpUrl(payload.url ?? payload.link);
 
-	const html = renderEmailLayout(`
-		<h2 style="color: #111827; margin-bottom: 16px;">Reset Your Password</h2>
-		<p style="color: #4b5563; font-size: 15px; line-height: 1.5;">${greeting}We received a request to reset your password. Click the button below to set a new password:</p>
-		${renderPrimaryButton(resetUrl.href, "Reset Password")}
-		<p style="color: #9ca3af; font-size: 13px;">If you did not request a password reset, you can safely ignore this email.</p>
-	`);
+	const html = renderEmailLayout(
+		`
+		<h2 style="color: #111827; margin-bottom: 16px;">${escapeHtml(heading)}</h2>
+		<p style="color: #4b5563; font-size: 15px; line-height: 1.5;">${escapeHtml(intro)}</p>
+		${renderPrimaryButton(resetUrl.href, escapeHtml(action))}
+		<p style="color: #9ca3af; font-size: 13px;">${escapeHtml(note)}</p>
+	`,
+		locale
+	);
 
-	await sendEmail({
+	return {
 		html,
+		subject: locale ? t("passwordReset.subject") : queuedSubject,
+		text: t("passwordReset.text", { url: resetUrl.rawText }),
+	};
+}
+
+export async function handlePasswordReset(
+	data: PasswordResetEmail,
+	idempotencyKey?: string
+): Promise<void> {
+	await sendEmail({
+		...renderPasswordResetEmail(data),
 		idempotencyKey,
 		redactBodyInLogs: true,
-		subject: subject || "Reset your password",
-		text: `Reset your password by visiting: ${resetUrl.rawText}`,
-		to,
+		to: data.to,
 	});
 }
