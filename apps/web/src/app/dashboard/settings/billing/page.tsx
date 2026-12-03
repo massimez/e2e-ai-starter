@@ -1,7 +1,10 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { formatCurrencyMinor } from "@workspace/shared/currency";
+import {
+	formatCurrencyMinor,
+	getCurrencyMinorUnitDigits,
+} from "@workspace/shared/currency";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -32,6 +35,7 @@ import {
 	X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api-client";
@@ -40,7 +44,6 @@ import {
 	BILLING_ORDER_STATUS_META,
 	type BillingCatalogResponse,
 	billingKeys,
-	formatPerCreditRate,
 	isSafeCheckoutUrl,
 	isSafeHttpsUrl,
 	useBillingCatalog,
@@ -49,7 +52,6 @@ import {
 	useCreateBillingCheckout,
 	useSyncBillingOrder,
 } from "@/lib/billing-hooks";
-import { formatDateTime } from "@/lib/format";
 import {
 	organizationKeys,
 	useCurrentOrganization,
@@ -61,6 +63,84 @@ const AUTO_SYNC_DELAY_MS = 3000;
 const MAX_POLL_DURATION_MS = 20_000;
 const MIN_SAVINGS_BADGE_PERCENT = 5;
 
+function formatLocalizedCurrency(
+	amountMinor: number,
+	currency: string,
+	locale: string
+): string {
+	const code = currency.trim().toUpperCase() || "USD";
+	const digits = getCurrencyMinorUnitDigits(code);
+	try {
+		return new Intl.NumberFormat(locale, {
+			currency: code,
+			style: "currency",
+		}).format(amountMinor / 10 ** digits);
+	} catch {
+		return formatCurrencyMinor(amountMinor, currency);
+	}
+}
+
+function formatLocalizedPerCreditRate(
+	amountMinor: number,
+	credits: number,
+	currency: string,
+	locale: string,
+	tPack: ReturnType<typeof useTranslations<"WorkspaceSettings.billing.pack">>
+): string | null {
+	if (credits <= 0) {
+		return null;
+	}
+	const digits = getCurrencyMinorUnitDigits(currency);
+	const majorPerCredit = amountMinor / 10 ** digits / credits;
+	if (!Number.isFinite(majorPerCredit) || majorPerCredit <= 0) {
+		return null;
+	}
+	let fractionDigits = Math.max(digits, 2);
+	if (majorPerCredit < 0.001) {
+		fractionDigits = 4;
+	} else if (majorPerCredit < 0.01) {
+		fractionDigits = 3;
+	}
+	const threshold = 1 / 10 ** fractionDigits;
+	const isSubThreshold = majorPerCredit < threshold;
+	const displayValue = isSubThreshold ? threshold : majorPerCredit;
+	const prefix = isSubThreshold ? "< " : "";
+	const normalizedCurrency = currency.trim().toUpperCase() || "USD";
+	try {
+		const formatted = new Intl.NumberFormat(locale, {
+			currency: normalizedCurrency,
+			maximumFractionDigits: fractionDigits,
+			minimumFractionDigits: Math.min(digits, fractionDigits),
+			style: "currency",
+		}).format(displayValue);
+		return tPack("perCredit", { rate: `${prefix}${formatted}` });
+	} catch {
+		return tPack("perCredit", {
+			rate: `${prefix}${normalizedCurrency} ${displayValue.toFixed(fractionDigits)}`,
+		});
+	}
+}
+
+function formatLocalizedDateTime(locale: string, value: string | Date): string {
+	const parsed = value instanceof Date ? value : new Date(value);
+	if (Number.isNaN(parsed.getTime())) {
+		return "—";
+	}
+	return new Intl.DateTimeFormat(locale, {
+		dateStyle: "medium",
+		timeStyle: "short",
+	}).format(parsed);
+}
+
+function getBillingStatusLabel(
+	status: BillingOrderListItem["status"],
+	tStatuses: ReturnType<
+		typeof useTranslations<"WorkspaceSettings.billing.statuses">
+	>
+): string {
+	return tStatuses(status);
+}
+
 function BillingShell({
 	action,
 	children,
@@ -70,11 +150,13 @@ function BillingShell({
 	children: ReactNode;
 	titleAccessory?: ReactNode;
 }) {
+	const t = useTranslations("WorkspaceSettings.billing");
+
 	return (
 		<SettingsPage
 			action={action}
-			description="Purchase one-time credit packs and review payment receipts."
-			title="Billing & Credits"
+			description={t("description")}
+			title={t("title")}
 			titleAccessory={titleAccessory}
 		>
 			{children}
@@ -89,6 +171,10 @@ function BalanceHeroStat({
 	balance: number | undefined;
 	isLoading: boolean;
 }) {
+	const t = useTranslations("WorkspaceSettings.billing.balance");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const format = useFormatter();
+
 	return (
 		<div className="border-border/70 bg-background/70 flex items-center gap-3.5 rounded-xl border px-4 py-3 backdrop-blur-xs">
 			<div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
@@ -96,17 +182,17 @@ function BalanceHeroStat({
 			</div>
 			<div>
 				<p className="text-muted-foreground text-xs font-medium">
-					Available balance
+					{t("label")}
 				</p>
 				{balance === undefined ? (
 					<p className="text-muted-foreground text-lg font-semibold tabular-nums">
-						{isLoading ? "Loading…" : "Unavailable"}
+						{isLoading ? tCommon("loading") : t("unavailable")}
 					</p>
 				) : (
 					<p className="text-foreground flex items-baseline gap-1.5 text-2xl leading-tight font-bold tracking-tight tabular-nums">
-						<span>{balance.toLocaleString()}</span>
+						<span>{format.number(balance)}</span>
 						<span className="text-muted-foreground text-xs font-normal">
-							credits
+							{t("creditsUnit", { count: balance })}
 						</span>
 					</p>
 				)}
@@ -116,9 +202,11 @@ function BalanceHeroStat({
 }
 
 function DismissBannerButton({ onDismiss }: { onDismiss: () => void }) {
+	const t = useTranslations("WorkspaceSettings.billing.banner");
+
 	return (
 		<Button
-			aria-label="Dismiss payment status notice"
+			aria-label={t("dismissAriaLabel")}
 			className="size-7 shrink-0"
 			onClick={onDismiss}
 			size="icon"
@@ -141,6 +229,10 @@ function CheckoutReturnBanner({
 	onDismiss: () => void;
 	orderId: string | null;
 }) {
+	const t = useTranslations("WorkspaceSettings.billing.banner");
+	const tStatuses = useTranslations("WorkspaceSettings.billing.statuses");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const locale = useLocale();
 	const queryClient = useQueryClient();
 	const [pollingTimedOut, setPollingTimedOut] = useState(false);
 	const [syncError, setSyncError] = useState<string | null>(null);
@@ -226,9 +318,7 @@ function CheckoutReturnBanner({
 				await syncOrderMutate(orderId);
 			} catch (error) {
 				setSyncError(
-					error instanceof Error
-						? error.message
-						: "Unable to verify payment with the provider"
+					error instanceof Error ? error.message : t("syncErrorFallback")
 				);
 			}
 			return;
@@ -247,7 +337,7 @@ function CheckoutReturnBanner({
 						aria-hidden="true"
 						className="text-muted-foreground size-4 shrink-0"
 					/>
-					<p>Checkout was canceled. No charges were made.</p>
+					<p>{t("canceled")}</p>
 				</div>
 				<DismissBannerButton onDismiss={onDismiss} />
 			</div>
@@ -264,7 +354,7 @@ function CheckoutReturnBanner({
 				className="border-destructive/30 bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
 				role="alert"
 			>
-				<p>Unable to verify order status: {orderQuery.error.message}</p>
+				<p>{t("orderError", { message: orderQuery.error.message })}</p>
 				<div className="flex items-center gap-1.5">
 					<Button
 						disabled={orderQuery.isFetching}
@@ -273,7 +363,7 @@ function CheckoutReturnBanner({
 						type="button"
 						variant="outline"
 					>
-						Retry
+						{tCommon("retry")}
 					</Button>
 					<DismissBannerButton onDismiss={onDismiss} />
 				</div>
@@ -289,10 +379,7 @@ function CheckoutReturnBanner({
 			>
 				<div className="flex items-center gap-2.5">
 					<CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-					<p>
-						Payment confirmed. {orderQuery.data?.credits.toLocaleString()}{" "}
-						credits have been added to this workspace.
-					</p>
+					<p>{t("paid", { credits: orderQuery.data?.credits ?? 0 })}</p>
 				</div>
 				<DismissBannerButton onDismiss={onDismiss} />
 			</div>
@@ -305,6 +392,7 @@ function CheckoutReturnBanner({
 		status === "disputed"
 	) {
 		const statusMeta = BILLING_ORDER_STATUS_META[status];
+		const statusLabel = getBillingStatusLabel(status, tStatuses);
 		return (
 			<div
 				className="border-border/70 bg-card/80 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
@@ -315,11 +403,15 @@ function CheckoutReturnBanner({
 						aria-hidden="true"
 						className="text-muted-foreground size-4 shrink-0"
 					/>
-					<p>Order status updated to {statusMeta.label.toLowerCase()}.</p>
+					<p>
+						{t("statusUpdated", {
+							status: statusLabel.toLocaleLowerCase(locale),
+						})}
+					</p>
 				</div>
 				<div className="flex items-center gap-2">
 					<Badge appearance="outline" variant={statusMeta.variant}>
-						{statusMeta.label}
+						{statusLabel}
 					</Badge>
 					<DismissBannerButton onDismiss={onDismiss} />
 				</div>
@@ -340,14 +432,10 @@ function CheckoutReturnBanner({
 						aria-hidden="true"
 						className={`size-4 shrink-0 ${pollingTimedOut && !syncOrder.isPending ? "" : "animate-spin"}`}
 					/>
-					<p>
-						{pollingTimedOut
-							? "Payment is still awaiting confirmation from the payment provider."
-							: "Confirming payment and adding credits…"}
-					</p>
+					<p>{pollingTimedOut ? t("awaitingConfirmation") : t("confirming")}</p>
 				</div>
 				{syncError ? (
-					<p className="text-destructive pl-6.5 text-xs" role="alert">
+					<p className="text-destructive ps-6.5 text-xs" role="alert">
 						{syncError}
 					</p>
 				) : null}
@@ -362,9 +450,9 @@ function CheckoutReturnBanner({
 				>
 					<RefreshCw
 						aria-hidden="true"
-						className={`mr-1.5 size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+						className={`me-1.5 size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
 					/>
-					{syncOrder.isPending ? "Checking provider…" : "Refresh status"}
+					{syncOrder.isPending ? t("checkingProvider") : t("refreshStatus")}
 				</Button>
 				<DismissBannerButton onDismiss={onDismiss} />
 			</div>
@@ -389,6 +477,8 @@ function CatalogSelectors({
 	onSelectProvider: (provider: string) => void;
 	providersByName: ReadonlyMap<string, { label: string }>;
 }) {
+	const t = useTranslations("WorkspaceSettings.billing.catalog");
+
 	if (availableCurrencies.length <= 1 && availableProviders.length <= 1) {
 		return null;
 	}
@@ -396,7 +486,7 @@ function CatalogSelectors({
 		<div className="flex flex-wrap items-center gap-2">
 			{availableCurrencies.length > 1 ? (
 				<fieldset className="relative border-0 p-0">
-					<legend className="sr-only">Select currency</legend>
+					<legend className="sr-only">{t("selectCurrency")}</legend>
 					<div className="bg-muted/60 border-border/70 inline-flex items-center gap-0.5 rounded-lg border p-0.5">
 						{availableCurrencies.map((currency) => {
 							const isActive = activeCurrency === currency;
@@ -421,7 +511,7 @@ function CatalogSelectors({
 			) : null}
 			{availableProviders.length > 1 ? (
 				<fieldset className="relative border-0 p-0">
-					<legend className="sr-only">Select payment method</legend>
+					<legend className="sr-only">{t("selectPaymentMethod")}</legend>
 					<div className="bg-muted/60 border-border/70 inline-flex items-center gap-0.5 rounded-lg border p-0.5">
 						{availableProviders.map((providerName) => {
 							const isActive = activeProviderName === providerName;
@@ -469,11 +559,15 @@ function CreditPackCard({
 	providerForPack: string;
 	savingsPercent: number;
 }) {
+	const t = useTranslations("WorkspaceSettings.billing.pack");
+	const locale = useLocale();
 	const isSubmitting = checkingOutPackId === pack.id;
-	const unitRate = formatPerCreditRate(
+	const unitRate = formatLocalizedPerCreditRate(
 		price.amountMinor,
 		pack.credits,
-		price.currency
+		price.currency,
+		locale,
+		t
 	);
 
 	return (
@@ -491,7 +585,7 @@ function CreditPackCard({
 					</h3>
 					{savingsPercent >= MIN_SAVINGS_BADGE_PERCENT ? (
 						<Badge appearance="light" size="sm" variant="success">
-							Save {savingsPercent}%
+							{t("saveBadge", { percent: savingsPercent })}
 						</Badge>
 					) : null}
 				</div>
@@ -499,9 +593,15 @@ function CreditPackCard({
 				<div className="space-y-1">
 					<div className="flex items-baseline gap-2">
 						<span className="text-foreground text-3xl font-bold tracking-tight tabular-nums">
-							{formatCurrencyMinor(price.amountMinor, price.currency)}
+							{formatLocalizedCurrency(
+								price.amountMinor,
+								price.currency,
+								locale
+							)}
 						</span>
-						<span className="text-muted-foreground text-xs">one-time</span>
+						<span className="text-muted-foreground text-xs">
+							{t("oneTime")}
+						</span>
 					</div>
 					<div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
 						<span className="text-foreground/90 inline-flex items-center gap-1 font-medium tabular-nums">
@@ -509,7 +609,7 @@ function CreditPackCard({
 								aria-hidden="true"
 								className="text-muted-foreground size-3.5"
 							/>
-							{pack.credits.toLocaleString()} credits
+							{t("creditsCount", { credits: pack.credits })}
 						</span>
 						{unitRate ? (
 							<span className="text-muted-foreground tabular-nums">
@@ -520,12 +620,15 @@ function CreditPackCard({
 				</div>
 
 				<p className="border-border/60 text-muted-foreground min-h-10 border-t pt-3.5 text-xs leading-relaxed">
-					{pack.description || "One-time workspace credit top-up."}
+					{pack.description || t("defaultDescription")}
 				</p>
 			</div>
 
 			<Button
-				aria-label={`Buy ${pack.name} (${pack.credits.toLocaleString()} credits)`}
+				aria-label={t("buyAriaLabel", {
+					credits: pack.credits,
+					name: pack.name,
+				})}
 				className="mt-5 w-full"
 				disabled={
 					!(canManageBilling && providerForPack) || checkingOutPackId !== null
@@ -540,11 +643,11 @@ function CreditPackCard({
 				) : null}
 				<span>
 					{isSubmitting
-						? "Redirecting…"
-						: `Buy ${pack.credits.toLocaleString()} credits`}
+						? t("redirecting")
+						: t("buyCredits", { credits: pack.credits })}
 				</span>
 				{isSubmitting ? null : (
-					<ArrowRight aria-hidden="true" className="size-3.5" />
+					<ArrowRight aria-hidden="true" className="size-3.5 rtl:rotate-180" />
 				)}
 			</Button>
 		</div>
@@ -572,19 +675,25 @@ function PurchaseHistoryRow({
 	safeReceiptUrl: string | null;
 	syncDisabled: boolean;
 }) {
+	const t = useTranslations("WorkspaceSettings.billing.history");
+	const tPack = useTranslations("WorkspaceSettings.billing.pack");
+	const tStatuses = useTranslations("WorkspaceSettings.billing.statuses");
+	const locale = useLocale();
+
 	const meta = BILLING_ORDER_STATUS_META[order.status];
+	const statusLabel = getBillingStatusLabel(order.status, tStatuses);
 	let adjustmentLabel: string | null = null;
 	if (order.clawedBackCredits > 0) {
-		adjustmentLabel = `${order.clawedBackCredits.toLocaleString()} reversed`;
+		adjustmentLabel = t("reversed", { count: order.clawedBackCredits });
 	} else if (order.refundedCredits > 0) {
-		adjustmentLabel = `${order.refundedCredits.toLocaleString()} refunded`;
+		adjustmentLabel = t("refunded", { count: order.refundedCredits });
 	}
 
 	return (
 		<TableRow>
 			<TableCell className="font-medium">{order.packName}</TableCell>
 			<TableCell className="tabular-nums">
-				<span>{order.credits.toLocaleString()} credits</span>
+				<span>{tPack("creditsCount", { credits: order.credits })}</span>
 				{adjustmentLabel ? (
 					<span className="text-muted-foreground block text-xs">
 						{adjustmentLabel}
@@ -592,22 +701,24 @@ function PurchaseHistoryRow({
 				) : null}
 			</TableCell>
 			<TableCell className="font-medium tabular-nums">
-				{formatCurrencyMinor(order.amountMinor, order.currency)}
+				{formatLocalizedCurrency(order.amountMinor, order.currency, locale)}
 			</TableCell>
 			<TableCell>
 				<Badge appearance="outline" size="sm" variant={meta.variant}>
-					{meta.label}
+					{statusLabel}
 				</Badge>
 			</TableCell>
 			<TableCell className="text-muted-foreground text-xs tabular-nums">
-				{formatDateTime(order.createdAt)}
+				{formatLocalizedDateTime(locale, order.createdAt)}
 			</TableCell>
 			{hasAnyAction ? (
-				<TableCell className="text-right">
+				<TableCell className="text-end">
 					<div className="flex justify-end gap-1.5">
 						{canSync ? (
 							<Button
-								aria-label={`Check payment status for ${order.packName}`}
+								aria-label={t("checkStatusAriaLabel", {
+									packName: order.packName,
+								})}
 								disabled={syncDisabled}
 								onClick={() => onSyncOrder(order.id)}
 								size="sm"
@@ -616,21 +727,26 @@ function PurchaseHistoryRow({
 							>
 								<RefreshCw
 									aria-hidden="true"
-									className={`mr-1.5 size-3 ${isSyncingThisRow ? "animate-spin" : ""}`}
+									className={`me-1.5 size-3 ${isSyncingThisRow ? "animate-spin" : ""}`}
 								/>
-								{isSyncingThisRow ? "Checking…" : "Check status"}
+								{isSyncingThisRow ? t("checking") : t("checkStatus")}
 							</Button>
 						) : null}
 						{safeReceiptUrl ? (
 							<Button asChild size="sm" variant="ghost">
 								<a
-									aria-label={`View receipt for ${order.packName}`}
+									aria-label={t("viewReceiptAriaLabel", {
+										packName: order.packName,
+									})}
 									href={safeReceiptUrl}
 									rel="noopener noreferrer"
 									target="_blank"
 								>
-									Receipt
-									<ExternalLink aria-hidden="true" className="ml-1 size-3" />
+									{t("receipt")}
+									<ExternalLink
+										aria-hidden="true"
+										className="ms-1 size-3 rtl:-scale-x-100"
+									/>
 								</a>
 							</Button>
 						) : null}
@@ -660,6 +776,9 @@ function PurchaseHistoryTable({
 		| undefined;
 	syncingOrderId: string | null;
 }) {
+	const t = useTranslations("WorkspaceSettings.billing.history");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+
 	const rows = orders.map((order) => ({
 		canSync: order.status === "pending" && order.provider !== "mock",
 		order,
@@ -676,14 +795,14 @@ function PurchaseHistoryTable({
 			<Table>
 				<TableHeader>
 					<TableRow>
-						<TableHead>Pack</TableHead>
-						<TableHead>Credits</TableHead>
-						<TableHead>Amount</TableHead>
-						<TableHead>Status</TableHead>
-						<TableHead>Date</TableHead>
+						<TableHead>{t("columns.pack")}</TableHead>
+						<TableHead>{t("columns.credits")}</TableHead>
+						<TableHead>{t("columns.amount")}</TableHead>
+						<TableHead>{t("columns.status")}</TableHead>
+						<TableHead>{t("columns.date")}</TableHead>
 						{hasAnyAction ? (
-							<TableHead className="text-right">
-								{hasAnySync ? "Actions" : "Receipt"}
+							<TableHead className="text-end">
+								{hasAnySync ? t("columns.actions") : t("columns.receipt")}
 							</TableHead>
 						) : null}
 					</TableRow>
@@ -706,7 +825,10 @@ function PurchaseHistoryTable({
 			{pagination && pagination.totalPages > 1 ? (
 				<div className="flex items-center justify-between pt-1 text-xs">
 					<span className="text-muted-foreground tabular-nums">
-						Page {pagination.page} of {pagination.totalPages}
+						{t("pagination", {
+							page: pagination.page,
+							totalPages: pagination.totalPages,
+						})}
 					</span>
 					<div className="flex gap-2">
 						<Button
@@ -716,7 +838,7 @@ function PurchaseHistoryTable({
 							type="button"
 							variant="outline"
 						>
-							Previous
+							{tCommon("previous")}
 						</Button>
 						<Button
 							disabled={!pagination.hasMore || isPlaceholderData}
@@ -725,7 +847,7 @@ function PurchaseHistoryTable({
 							type="button"
 							variant="outline"
 						>
-							Next
+							{tCommon("next")}
 						</Button>
 					</div>
 				</div>
@@ -775,6 +897,10 @@ function deriveCatalogSelection(
 }
 
 function WorkspaceBillingContent() {
+	const t = useTranslations("WorkspaceSettings.billing");
+	const tStatuses = useTranslations("WorkspaceSettings.billing.statuses");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const locale = useLocale();
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const checkoutState = searchParams.get("checkout");
@@ -854,10 +980,7 @@ function WorkspaceBillingContent() {
 			<BillingShell>
 				<SettingsSection>
 					<SettingsSectionContent>
-						<p className="text-muted-foreground text-sm">
-							You do not have permission to view workspace billing. Ask a
-							workspace owner or administrator for access.
-						</p>
+						<p className="text-muted-foreground text-sm">{t("noPermission")}</p>
 					</SettingsSectionContent>
 				</SettingsSection>
 			</BillingShell>
@@ -897,7 +1020,7 @@ function WorkspaceBillingContent() {
 			});
 			const allowedHosts = providersByName.get(result.provider)?.checkoutHosts;
 			if (!isSafeCheckoutUrl(result.checkoutUrl, allowedHosts)) {
-				throw new Error("Received an invalid checkout redirect URL");
+				throw new Error(t("errors.invalidCheckoutUrl"));
 			}
 			pendingOpByKeyRef.current.delete(opKey);
 			window.location.assign(result.checkoutUrl);
@@ -906,7 +1029,7 @@ function WorkspaceBillingContent() {
 				pendingOpByKeyRef.current.delete(opKey);
 			}
 			toast.error(
-				error instanceof Error ? error.message : "Unable to start checkout"
+				error instanceof Error ? error.message : t("errors.checkoutFailed")
 			);
 			setCheckingOutPackId(null);
 		}
@@ -917,22 +1040,22 @@ function WorkspaceBillingContent() {
 			const updated = await syncOrderMutation.mutateAsync(orderId);
 			if (updated.status === "paid") {
 				toast.success(
-					`Payment confirmed. ${updated.credits.toLocaleString()} credits added.`
+					t("toasts.paymentConfirmed", { credits: updated.credits })
 				);
 			} else if (updated.status === "canceled") {
-				toast.info("Checkout session expired and the order was canceled.");
+				toast.info(t("toasts.checkoutExpired"));
 			} else if (updated.status === "pending") {
-				toast.info("Payment is still awaiting confirmation from the provider.");
+				toast.info(t("toasts.paymentPending"));
 			} else {
-				const statusLabel =
-					BILLING_ORDER_STATUS_META[updated.status].label.toLowerCase();
-				toast.info(`Order status updated to ${statusLabel}.`);
+				const statusLabel = getBillingStatusLabel(
+					updated.status,
+					tStatuses
+				).toLocaleLowerCase(locale);
+				toast.info(t("toasts.statusUpdated", { status: statusLabel }));
 			}
 		} catch (error) {
 			toast.error(
-				error instanceof Error
-					? error.message
-					: "Unable to check payment status"
+				error instanceof Error ? error.message : t("errors.syncFailed")
 			);
 		}
 	};
@@ -977,18 +1100,13 @@ function WorkspaceBillingContent() {
 		}
 		if (!catalog?.enabled) {
 			return (
-				<p className="text-muted-foreground text-sm">
-					Self-serve billing is not enabled on this environment. Contact your
-					platform administrator to grant workspace credits.
-				</p>
+				<p className="text-muted-foreground text-sm">{t("catalog.disabled")}</p>
 			);
 		}
 		if (visiblePacks.length === 0) {
 			return (
 				<p className="text-muted-foreground text-sm">
-					{activeCurrency
-						? "No credit packs are currently available for the selected currency."
-						: "No credit packs are currently available."}
+					{activeCurrency ? t("catalog.emptyForCurrency") : t("catalog.empty")}
 				</p>
 			);
 		}
@@ -1049,11 +1167,10 @@ function WorkspaceBillingContent() {
 						<Receipt aria-hidden="true" className="size-4" />
 					</div>
 					<p className="text-foreground text-sm font-medium">
-						No purchases yet
+						{t("history.emptyTitle")}
 					</p>
 					<p className="text-muted-foreground max-w-xs text-xs">
-						Completed credit pack purchases and payment receipts will appear
-						here.
+						{t("history.emptyDescription")}
 					</p>
 				</div>
 			);
@@ -1086,7 +1203,7 @@ function WorkspaceBillingContent() {
 			titleAccessory={
 				catalog?.hasMockProvider ? (
 					<Badge appearance="outline" size="sm" variant="warning">
-						Mock mode
+						{t("badges.mockMode")}
 					</Badge>
 				) : null
 			}
@@ -1108,7 +1225,7 @@ function WorkspaceBillingContent() {
 					className="border-border/70 bg-muted/40 rounded-xl border px-4 py-3 text-xs"
 					role="status"
 				>
-					Purchases are disabled during impersonation sessions.
+					{t("impersonatedNotice")}
 				</div>
 			) : null}
 
@@ -1127,8 +1244,8 @@ function WorkspaceBillingContent() {
 							/>
 						) : undefined
 					}
-					description="One-time workspace credit top-ups with instant balance delivery."
-					title="Credit Packs"
+					description={t("catalog.description")}
+					title={t("catalog.title")}
 				/>
 				<SettingsSectionContent>{renderPacksBody()}</SettingsSectionContent>
 			</SettingsSection>
@@ -1145,13 +1262,13 @@ function WorkspaceBillingContent() {
 						>
 							<RefreshCw
 								aria-hidden="true"
-								className={`mr-1.5 size-3.5 ${ordersQuery.isFetching ? "animate-spin" : ""}`}
+								className={`me-1.5 size-3.5 ${ordersQuery.isFetching ? "animate-spin" : ""}`}
 							/>
-							Refresh
+							{tCommon("refresh")}
 						</Button>
 					}
-					description="Recent credit pack purchases, receipts, and refund adjustments."
-					title="Purchase History"
+					description={t("history.description")}
+					title={t("history.title")}
 				/>
 				<SettingsSectionContent className="px-6 py-5">
 					{renderOrdersBody()}

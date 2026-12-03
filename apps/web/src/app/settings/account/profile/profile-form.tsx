@@ -13,19 +13,21 @@ import {
 	SettingsSectionContent,
 	SettingsSectionHeader,
 } from "@workspace/ui/components/settings-shell";
+import { useTranslations } from "next-intl";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { authClient, useSession } from "@/lib/auth-client";
 
 const fields = [
-	{ key: "firstName", label: "First name", autoComplete: "given-name" },
-	{ key: "lastName", label: "Last name", autoComplete: "family-name" },
+	{ key: "firstName", autoComplete: "given-name" },
+	{ key: "lastName", autoComplete: "family-name" },
 ] as const;
 
 type ProfileEdits = Partial<Record<(typeof fields)[number]["key"], string>>;
 type ProfileUser = typeof authClient.$Infer.Session.user;
 
 function ProfileEditor({ user }: { user: ProfileUser }) {
+	const t = useTranslations("AccountSettings.profile");
 	const [edits, setEdits] = useState<ProfileEdits>({});
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
@@ -52,15 +54,11 @@ function ProfileEditor({ user }: { user: ProfileUser }) {
 				name,
 			});
 			if (updateError) {
-				throw new Error(updateError.message || "Could not save your profile.");
+				throw new Error(updateError.message || t("saveError"));
 			}
-			toast.success("Profile saved");
+			toast.success(t("saved"));
 		} catch (cause) {
-			setError(
-				cause instanceof Error
-					? cause.message
-					: "Could not save your profile. Try again."
-			);
+			setError(cause instanceof Error ? cause.message : t("saveErrorRetry"));
 		} finally {
 			setSaving(false);
 		}
@@ -73,16 +71,16 @@ function ProfileEditor({ user }: { user: ProfileUser }) {
 					<AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0">
-					<p className="text-sm font-medium">Sign-in email</p>
+					<p className="text-sm font-medium">{t("signInEmail")}</p>
 					<p className="text-muted-foreground text-sm break-all">
-						{user.email}
+						<bdi dir="ltr">{user.email}</bdi>
 					</p>
 				</div>
 			</div>
 			<fieldset className="grid gap-5 sm:grid-cols-2" disabled={saving}>
-				{fields.map(({ key, label, autoComplete }) => (
+				{fields.map(({ key, autoComplete }) => (
 					<div className="space-y-2" key={key}>
-						<Label htmlFor={key}>{label}</Label>
+						<Label htmlFor={key}>{t(key)}</Label>
 						<Input
 							autoComplete={autoComplete}
 							id={key}
@@ -103,13 +101,15 @@ function ProfileEditor({ user }: { user: ProfileUser }) {
 				</p>
 			)}
 			<Button disabled={!(changed && firstName) || saving} type="submit">
-				{saving ? "Saving…" : "Save changes"}
+				{saving ? t("saving") : t("saveChanges")}
 			</Button>
 		</form>
 	);
 }
 
 export function ProfileForm() {
+	const t = useTranslations("AccountSettings.profile");
+	const tCommon = useTranslations("AccountSettings.common");
 	const { data, isPending, refetch } = useSession();
 	let content: ReactNode;
 	if (data?.user) {
@@ -117,22 +117,22 @@ export function ProfileForm() {
 	} else if (isPending) {
 		content = (
 			<p className="text-muted-foreground text-sm" role="status">
-				Loading profile…
+				{t("loading")}
 			</p>
 		);
 	} else {
 		content = (
 			<div className="space-y-2">
-				<p role="alert">Could not load your profile.</p>
+				<p role="alert">{t("loadError")}</p>
 				<Button onClick={() => void refetch()} variant="outline">
-					Try again
+					{tCommon("tryAgain")}
 				</Button>
 			</div>
 		);
 	}
 	return (
 		<SettingsSection>
-			<SettingsSectionHeader title="Profile details" />
+			<SettingsSectionHeader title={t("sectionTitle")} />
 			<SettingsSectionContent>{content}</SettingsSectionContent>
 		</SettingsSection>
 	);

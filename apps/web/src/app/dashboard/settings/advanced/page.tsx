@@ -26,30 +26,44 @@ import {
 } from "@workspace/ui/components/settings-shell";
 import { AlertCircle, Crown, KeyRound, Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { useId, useState } from "react";
+import { getLocaleDirection } from "@/i18n/locales";
 import {
 	useCurrentOrganization,
 	useOrganizationMutations,
 } from "@/lib/organization-hooks";
 
 export default function AdvancedSettingsPage() {
+	const t = useTranslations("WorkspaceSettings.advanced");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const locale = useLocale();
 	const router = useRouter();
 	const selectNewOwnerId = useId();
 	const { fullOrg, activeOrgId, isOwner, canDeleteWorkspace, session } =
 		useCurrentOrganization();
+	const tOrgToasts = useTranslations(
+		"WorkspaceSettings.hookToasts.organization"
+	);
 	const {
 		deleteOrganization,
 		isSubmitting,
 		isTransferringOwnership,
 		transferOwnership,
 	} = useOrganizationMutations({
+		messages: {
+			deleteOrgError: tOrgToasts("deleteOrgError"),
+			deleteOrgSuccess: tOrgToasts("deleteOrgSuccess"),
+			transferOwnershipError: tOrgToasts("transferOwnershipError"),
+			transferOwnershipSuccess: tOrgToasts("transferOwnershipSuccess"),
+		},
 		onSuccessNavigate: (path) => router.push(path),
 	});
 
 	const [isTransferOpen, setIsTransferOpen] = useState(false);
 	const [selectedTransferUserId, setSelectedTransferUserId] = useState("");
 
-	const orgName = fullOrg?.name || "Workspace";
+	const orgName = fullOrg?.name || t("fallbackWorkspaceName");
 	const orgSlug = fullOrg?.slug ?? "";
 	const members = fullOrg?.members ?? [];
 
@@ -86,22 +100,17 @@ export default function AdvancedSettingsPage() {
 	};
 
 	return (
-		<SettingsPage
-			description="Manage workspace ownership, transfers, and deletion settings."
-			title="Advanced Settings"
-		>
+		<SettingsPage description={t("description")} title={t("title")}>
 			{/* Ownership Transfer Section */}
 			<SettingsSection>
 				<SettingsSectionContent className="space-y-4">
 					<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 						<div className="space-y-1">
 							<p className="text-foreground text-sm font-semibold">
-								Designate New Primary Owner
+								{t("transfer.title")}
 							</p>
 							<p className="text-muted-foreground max-w-xl text-xs leading-relaxed">
-								Transferring ownership assigns full administrative and deletion
-								control to the designated member. Your role will be converted to
-								Admin.
+								{t("transfer.description")}
 							</p>
 						</div>
 
@@ -112,17 +121,14 @@ export default function AdvancedSettingsPage() {
 							variant="outline"
 						>
 							<Crown className="h-4 w-4 text-amber-500" />
-							Transfer Ownership
+							{t("transfer.button")}
 						</Button>
 					</div>
 
 					{isOwner && eligibleTransferMembers.length === 0 ? (
 						<div className="border-muted bg-muted/20 text-muted-foreground flex items-center gap-2 rounded-xl border p-3 text-xs">
 							<AlertCircle className="text-muted-foreground h-4 w-4 shrink-0" />
-							<span>
-								You need at least one other active Administrator in this
-								workspace to transfer ownership.
-							</span>
+							<span>{t("transfer.noEligibleAdmins")}</span>
 						</div>
 					) : null}
 				</SettingsSectionContent>
@@ -134,21 +140,33 @@ export default function AdvancedSettingsPage() {
 					<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 						<div className="space-y-1">
 							<p className="text-destructive text-sm font-bold">
-								Delete Workspace Permanently
+								{t("delete.title")}
 							</p>
 							<p className="text-muted-foreground max-w-xl text-xs leading-relaxed">
-								Once initiated, this organization and all associated AI threads,
-								cloud storage assets, and team invitations will be permanently
-								removed. This action is irreversible.
+								{t("delete.description")}
 							</p>
 						</div>
 
 						<DeleteConfirmationDialog
+							cancelLabel={tCommon("cancel")}
 							confirmationKeyword={orgSlug}
-							description={`This action will permanently delete "${orgName}" (${orgSlug}) and disconnect all team members. To confirm, please type the workspace slug below.`}
+							confirmationPrompt={t.rich("delete.confirmPrompt", {
+								keyword: (chunks) => (
+									<bdi className="text-foreground font-semibold" dir="ltr">
+										{chunks}
+									</bdi>
+								),
+								slug: orgSlug,
+							})}
+							confirmLabel={t("delete.button")}
+							description={t("delete.dialogDescription", {
+								name: orgName,
+								slug: orgSlug,
+							})}
 							disabled={!(canDeleteWorkspace && orgSlug) || isSubmitting}
 							onConfirm={handleDeleteConfirm}
-							title="Delete Organization Workspace"
+							processingLabel={tCommon("processing")}
+							title={t("delete.dialogTitle")}
 						>
 							<Button
 								className="bg-destructive text-destructive-foreground hover:bg-destructive/90 shrink-0 gap-2 shadow-xs"
@@ -156,7 +174,7 @@ export default function AdvancedSettingsPage() {
 								variant="destructive"
 							>
 								<Trash2 className="h-4 w-4" />
-								Delete Workspace
+								{t("delete.button")}
 							</Button>
 						</DeleteConfirmationDialog>
 					</div>
@@ -173,30 +191,36 @@ export default function AdvancedSettingsPage() {
 				}}
 				open={isTransferOpen}
 			>
-				<DialogContent className="sm:max-w-md">
+				<DialogContent className="sm:max-w-md" closeLabel={tCommon("close")}>
 					<DialogHeader>
 						<DialogTitle className="flex items-center gap-2 text-lg font-bold">
 							<KeyRound className="h-5 w-5 text-amber-500" />
-							Transfer Workspace Ownership
+							{t("transferDialog.title")}
 						</DialogTitle>
 						<DialogDescription className="text-xs leading-relaxed">
-							Select an existing administrator to assume full ownership
-							authority for{" "}
-							<span className="text-foreground font-semibold">{orgName}</span>.
+							{t.rich("transferDialog.description", {
+								name: orgName,
+								workspace: (chunks) => (
+									<bdi className="text-foreground font-semibold">{chunks}</bdi>
+								),
+							})}
 						</DialogDescription>
 					</DialogHeader>
 
 					<form className="space-y-4 py-2" onSubmit={handleTransferOwnership}>
 						<div className="space-y-1.5">
 							<Label className="text-xs font-medium" htmlFor={selectNewOwnerId}>
-								Select New Owner
+								{t("transferDialog.selectLabel")}
 							</Label>
 							<Select
+								dir={getLocaleDirection(locale)}
 								onValueChange={setSelectedTransferUserId}
 								value={selectedTransferUserId}
 							>
 								<SelectTrigger id={selectNewOwnerId}>
-									<SelectValue placeholder="Choose an administrator..." />
+									<SelectValue
+										placeholder={t("transferDialog.selectPlaceholder")}
+									/>
 								</SelectTrigger>
 								<SelectContent>
 									{eligibleTransferMembers.map((m) => (
@@ -209,9 +233,9 @@ export default function AdvancedSettingsPage() {
 						</div>
 
 						<div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-xs text-amber-700 dark:text-amber-400">
-							<strong>Warning:</strong> You will be demoted to an Admin role
-							immediately upon confirmation and will relinquish ownership and
-							deletion privileges.
+							{t.rich("transferDialog.warning", {
+								strong: (chunks) => <strong>{chunks}</strong>,
+							})}
 						</div>
 
 						<DialogFooter className="pt-2">
@@ -225,7 +249,7 @@ export default function AdvancedSettingsPage() {
 								type="button"
 								variant="ghost"
 							>
-								Cancel
+								{tCommon("cancel")}
 							</Button>
 							<Button
 								disabled={!selectedTransferUserId || isTransferringOwnership}
@@ -235,11 +259,11 @@ export default function AdvancedSettingsPage() {
 							>
 								{isTransferringOwnership ? (
 									<>
-										<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-										Transferring...
+										<Loader2 className="me-2 h-4 w-4 animate-spin" />
+										{t("transferDialog.transferring")}
 									</>
 								) : (
-									"Confirm Transfer"
+									t("transferDialog.confirm")
 								)}
 							</Button>
 						</DialogFooter>

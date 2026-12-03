@@ -20,7 +20,28 @@ import {
 	SelectValue,
 } from "@workspace/ui/components/select";
 import { Loader2 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
+import { getLocaleDirection } from "@/i18n/locales";
+
+function getLocalizedRoleLabel(
+	slug: string,
+	fallback: string,
+	tRoles: ReturnType<typeof useTranslations<"WorkspaceSettings.common.roles">>
+): string {
+	switch (slug) {
+		case "owner":
+			return tRoles("owner");
+		case "admin":
+			return tRoles("admin");
+		case "member":
+			return tRoles("member");
+		case "viewer":
+			return tRoles("viewer");
+		default:
+			return fallback;
+	}
+}
 
 interface InviteMemberDialogProps {
 	assignableRoles: OrganizationRoleSummary[];
@@ -41,6 +62,10 @@ export function InviteMemberDialog({
 	onOpenChange,
 	open,
 }: InviteMemberDialogProps) {
+	const t = useTranslations("WorkspaceSettings.members.inviteDialog");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const tRoles = useTranslations("WorkspaceSettings.common.roles");
+	const locale = useLocale();
 	const emailId = useId();
 	const roleId = useId();
 	const [email, setEmail] = useState("");
@@ -70,27 +95,25 @@ export function InviteMemberDialog({
 
 	return (
 		<Dialog onOpenChange={onOpenChange} open={open}>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="sm:max-w-md" closeLabel={tCommon("close")}>
 				<DialogHeader>
-					<DialogTitle className="text-lg font-bold">
-						Invite New Member
-					</DialogTitle>
+					<DialogTitle className="text-lg font-bold">{t("title")}</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						Send an invitation email with a secure multi-tenant workspace
-						onboarding link.
+						{t("description")}
 					</DialogDescription>
 				</DialogHeader>
 
 				<form className="space-y-4 py-2" onSubmit={handleSubmit}>
 					<div className="space-y-1.5">
 						<Label className="text-xs font-medium" htmlFor={emailId}>
-							Member Email Address
+							{t("emailLabel")}
 						</Label>
 						<Input
 							autoFocus
+							dir="ltr"
 							id={emailId}
 							onChange={(e) => setEmail(e.target.value)}
-							placeholder="colleague@company.com"
+							placeholder={t("emailPlaceholder")}
 							required
 							type="email"
 							value={email}
@@ -99,27 +122,40 @@ export function InviteMemberDialog({
 
 					<div className="space-y-1.5">
 						<Label className="text-xs font-medium" htmlFor={roleId}>
-							Access Role
+							{t("roleLabel")}
 						</Label>
-						<Select onValueChange={setRole} value={role}>
+						<Select
+							dir={getLocaleDirection(locale)}
+							onValueChange={setRole}
+							value={role}
+						>
 							<SelectTrigger id={roleId}>
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
 								{assignableRoles.length > 0 ? (
-									assignableRoles.map((option) => (
-										<SelectItem key={option.id} value={option.slug}>
-											{option.name}
-											{option.isDefault ? " (Default)" : ""}
-										</SelectItem>
-									))
+									assignableRoles.map((option) => {
+										const roleLabel = getLocalizedRoleLabel(
+											option.slug,
+											option.name,
+											tRoles
+										);
+										const label = option.isDefault
+											? t("roleDefault", { role: roleLabel })
+											: roleLabel;
+										return (
+											<SelectItem key={option.id} value={option.slug}>
+												{label}
+											</SelectItem>
+										);
+									})
 								) : (
 									<>
 										{canAssignAdmin ? (
-											<SelectItem value="admin">Admin</SelectItem>
+											<SelectItem value="admin">{tRoles("admin")}</SelectItem>
 										) : null}
-										<SelectItem value="member">Member</SelectItem>
-										<SelectItem value="viewer">Viewer</SelectItem>
+										<SelectItem value="member">{tRoles("member")}</SelectItem>
+										<SelectItem value="viewer">{tRoles("viewer")}</SelectItem>
 									</>
 								)}
 							</SelectContent>
@@ -133,7 +169,7 @@ export function InviteMemberDialog({
 							type="button"
 							variant="ghost"
 						>
-							Cancel
+							{tCommon("cancel")}
 						</Button>
 						<Button
 							disabled={isSubmitting}
@@ -143,11 +179,11 @@ export function InviteMemberDialog({
 						>
 							{isSubmitting ? (
 								<>
-									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-									Sending Invite...
+									<Loader2 className="me-2 h-4 w-4 animate-spin" />
+									{t("sending")}
 								</>
 							) : (
-								"Send Invitation"
+								t("submit")
 							)}
 						</Button>
 					</DialogFooter>

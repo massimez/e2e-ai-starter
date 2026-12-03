@@ -6,82 +6,66 @@ import {
 	ShieldCheck,
 	Users,
 } from "lucide-react";
+import { getScopedTranslations } from "@/i18n/server";
 import { DashboardTile } from "../_components/dashboard-tile";
 
-const settingsCategories = [
+const SETTINGS_CATEGORIES = [
 	{
-		badge: "Core",
-		description:
-			"Configure workspace brand identity, workspace slug, and cloud logo imagery.",
 		href: "/settings/workspace/general",
 		icon: Building2,
-		title: "General Profile & Branding",
+		key: "general",
 	},
 	{
-		badge: "Team",
-		description:
-			"Invite teammates, audit member roster, and adjust granular role allocations.",
 		href: "/settings/workspace/members",
 		icon: Users,
-		title: "Members & Access Control",
+		key: "members",
 	},
 	{
-		badge: "Security",
-		description:
-			"Review granular permissions matrix for Owner, Admin, Member, and Viewer roles.",
 		href: "/settings/workspace/roles",
 		icon: ShieldCheck,
-		title: "Roles & RBAC Matrix",
+		key: "roles",
 	},
 	{
-		badge: "Alerts",
-		description:
-			"Configure in-app, email, and browser Web Push preferences by category.",
 		href: "/settings/workspace/notifications",
 		icon: Bell,
-		title: "Notification Channels",
+		key: "notifications",
 	},
 	{
-		badge: "Billing",
-		description:
-			"Purchase one-time workspace AI credit packs and inspect payment receipts.",
 		href: "/settings/workspace/billing",
 		icon: CreditCard,
-		title: "Billing & Credits",
+		key: "billing",
 	},
 	{
-		badge: "Critical",
-		description:
-			"Transfer primary workspace ownership or execute permanent organization deletion.",
 		href: "/settings/workspace/advanced",
 		icon: AlertTriangle,
-		title: "Danger Zone & Governance",
+		key: "advanced",
 	},
-];
+] as const;
 
-export default function SettingsIndexPage() {
+export default async function SettingsIndexPage() {
+	const t = await getScopedTranslations("WorkspaceSettings.overview");
+
 	return (
 		<div className="space-y-6">
 			<header>
 				<h1 className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl">
-					Workspace Settings
+					{t("title")}
 				</h1>
 				<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-					Manage your organization profile, team access, roles, billing &amp;
-					credits, notification channels, and governance controls.
+					{t("description")}
 				</p>
 			</header>
 
 			{/* Category Cards Grid */}
 			<div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-				{settingsCategories.map((cat) => (
+				{SETTINGS_CATEGORIES.map((cat) => (
 					<DashboardTile
-						badge={cat.badge}
-						description={cat.description}
+						badge={t(`categories.${cat.key}.badge`)}
+						description={t(`categories.${cat.key}.description`)}
 						href={cat.href}
 						icon={cat.icon}
-						key={cat.title}
-						title={cat.title}
+						key={cat.key}
+						title={t(`categories.${cat.key}.title`)}
 					/>
 				))}
 			</div>

@@ -6,11 +6,16 @@ import {
 	SettingsSectionContent,
 	SettingsSectionHeader,
 } from "@workspace/ui/components/settings-shell";
+import { useTranslations } from "next-intl";
 import { useNotificationPreferences } from "@/lib/notification-hooks";
 import { PreferenceMatrixContent } from "./_components/preference-matrix-content";
 import { PushSettingsSection } from "./_components/push-settings-section";
 
 export default function NotificationSettingsPage() {
+	const t = useTranslations("WorkspaceSettings.notifications");
+	const tHookToasts = useTranslations(
+		"WorkspaceSettings.hookToasts.notifications"
+	);
 	const {
 		error,
 		isError,
@@ -18,19 +23,20 @@ export default function NotificationSettingsPage() {
 		pendingKeys,
 		preferences,
 		togglePreference,
-	} = useNotificationPreferences();
+	} = useNotificationPreferences({
+		messages: {
+			updateError: tHookToasts("updateError"),
+		},
+	});
 
 	return (
-		<SettingsPage
-			description="Choose which workspace events trigger alerts and manage Web Push delivery for this browser."
-			title="Notifications & Delivery"
-		>
+		<SettingsPage description={t("description")} title={t("title")}>
 			<PushSettingsSection />
 
 			<SettingsSection>
 				<SettingsSectionHeader
-					description="Fine-tune delivery channels per event category."
-					title="Channel Preferences"
+					description={t("preferences.description")}
+					title={t("preferences.title")}
 				/>
 				<SettingsSectionContent>
 					<PreferenceMatrixContent

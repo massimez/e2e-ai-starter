@@ -27,6 +27,7 @@ import {
 	Mail,
 	Trash2,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -155,18 +156,20 @@ function useOrgProfileForm(params: {
 	};
 }
 
-function validateProfileInput(name: string, slug: string) {
+function validateProfileInput(
+	name: string,
+	slug: string,
+	t: ReturnType<typeof useTranslations<"WorkspaceSettings.general">>
+) {
 	const trimmedName = name.trim();
 	if (!trimmedName) {
-		toast.error("Organization name is required");
+		toast.error(t("errors.nameRequired"));
 		return null;
 	}
 
 	const formattedSlug = sanitizeSlug(slug);
 	if (!formattedSlug) {
-		toast.error(
-			"A valid vanity URL slug (letters, numbers, hyphens) is required"
-		);
+		toast.error(t("errors.slugRequired"));
 		return null;
 	}
 
@@ -194,16 +197,18 @@ function WorkspaceLogoSection({
 	onLogoUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
 	onRemoveLogo: () => Promise<void>;
 }) {
+	const t = useTranslations("WorkspaceSettings.general.logo");
+
 	return (
 		<SettingsSection>
 			<SettingsSectionHeader
-				description="Your organization icon appears across invites, notifications, and navigation dropdowns."
-				title="Workspace Brand Identity"
+				description={t("description")}
+				title={t("title")}
 			/>
 			<SettingsSectionContent>
 				<div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
 					<button
-						aria-label="Upload workspace logo"
+						aria-label={t("uploadAriaLabel")}
 						className="group border-border/70 focus-visible:ring-ring relative h-24 w-24 cursor-pointer overflow-hidden rounded-2xl border-2 p-0 shadow-xs transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:outline-hidden"
 						disabled={!canManageSettings || isUploadingLogo}
 						onClick={() => fileInputRef.current?.click()}
@@ -219,16 +224,18 @@ function WorkspaceLogoSection({
 						{canManageSettings ? (
 							<div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100">
 								<Camera className="h-5 w-5" />
-								<span className="mt-1 text-[10px] font-medium">Change</span>
+								<span className="mt-1 text-[10px] font-medium">
+									{t("change")}
+								</span>
 							</div>
 						) : null}
 					</button>
 
-					<div className="space-y-3 text-center sm:text-left">
+					<div className="space-y-3 text-center sm:text-start">
 						<div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
 							<input
 								accept="image/png,image/jpeg,image/webp,image/gif"
-								aria-label="Workspace logo file"
+								aria-label={t("fileInputAriaLabel")}
 								className="hidden"
 								disabled={!canManageSettings || isUploadingLogo || isSubmitting}
 								onChange={onLogoUpload}
@@ -244,13 +251,13 @@ function WorkspaceLogoSection({
 							>
 								{isUploadingLogo ? (
 									<>
-										<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-										Uploading...
+										<Loader2 className="me-2 h-4 w-4 animate-spin" />
+										{t("uploading")}
 									</>
 								) : (
 									<>
-										<ImagePlus className="mr-2 h-4 w-4" />
-										Upload New Logo
+										<ImagePlus className="me-2 h-4 w-4" />
+										{t("uploadNew")}
 									</>
 								)}
 							</Button>
@@ -265,15 +272,12 @@ function WorkspaceLogoSection({
 									type="button"
 									variant="ghost"
 								>
-									<Trash2 className="text-destructive mr-2 h-4 w-4" />
-									Remove
+									<Trash2 className="text-destructive me-2 h-4 w-4" />
+									{t("remove")}
 								</Button>
 							) : null}
 						</div>
-						<p className="text-muted-foreground text-xs">
-							Recommended format: PNG, JPG, WebP, or GIF. Transparent background
-							looks best. Max 5MB.
-						</p>
+						<p className="text-muted-foreground text-xs">{t("hint")}</p>
 					</div>
 				</div>
 			</SettingsSectionContent>
@@ -282,6 +286,8 @@ function WorkspaceLogoSection({
 }
 
 export default function GeneralSettingsPage() {
+	const t = useTranslations("WorkspaceSettings.general");
+	const tCommon = useTranslations("WorkspaceSettings.common");
 	const { fullOrg, activeOrg, activeOrgId, canManageSettings, isLoading } =
 		useCurrentOrganization();
 	const { updateOrganization, isSubmitting } = useOrganizationMutations({
@@ -316,7 +322,7 @@ export default function GeneralSettingsPage() {
 			return;
 		}
 
-		const validated = validateProfileInput(name, slug);
+		const validated = validateProfileInput(name, slug, t);
 		if (!validated) {
 			return;
 		}
@@ -334,23 +340,27 @@ export default function GeneralSettingsPage() {
 			});
 			resetDirty();
 			setSlug(validated.formattedSlug);
-			toast.success("Organization profile updated");
+			toast.success(t("toasts.profileUpdated"));
 		} catch (error) {
 			toast.error(
-				error instanceof Error
-					? error.message
-					: "Failed to update organization profile"
+				error instanceof Error ? error.message : t("toasts.profileUpdateFailed")
 			);
 		}
 	};
 
+	const tUploadToasts = useTranslations(
+		"WorkspaceSettings.hookToasts.storageUpload"
+	);
 	const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
 		if (!(file && activeOrgId)) {
 			return;
 		}
 
-		const validationError = validateImageUploadFile(file);
+		const validationError = validateImageUploadFile(file, undefined, {
+			invalidType: tUploadToasts("invalidType"),
+			maxSize: (max) => tUploadToasts("maxSize", { max }),
+		});
 		if (validationError) {
 			toast.error(validationError);
 			if (fileInputRef.current) {
@@ -361,7 +371,10 @@ export default function GeneralSettingsPage() {
 
 		try {
 			setIsUploadingLogo(true);
-			const newLogo = await uploadFileToStorage(file);
+			const newLogo = await uploadFileToStorage(file, {
+				missingFileUrl: tUploadToasts("missingFileUrl"),
+				uploadFailed: tUploadToasts("uploadFailed"),
+			});
 
 			await updateOrganization({
 				logo: newLogo,
@@ -369,10 +382,10 @@ export default function GeneralSettingsPage() {
 			});
 			setLogoUrl(newLogo);
 
-			toast.success("Workspace logo updated successfully");
+			toast.success(t("toasts.logoUpdated"));
 		} catch (error) {
 			toast.error(
-				error instanceof Error ? error.message : "Failed to upload logo"
+				error instanceof Error ? error.message : t("toasts.logoUploadFailed")
 			);
 		} finally {
 			setIsUploadingLogo(false);
@@ -393,11 +406,11 @@ export default function GeneralSettingsPage() {
 				logo: null,
 				organizationId: activeOrgId,
 			});
-			toast.success("Workspace logo removed");
+			toast.success(t("toasts.logoRemoved"));
 		} catch (error) {
 			setLogoUrl(previousLogo);
 			toast.error(
-				error instanceof Error ? error.message : "Failed to remove logo"
+				error instanceof Error ? error.message : t("toasts.logoRemoveFailed")
 			);
 		}
 	};
@@ -414,22 +427,22 @@ export default function GeneralSettingsPage() {
 
 	return (
 		<SettingsPage
-			description="Manage your organization profile, custom branding, and workspace identifier."
-			title="General Organization Profile"
+			description={t("description")}
+			title={t("title")}
 			titleAccessory={
 				canManageSettings ? (
 					<Badge
 						className="gap-1 border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
 						variant="outline"
 					>
-						<CheckCircle2 className="h-3 w-3" /> Live Workspace
+						<CheckCircle2 className="h-3 w-3" /> {t("badges.liveWorkspace")}
 					</Badge>
 				) : (
 					<Badge
 						className="gap-1 border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
 						variant="outline"
 					>
-						<Lock className="h-3 w-3" /> Read-only Scope
+						<Lock className="h-3 w-3" /> {t("badges.readOnly")}
 					</Badge>
 				)
 			}
@@ -450,8 +463,8 @@ export default function GeneralSettingsPage() {
 			{/* Core Organization Details */}
 			<SettingsSection>
 				<SettingsSectionHeader
-					description="Primary identifiers and public metadata bound to this tenant context."
-					title="Organization Attributes"
+					description={t("attributes.description")}
+					title={t("attributes.title")}
 				/>
 				<SettingsSectionContent>
 					<form className="space-y-6" onSubmit={handleSaveProfile}>
@@ -462,13 +475,13 @@ export default function GeneralSettingsPage() {
 									htmlFor={orgNameId}
 								>
 									<Building2 className="text-muted-foreground h-3.5 w-3.5" />
-									Organization Name
+									{t("fields.name.label")}
 								</Label>
 								<Input
 									disabled={!canManageSettings || isSubmitting}
 									id={orgNameId}
 									onChange={(e) => onNameChange(e.target.value)}
-									placeholder="e.g. Acme Corporation"
+									placeholder={t("fields.name.placeholder")}
 									required
 									value={name}
 								/>
@@ -479,21 +492,28 @@ export default function GeneralSettingsPage() {
 									className="text-foreground flex items-center gap-1.5 text-xs font-medium"
 									htmlFor={orgSlugId}
 								>
-									Workspace Slug
+									{t("fields.slug.label")}
 								</Label>
 								<div className="relative">
 									<Input
+										dir="ltr"
 										disabled={!canManageSettings || isSubmitting}
 										id={orgSlugId}
 										onChange={(e) => onSlugChange(e.target.value)}
-										placeholder="acme-corp"
+										placeholder={t("fields.slug.placeholder")}
 										required
 										value={slug}
 									/>
 								</div>
 								<p className="text-muted-foreground font-mono text-[11px]">
-									Identifier:{" "}
-									<span className="text-foreground">{slug || "workspace"}</span>
+									{t.rich("fields.slug.identifier", {
+										slug: slug || t("fields.slug.fallback"),
+										value: (chunks) => (
+											<bdi className="text-foreground" dir="ltr">
+												{chunks}
+											</bdi>
+										),
+									})}
 								</p>
 							</div>
 
@@ -503,13 +523,14 @@ export default function GeneralSettingsPage() {
 									htmlFor={orgEmailId}
 								>
 									<Mail className="text-muted-foreground h-3.5 w-3.5" />
-									Administrative Email
+									{t("fields.email.label")}
 								</Label>
 								<Input
+									dir="ltr"
 									disabled={!canManageSettings || isSubmitting}
 									id={orgEmailId}
 									onChange={(e) => onEmailChange(e.target.value)}
-									placeholder="team@acme.com"
+									placeholder={t("fields.email.placeholder")}
 									type="email"
 									value={email}
 								/>
@@ -521,13 +542,14 @@ export default function GeneralSettingsPage() {
 									htmlFor={orgWebsiteId}
 								>
 									<Globe className="text-muted-foreground h-3.5 w-3.5" />
-									Official Website
+									{t("fields.website.label")}
 								</Label>
 								<Input
+									dir="ltr"
 									disabled={!canManageSettings || isSubmitting}
 									id={orgWebsiteId}
 									onChange={(e) => onWebsiteChange(e.target.value)}
-									placeholder="https://acme.com"
+									placeholder={t("fields.website.placeholder")}
 									type="url"
 									value={website}
 								/>
@@ -544,11 +566,11 @@ export default function GeneralSettingsPage() {
 								>
 									{isSubmitting ? (
 										<>
-											<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-											Saving...
+											<Loader2 className="me-2 h-4 w-4 animate-spin" />
+											{tCommon("saving")}
 										</>
 									) : (
-										"Save Changes"
+										tCommon("saveChanges")
 									)}
 								</Button>
 							</div>

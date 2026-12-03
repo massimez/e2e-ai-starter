@@ -1,0 +1,469 @@
+{
+  "common": {
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "delete": "Supprimer",
+    "loading": "Chargement…",
+    "next": "Suivant",
+    "previous": "Précédent",
+    "processing": "Traitement en cours…",
+    "refresh": "Actualiser",
+    "retry": "Réessayer",
+    "saveChanges": "Enregistrer les modifications",
+    "saving": "Enregistrement…",
+    "unknownDate": "Date inconnue",
+    "roles": {
+      "owner": "Propriétaire",
+      "admin": "Administrateur",
+      "member": "Membre",
+      "viewer": "Observateur"
+    }
+  },
+  "overview": {
+    "title": "Paramètres de l’espace de travail",
+    "description": "Gérez le profil de votre organisation, les accès de l’équipe, les rôles, la facturation et les crédits, les canaux de notification et la gouvernance.",
+    "categories": {
+      "general": {
+        "badge": "Général",
+        "title": "Profil général et image de marque",
+        "description": "Configurez l’identité de l’espace de travail, son identifiant URL et son logo."
+      },
+      "members": {
+        "badge": "Équipe",
+        "title": "Membres et contrôle d’accès",
+        "description": "Invitez des collaborateurs, consultez l’effectif et ajustez les rôles attribués."
+      },
+      "roles": {
+        "badge": "Sécurité",
+        "title": "Rôles et matrice RBAC",
+        "description": "Consultez les autorisations détaillées des rôles Propriétaire, Administrateur, Membre et Observateur."
+      },
+      "notifications": {
+        "badge": "Alertes",
+        "title": "Canaux de notification",
+        "description": "Configurez les préférences dans l’application, par e-mail et par notifications Web Push par catégorie."
+      },
+      "billing": {
+        "badge": "Facturation",
+        "title": "Facturation et crédits",
+        "description": "Achetez des packs de crédits IA ponctuels et consultez vos reçus de paiement."
+      },
+      "advanced": {
+        "badge": "Critique",
+        "title": "Zone de danger et gouvernance",
+        "description": "Transférez la propriété principale de l’espace ou supprimez définitivement l’organisation."
+      }
+    }
+  },
+  "general": {
+    "title": "Profil général de l’organisation",
+    "description": "Gérez le profil de votre organisation, son image de marque et l’identifiant de l’espace de travail.",
+    "badges": {
+      "liveWorkspace": "Espace actif",
+      "readOnly": "Accès en lecture seule"
+    },
+    "logo": {
+      "title": "Identité visuelle de l’espace",
+      "description": "L’icône de votre organisation apparaît dans les invitations, les notifications et les menus de navigation.",
+      "uploadAriaLabel": "Téléverser le logo de l’espace de travail",
+      "fileInputAriaLabel": "Fichier du logo de l’espace de travail",
+      "change": "Modifier",
+      "uploading": "Téléversement…",
+      "uploadNew": "Téléverser un nouveau logo",
+      "remove": "Supprimer",
+      "hint": "Formats recommandés : PNG, JPG, WebP ou GIF. Un fond transparent offre un meilleur rendu. 5 Mo maximum."
+    },
+    "attributes": {
+      "title": "Attributs de l’organisation",
+      "description": "Identifiants principaux et métadonnées publiques associés à cet espace de travail."
+    },
+    "fields": {
+      "name": {
+        "label": "Nom de l’organisation",
+        "placeholder": "P. ex. Acme Corporation"
+      },
+      "slug": {
+        "label": "Identifiant de l’espace (slug)",
+        "placeholder": "acme-corp",
+        "identifier": "Identifiant : <value>{slug}</value>",
+        "fallback": "espace"
+      },
+      "email": {
+        "label": "E-mail administratif",
+        "placeholder": "team@acme.com"
+      },
+      "website": {
+        "label": "Site web officiel",
+        "placeholder": "https://acme.com"
+      }
+    },
+    "errors": {
+      "nameRequired": "Le nom de l’organisation est obligatoire",
+      "slugRequired": "Un identifiant URL valide (lettres, chiffres, tirets) est obligatoire"
+    },
+    "toasts": {
+      "profileUpdated": "Profil de l’organisation mis à jour",
+      "profileUpdateFailed": "Impossible de mettre à jour le profil de l’organisation",
+      "logoUpdated": "Logo de l’espace de travail mis à jour",
+      "logoUploadFailed": "Impossible de téléverser le logo",
+      "logoRemoved": "Logo de l’espace de travail supprimé",
+      "logoRemoveFailed": "Impossible de supprimer le logo"
+    }
+  },
+  "members": {
+    "title": "Membres de l’équipe et collaboration",
+    "description": "Gérez les membres de l’espace de travail, l’attribution des rôles et les invitations en attente.",
+    "inviteButton": "Inviter un membre",
+    "inviteAnotherButton": "Inviter un autre membre",
+    "tabs": {
+      "activeMembers": "Membres actifs ({count, number})",
+      "pendingInvitations": "Invitations en attente ({count, number})"
+    },
+    "search": {
+      "label": "Filtrer les membres de l’équipe",
+      "placeholder": "Filtrer par nom, e-mail ou rôle…"
+    },
+    "membersTable": {
+      "memberIdentity": "Membre",
+      "assignedRole": "Rôle attribué",
+      "joinedDate": "Date d’arrivée",
+      "actions": "Actions",
+      "empty": "Aucun membre ne correspond à votre recherche.",
+      "you": "Vous",
+      "removeMember": "Retirer le membre",
+      "leaveWorkspace": "Quitter l’espace"
+    },
+    "invitationsTable": {
+      "recipientEmail": "E-mail du destinataire",
+      "assignedRole": "Rôle attribué",
+      "status": "Statut",
+      "expiration": "Expiration",
+      "action": "Action",
+      "empty": "Aucune invitation en attente pour cet espace de travail.",
+      "pendingAccept": "En attente d’acceptation",
+      "revoke": "Révoquer l’invitation"
+    },
+    "inviteDialog": {
+      "title": "Inviter un nouveau membre",
+      "description": "Envoyez un e-mail d’invitation contenant un lien sécurisé d’accès à l’espace de travail.",
+      "emailLabel": "Adresse e-mail du membre",
+      "emailPlaceholder": "collegue@entreprise.com",
+      "roleLabel": "Rôle d’accès",
+      "roleDefault": "{role} (par défaut)",
+      "sending": "Envoi de l’invitation…",
+      "submit": "Envoyer l’invitation"
+    },
+    "dialogs": {
+      "removeMember": {
+        "title": "Retirer le membre de l’équipe",
+        "confirm": "Retirer le membre",
+        "description": "Voulez-vous vraiment retirer {name} ({email}) de cet espace de travail ? Cette personne perdra immédiatement l’accès à toutes les ressources."
+      },
+      "revokeInvite": {
+        "title": "Révoquer l’invitation",
+        "confirm": "Révoquer l’invitation",
+        "description": "Voulez-vous vraiment annuler l’invitation envoyée à {email} ? Le lien transmis sera invalidé."
+      },
+      "leaveWorkspace": {
+        "title": "Quitter l’espace de travail",
+        "confirm": "Quitter l’espace",
+        "description": "Voulez-vous vraiment quitter cette organisation ? Vous devrez recevoir une nouvelle invitation d’un administrateur pour la rejoindre."
+      }
+    }
+  },
+  "roles": {
+    "title": "Rôles et autorisations",
+    "loadingDescription": "Consultez les niveaux d’accès intégrés et gérez les rôles personnalisés de l’espace.",
+    "description": "Les rôles système intégrés s’appliquent à chaque route. Les administrateurs et propriétaires peuvent définir des rôles personnalisés supplémentaires via le contrôle d’accès dynamique Better Auth.",
+    "sidebar": {
+      "title": "Rôles de l’espace",
+      "newRole": "Nouveau rôle",
+      "permissionCount": "{count, plural, one {# autorisation} other {# autorisations}}"
+    },
+    "editor": {
+      "createTitle": "Créer un rôle personnalisé",
+      "defaultTitle": "Détails du rôle",
+      "systemBadge": "Système",
+      "subtitleCreating": "Saisissez un identifiant en minuscules et sélectionnez les autorisations accordées aux membres portant ce rôle.",
+      "subtitleSystem": "Les rôles système intégrés sont en lecture seule. Dupliquez-en un pour créer une variante personnalisée modifiable.",
+      "subtitleCustom": "Modifiez l’identifiant ou les autorisations accordées à ce rôle personnalisé.",
+      "duplicate": "Dupliquer",
+      "slugLabel": "Identifiant du rôle",
+      "slugPlaceholder": "P. ex. analyste-facturation",
+      "createRole": "Créer le rôle"
+    },
+    "permissions": {
+      "title": "Autorisations",
+      "description": "Activez ou désactivez chaque capacité par ressource de l’espace de travail.",
+      "filterAriaLabel": "Filtrer les autorisations",
+      "filterPlaceholder": "Filtrer les ressources…",
+      "toggleAllAriaLabel": "Basculer toutes les autorisations pour {resource}",
+      "resources": {
+        "ac": "Contrôle d’accès",
+        "ai": "IA",
+        "billing": "Facturation",
+        "invitation": "Invitation",
+        "member": "Membre",
+        "notification": "Notification",
+        "organization": "Organisation",
+        "setting": "Paramètre",
+        "storage": "Stockage",
+        "team": "Équipe"
+      }
+    },
+    "deleteDialog": {
+      "title": "Supprimer le rôle personnalisé",
+      "confirm": "Supprimer le rôle",
+      "description": "Supprimer le rôle personnalisé « {name} » ? Les rôles encore attribués à des membres ne peuvent pas être supprimés."
+    }
+  },
+  "billing": {
+    "title": "Facturation et crédits",
+    "description": "Achetez des packs de crédits ponctuels et consultez vos reçus de paiement.",
+    "noPermission": "Vous n’avez pas l’autorisation de consulter la facturation de cet espace de travail. Demandez l’accès à un propriétaire ou un administrateur.",
+    "impersonatedNotice": "Les achats sont désactivés pendant les sessions d’usurpation d’identité.",
+    "badges": {
+      "mockMode": "Mode simulation"
+    },
+    "balance": {
+      "label": "Solde disponible",
+      "unavailable": "Indisponible",
+      "creditsUnit": "{count, plural, one {crédit} other {crédits}}"
+    },
+    "statuses": {
+      "canceled": "Annulé",
+      "disputed": "Contesté",
+      "paid": "Payé",
+      "partially_refunded": "Partiellement remboursé",
+      "pending": "En attente",
+      "refunded": "Remboursé"
+    },
+    "banner": {
+      "dismissAriaLabel": "Fermer la notification de statut de paiement",
+      "syncErrorFallback": "Impossible de vérifier le paiement auprès du prestataire",
+      "canceled": "Le paiement a été annulé. Aucun montant n’a été débité.",
+      "orderError": "Impossible de vérifier le statut de la commande : {message}",
+      "paid": "Paiement confirmé. {credits, plural, one {# crédit a été ajouté} other {# crédits ont été ajoutés}} à cet espace de travail.",
+      "statusUpdated": "Statut de la commande mis à jour : {status}.",
+      "awaitingConfirmation": "Le paiement est toujours en attente de confirmation auprès du prestataire.",
+      "confirming": "Confirmation du paiement et ajout des crédits…",
+      "checkingProvider": "Vérification en cours…",
+      "refreshStatus": "Actualiser le statut"
+    },
+    "catalog": {
+      "title": "Packs de crédits",
+      "description": "Recharges ponctuelles de crédits avec mise à disposition immédiate sur le solde.",
+      "selectCurrency": "Sélectionner la devise",
+      "selectPaymentMethod": "Sélectionner le mode de paiement",
+      "disabled": "La facturation en libre-service n’est pas activée sur cet environnement. Contactez l’administrateur de la plateforme pour attribuer des crédits.",
+      "emptyForCurrency": "Aucun pack de crédits n’est actuellement disponible dans la devise sélectionnée.",
+      "empty": "Aucun pack de crédits n’est actuellement disponible."
+    },
+    "pack": {
+      "saveBadge": "Économisez {percent, number} %",
+      "oneTime": "paiement unique",
+      "creditsCount": "{credits, plural, one {# crédit} other {# crédits}}",
+      "perCredit": "{rate} / crédit",
+      "defaultDescription": "Recharge ponctuelle de crédits pour l’espace de travail.",
+      "buyAriaLabel": "Acheter {name} ({credits, plural, one {# crédit} other {# crédits}})",
+      "redirecting": "Redirection…",
+      "buyCredits": "Acheter {credits, plural, one {# crédit} other {# crédits}}"
+    },
+    "history": {
+      "title": "Historique des achats",
+      "description": "Achats récents de packs de crédits, reçus et ajustements de remboursement.",
+      "emptyTitle": "Aucun achat pour le moment",
+      "emptyDescription": "Les achats de packs de crédits finalisés et les reçus de paiement apparaîtront ici.",
+      "columns": {
+        "pack": "Pack",
+        "credits": "Crédits",
+        "amount": "Montant",
+        "status": "Statut",
+        "date": "Date",
+        "actions": "Actions",
+        "receipt": "Reçu"
+      },
+      "reversed": "{count, plural, one {# annulé} other {# annulés}}",
+      "refunded": "{count, plural, one {# remboursé} other {# remboursés}}",
+      "checkStatusAriaLabel": "Vérifier le statut du paiement pour {packName}",
+      "checking": "Vérification…",
+      "checkStatus": "Vérifier le statut",
+      "viewReceiptAriaLabel": "Voir le reçu pour {packName}",
+      "receipt": "Reçu",
+      "pagination": "Page {page, number} sur {totalPages, number}"
+    },
+    "toasts": {
+      "paymentConfirmed": "Paiement confirmé. {credits, plural, one {# crédit ajouté} other {# crédits ajoutés}}.",
+      "checkoutExpired": "La session de paiement a expiré et la commande a été annulée.",
+      "paymentPending": "Le paiement est toujours en attente de confirmation auprès du prestataire.",
+      "statusUpdated": "Statut de la commande mis à jour : {status}."
+    },
+    "errors": {
+      "invalidCheckoutUrl": "URL de redirection de paiement non valide",
+      "checkoutFailed": "Impossible de démarrer le paiement",
+      "syncFailed": "Impossible de vérifier le statut du paiement"
+    }
+  },
+  "mockCheckout": {
+    "title": "Paiement simulé",
+    "description": "Simulez localement la validation ou l’annulation d’un paiement sans débit réel.",
+    "devSimulatorBadge": "Simulateur de dev",
+    "backToBilling": "Retour à la facturation",
+    "returnToBilling": "Revenir à la facturation",
+    "summary": {
+      "title": "Récapitulatif de la commande",
+      "description": "Vérifiez le pack puis validez ou annulez ce paiement de test.",
+      "pack": "Pack",
+      "credits": "Crédits",
+      "total": "Total"
+    },
+    "notices": {
+      "impersonated": "Les actions de paiement simulé sont désactivées pendant une session d’usurpation d’identité.",
+      "noPurchasePermission": "Vous n’avez pas l’autorisation de finaliser des achats pour cet espace de travail."
+    },
+    "actions": {
+      "canceling": "Annulation…",
+      "cancelCheckout": "Annuler le paiement",
+      "confirmingPayment": "Confirmation du paiement…",
+      "completePayment": "Finaliser le paiement ({total})"
+    },
+    "errors": {
+      "actionFailed": "L’action de paiement simulé a échoué",
+      "missingOrderId": "Identifiant de commande manquant.",
+      "noReadPermission": "Vous n’avez pas l’autorisation de consulter les commandes de facturation de l’espace.",
+      "orderNotFound": "Commande introuvable.",
+      "mockOnly": "Le paiement simulé est uniquement disponible pour les commandes de test."
+    }
+  },
+  "notifications": {
+    "title": "Notifications et diffusion",
+    "description": "Choisissez les événements de l’espace qui déclenchent des alertes et gérez les notifications Web Push pour ce navigateur.",
+    "push": {
+      "title": "Notifications push du navigateur",
+      "description": "Enregistrez ce navigateur auprès du service worker de l’espace de travail pour recevoir des alertes Web Push en temps réel.",
+      "status": {
+        "active": "Actif sur cet appareil",
+        "notSubscribed": "Non abonné"
+      },
+      "checking": "Vérification des capacités push du navigateur…",
+      "unsupported": "Ce navigateur ou ce contexte ne prend pas en charge les Service Workers ni l’API Web Push.",
+      "unconfigured": "Les notifications Web Push sont indisponibles sur ce déploiement car les clés VAPID ne sont pas configurées.",
+      "ready": {
+        "activeTitle": "Notifications push bureau et navigateur actives",
+        "inactiveTitle": "Activer les alertes push en temps réel",
+        "permissionDenied": "Les notifications sont bloquées dans les autorisations de votre navigateur. Autorisez les notifications pour ce site dans les paramètres du navigateur pour vous abonner.",
+        "deliveryNote": "Diffusées via /sw.js uniquement pour les catégories dont l’option Web Push est activée ci-dessous."
+      },
+      "actions": {
+        "disable": "Désactiver sur cet appareil",
+        "enable": "Activer les notifications push"
+      }
+    },
+    "preferences": {
+      "title": "Préférences par canal",
+      "description": "Affinez les canaux de diffusion pour chaque catégorie d’événements.",
+      "loadError": "Impossible de charger les préférences de notification.",
+      "categoryHeader": "Catégorie de notification",
+      "toggleAriaLabel": "{category} via {channel}"
+    },
+    "channels": {
+      "email": "E-mail",
+      "in_app": "Dans l’app",
+      "push": "Web Push"
+    },
+    "categories": {
+      "billing": {
+        "label": "Facturation et forfait",
+        "description": "Factures, seuils d’utilisation et modifications d’abonnement."
+      },
+      "project": {
+        "label": "Projets et stockage",
+        "description": "Téléversements de fichiers, traitements et éléments partagés de l’espace."
+      },
+      "security": {
+        "label": "Alertes de sécurité",
+        "description": "Alertes de connexion, réinitialisations de mot de passe et changements d’autorisations."
+      },
+      "system": {
+        "label": "Mises à jour système",
+        "description": "Annonces de service, avis de maintenance et nouveautés."
+      },
+      "team": {
+        "label": "Activité de l’équipe",
+        "description": "Invitations, changements de rôle et mises à jour des membres."
+      }
+    }
+  },
+  "advanced": {
+    "title": "Paramètres avancés",
+    "description": "Gérez la propriété de l’espace de travail, les transferts et les paramètres de suppression.",
+    "fallbackWorkspaceName": "Espace de travail",
+    "transfer": {
+      "title": "Désigner un nouveau propriétaire principal",
+      "description": "Le transfert de propriété accorde au membre désigné le contrôle complet de l’administration et de la suppression. Votre rôle passera à Administrateur.",
+      "button": "Transférer la propriété",
+      "noEligibleAdmins": "Vous devez disposer d’au moins un autre administrateur actif dans cet espace de travail pour transférer la propriété."
+    },
+    "delete": {
+      "title": "Supprimer définitivement l’espace de travail",
+      "description": "Une fois lancée, cette action supprimera définitivement l’organisation ainsi que tous les fils IA, fichiers stockés et invitations associés. Cette opération est irréversible.",
+      "button": "Supprimer l’espace",
+      "confirmPrompt": "Saisissez <keyword>{slug}</keyword> pour confirmer :",
+      "dialogTitle": "Supprimer l’espace de travail de l’organisation",
+      "dialogDescription": "Cette action supprimera définitivement « {name} » ({slug}) et déconnectera tous les membres de l’équipe. Pour confirmer, saisissez l’identifiant de l’espace ci-dessous."
+    },
+    "transferDialog": {
+      "title": "Transférer la propriété de l’espace",
+      "description": "Sélectionnez un administrateur existant qui assumera l’entière propriété de <workspace>{name}</workspace>.",
+      "selectLabel": "Sélectionner le nouveau propriétaire",
+      "selectPlaceholder": "Choisir un administrateur…",
+      "warning": "<strong>Attention :</strong> Vous passerez immédiatement au rôle d’Administrateur dès confirmation et renoncerez aux privilèges de propriété et de suppression.",
+      "transferring": "Transfert en cours…",
+      "confirm": "Confirmer le transfert"
+    }
+  },
+  "hookToasts": {
+    "organization": {
+      "cancelInvitationError": "Impossible d’annuler l’invitation",
+      "cancelInvitationSuccess": "Invitation annulée",
+      "deleteOrgError": "Impossible de supprimer l’organisation",
+      "deleteOrgSuccess": "Organisation supprimée définitivement",
+      "inviteMemberError": "Impossible d’inviter le membre",
+      "inviteMemberResent": "Invitation renvoyée à {email}",
+      "inviteMemberSent": "Invitation envoyée à {email}",
+      "leaveOrgError": "Impossible de quitter l’organisation",
+      "leaveOrgSuccess": "Vous avez quitté l’organisation",
+      "removeMemberError": "Impossible de retirer le membre",
+      "removeMemberSuccess": "Membre retiré de l’organisation",
+      "transferOwnershipError": "Impossible de transférer la propriété",
+      "transferOwnershipSuccess": "Propriété de l’organisation transférée",
+      "updateMemberRoleError": "Impossible de mettre à jour le rôle du membre",
+      "updateMemberRoleSuccess": "Rôle du membre mis à jour"
+    },
+    "roles": {
+      "createError": "Impossible de créer le rôle",
+      "createSuccess": "Rôle « {name} » créé",
+      "deleteError": "Impossible de supprimer le rôle",
+      "deleteSuccess": "Rôle supprimé",
+      "noActiveOrganization": "Aucune organisation active sélectionnée",
+      "updateError": "Impossible de mettre à jour le rôle",
+      "updateSuccess": "Rôle « {name} » mis à jour"
+    },
+    "notifications": {
+      "disabled": "Notifications push du navigateur désactivées pour cet appareil",
+      "disableFailed": "Impossible de désactiver les notifications push du navigateur",
+      "enabled": "Notifications push du navigateur activées pour cet appareil",
+      "enableFailed": "Impossible d’activer les notifications push du navigateur",
+      "incompleteSubscription": "L’abonnement push ne contient pas les clés de chiffrement requises",
+      "permissionRequired": "L’autorisation de notification est requise pour activer les notifications push",
+      "updateError": "Impossible de mettre à jour la préférence de notification",
+      "vapidNotConfigured": "La clé publique VAPID Web Push n’est pas configurée sur le serveur"
+    },
+    "storageUpload": {
+      "invalidType": "Veuillez téléverser une image valide (PNG, JPG, WebP ou GIF)",
+      "maxSize": "La taille de l’image doit être inférieure à {max}",
+      "missingFileUrl": "Le service de stockage n’a pas renvoyé d’URL de fichier",
+      "uploadFailed": "Impossible de téléverser l’image vers le service de stockage"
+    }
+  }
+}

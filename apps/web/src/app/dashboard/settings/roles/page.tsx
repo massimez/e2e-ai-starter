@@ -28,6 +28,7 @@ import {
 	ShieldCheck,
 	Trash2,
 } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useState } from "react";
 import { RoleBadge } from "@/components/role-badge";
 import {
@@ -65,17 +66,69 @@ function samePermissions(a: readonly string[], b: readonly string[]): boolean {
 	return b.every((item) => setA.has(item));
 }
 
+function getLocalizedRoleLabel(
+	slug: string,
+	tRoles: ReturnType<typeof useTranslations<"WorkspaceSettings.common.roles">>,
+	fallback?: string
+): string | undefined {
+	switch (slug) {
+		case "owner":
+			return tRoles("owner");
+		case "admin":
+			return tRoles("admin");
+		case "member":
+			return tRoles("member");
+		case "viewer":
+			return tRoles("viewer");
+		default:
+			return fallback;
+	}
+}
+
+function getLocalizedResourceLabel(
+	resource: string,
+	tResources: ReturnType<
+		typeof useTranslations<"WorkspaceSettings.roles.permissions.resources">
+	>
+): string {
+	switch (resource) {
+		case "ac":
+			return tResources("ac");
+		case "ai":
+			return tResources("ai");
+		case "billing":
+			return tResources("billing");
+		case "invitation":
+			return tResources("invitation");
+		case "member":
+			return tResources("member");
+		case "notification":
+			return tResources("notification");
+		case "organization":
+			return tResources("organization");
+		case "setting":
+			return tResources("setting");
+		case "storage":
+			return tResources("storage");
+		case "team":
+			return tResources("team");
+		default:
+			return formatResourceLabel(resource);
+	}
+}
+
 function resolveRoleSubtitle(
 	isCreating: boolean,
-	selectedRole: OrganizationRoleSummary | null
+	selectedRole: OrganizationRoleSummary | null,
+	tEditor: ReturnType<typeof useTranslations<"WorkspaceSettings.roles.editor">>
 ): string {
 	if (isCreating) {
-		return "Enter a lowercase slug and toggle permissions granted to members assigned this role.";
+		return tEditor("subtitleCreating");
 	}
 	if (selectedRole?.isSystem) {
-		return "Built-in system roles are read-only. Duplicate to create an editable custom variant.";
+		return tEditor("subtitleSystem");
 	}
-	return "Update this custom role's slug or granted permissions.";
+	return tEditor("subtitleCustom");
 }
 
 function RolesSidebar({
@@ -93,11 +146,14 @@ function RolesSidebar({
 	roles: OrganizationRoleSummary[];
 	selectedRoleId: string | null;
 }) {
+	const t = useTranslations("WorkspaceSettings.roles.sidebar");
+	const tRoles = useTranslations("WorkspaceSettings.common.roles");
+
 	return (
 		<SettingsSection>
 			<SettingsSectionContent className="space-y-3 p-4">
 				<div className="flex items-center justify-between gap-2">
-					<h2 className="text-sm font-semibold">Workspace Roles</h2>
+					<h2 className="text-sm font-semibold">{t("title")}</h2>
 					{canManageRoles ? (
 						<Button
 							onClick={onStartCreate}
@@ -105,8 +161,8 @@ function RolesSidebar({
 							type="button"
 							variant="outline"
 						>
-							<Plus className="mr-1.5 h-3.5 w-3.5" />
-							New Role
+							<Plus className="me-1.5 h-3.5 w-3.5" />
+							{t("newRole")}
 						</Button>
 					) : null}
 				</div>
@@ -117,7 +173,7 @@ function RolesSidebar({
 						return (
 							<button
 								className={cn(
-									"w-full rounded-lg border px-3 py-2.5 text-left transition-colors",
+									"w-full rounded-lg border px-3 py-2.5 text-start transition-colors",
 									active
 										? "border-primary/40 bg-primary/5"
 										: "border-border/50 hover:bg-muted/40"
@@ -127,14 +183,16 @@ function RolesSidebar({
 								type="button"
 							>
 								<div className="flex items-center justify-between gap-2">
-									<RoleBadge label={role.name} role={role.slug} />
+									<RoleBadge
+										label={getLocalizedRoleLabel(role.slug, tRoles, role.name)}
+										role={role.slug}
+									/>
 									{role.isSystem ? (
 										<Lock className="text-muted-foreground h-3.5 w-3.5" />
 									) : null}
 								</div>
 								<p className="text-muted-foreground mt-1.5 font-mono text-[11px]">
-									{role.permissions.length} permission
-									{role.permissions.length === 1 ? "" : "s"}
+									{t("permissionCount", { count: role.permissions.length })}
 								</p>
 							</button>
 						);
@@ -156,17 +214,23 @@ function PermissionGroupCard({
 	onToggle: (keys: string[], checked: boolean) => void;
 	selectedSet: Set<string>;
 }) {
+	const t = useTranslations("WorkspaceSettings.roles.permissions");
+	const tResources = useTranslations(
+		"WorkspaceSettings.roles.permissions.resources"
+	);
+	const format = useFormatter();
 	const selectedCount = group.permissions.filter((p) =>
 		selectedSet.has(p.key)
 	).length;
 	const groupState = getCheckedState(selectedCount, group.permissions.length);
+	const resourceLabel = getLocalizedResourceLabel(group.resource, tResources);
 
 	return (
 		<div className="border-border/60 rounded-xl border p-4">
 			<div className="mb-3 flex items-center justify-between gap-2">
 				<div className="flex items-center gap-2.5">
 					<Checkbox
-						aria-label={`Toggle all ${group.resource} permissions`}
+						aria-label={t("toggleAllAriaLabel", { resource: resourceLabel })}
 						checked={groupState}
 						disabled={disabled}
 						onCheckedChange={(checked) =>
@@ -176,12 +240,11 @@ function PermissionGroupCard({
 							)
 						}
 					/>
-					<span className="text-sm font-semibold">
-						{formatResourceLabel(group.resource)}
-					</span>
+					<span className="text-sm font-semibold">{resourceLabel}</span>
 				</div>
 				<span className="text-muted-foreground font-mono text-[11px]">
-					{selectedCount}/{group.permissions.length}
+					{format.number(selectedCount)}/
+					{format.number(group.permissions.length)}
 				</span>
 			</div>
 			<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -205,7 +268,9 @@ function PermissionGroupCard({
 									onToggle([permission.key], next === true)
 								}
 							/>
-							<span className="font-mono">{permission.action}</span>
+							<span className="font-mono" dir="ltr">
+								{permission.action}
+							</span>
 						</label>
 					);
 				})}
@@ -255,6 +320,17 @@ function RoleEditorPanel({
 	slug: string;
 	slugInputId: string;
 }) {
+	const tEditor = useTranslations("WorkspaceSettings.roles.editor");
+	const tPermissions = useTranslations("WorkspaceSettings.roles.permissions");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const tRoles = useTranslations("WorkspaceSettings.common.roles");
+
+	const selectedRoleTitle = selectedRole
+		? (getLocalizedRoleLabel(selectedRole.slug, tRoles, selectedRole.name) ??
+			tEditor("defaultTitle"))
+		: tEditor("defaultTitle");
+	const editorTitle = isCreating ? tEditor("createTitle") : selectedRoleTitle;
+
 	return (
 		<SettingsSection>
 			<SettingsSectionContent className="p-6">
@@ -263,17 +339,13 @@ function RoleEditorPanel({
 						<div className="space-y-1">
 							<div className="flex items-center gap-2">
 								<ShieldCheck className="text-primary h-4 w-4" />
-								<h2 className="text-base font-semibold">
-									{isCreating
-										? "Create Custom Role"
-										: selectedRole?.name || "Role Details"}
-								</h2>
+								<h2 className="text-base font-semibold">{editorTitle}</h2>
 								{!isCreating && selectedRole?.isSystem ? (
-									<Badge variant="outline">System</Badge>
+									<Badge variant="outline">{tEditor("systemBadge")}</Badge>
 								) : null}
 							</div>
 							<p className="text-muted-foreground text-xs">
-								{resolveRoleSubtitle(isCreating, selectedRole)}
+								{resolveRoleSubtitle(isCreating, selectedRole, tEditor)}
 							</p>
 						</div>
 
@@ -285,8 +357,8 @@ function RoleEditorPanel({
 									type="button"
 									variant="outline"
 								>
-									<Copy className="mr-1.5 h-3.5 w-3.5" />
-									Duplicate
+									<Copy className="me-1.5 h-3.5 w-3.5" />
+									{tEditor("duplicate")}
 								</Button>
 								{selectedRole.isSystem ? null : (
 									<Button
@@ -295,8 +367,8 @@ function RoleEditorPanel({
 										type="button"
 										variant="destructive"
 									>
-										<Trash2 className="mr-1.5 h-3.5 w-3.5" />
-										Delete
+										<Trash2 className="me-1.5 h-3.5 w-3.5" />
+										{tCommon("delete")}
 									</Button>
 								)}
 							</div>
@@ -305,14 +377,15 @@ function RoleEditorPanel({
 
 					<div className="space-y-1.5">
 						<Label className="text-xs font-medium" htmlFor={slugInputId}>
-							Role Slug
+							{tEditor("slugLabel")}
 						</Label>
 						<Input
 							className="max-w-sm font-mono text-xs"
+							dir="ltr"
 							disabled={!isEditable}
 							id={slugInputId}
 							onChange={(event) => onSlugChange(event.target.value)}
-							placeholder="e.g. billing-analyst"
+							placeholder={tEditor("slugPlaceholder")}
 							required
 							value={slug}
 						/>
@@ -321,19 +394,21 @@ function RoleEditorPanel({
 					<div className="space-y-3">
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<div>
-								<h3 className="text-sm font-semibold">Permissions</h3>
+								<h3 className="text-sm font-semibold">
+									{tPermissions("title")}
+								</h3>
 								<p className="text-muted-foreground text-xs">
-									Toggle individual capabilities by workspace resource.
+									{tPermissions("description")}
 								</p>
 							</div>
 							<div className="relative w-full sm:w-56">
-								<Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5" />
+								<Search className="text-muted-foreground pointer-events-none absolute inset-s-2.5 top-2.5 h-3.5 w-3.5" />
 								<Input
-									aria-label="Filter permissions"
-									className="h-8 pl-8 text-xs"
+									aria-label={tPermissions("filterAriaLabel")}
+									className="h-8 ps-8 text-xs"
 									id={filterInputId}
 									onChange={(event) => onFilterChange(event.target.value)}
-									placeholder="Filter resources..."
+									placeholder={tPermissions("filterPlaceholder")}
 									value={filter}
 								/>
 							</div>
@@ -360,7 +435,7 @@ function RoleEditorPanel({
 									type="button"
 									variant="outline"
 								>
-									Cancel
+									{tCommon("cancel")}
 								</Button>
 							) : null}
 							<Button
@@ -372,11 +447,11 @@ function RoleEditorPanel({
 								type="submit"
 							>
 								{isSaving ? (
-									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+									<Loader2 className="me-2 h-4 w-4 animate-spin" />
 								) : (
-									<Save className="mr-2 h-4 w-4" />
+									<Save className="me-2 h-4 w-4" />
 								)}
-								{isCreating ? "Create Role" : "Save Changes"}
+								{isCreating ? tEditor("createRole") : tCommon("saveChanges")}
 							</Button>
 						</div>
 					) : null}
@@ -387,6 +462,11 @@ function RoleEditorPanel({
 }
 
 export default function RolesSettingsPage() {
+	const t = useTranslations("WorkspaceSettings.roles");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const tResources = useTranslations(
+		"WorkspaceSettings.roles.permissions.resources"
+	);
 	const slugInputId = useId();
 	const filterInputId = useId();
 	const {
@@ -397,9 +477,28 @@ export default function RolesSettingsPage() {
 
 	const rolesQuery = useOrganizationRoles(activeOrgId);
 
-	const createRoleMutation = useCreateOrganizationRole(activeOrgId);
-	const updateRoleMutation = useUpdateOrganizationRole(activeOrgId);
-	const deleteRoleMutation = useDeleteOrganizationRole(activeOrgId);
+	const tRoleToasts = useTranslations("WorkspaceSettings.hookToasts.roles");
+	const createRoleMutation = useCreateOrganizationRole(activeOrgId, {
+		messages: {
+			errorFallback: tRoleToasts("createError"),
+			noActiveOrganization: tRoleToasts("noActiveOrganization"),
+			success: ({ name }) => tRoleToasts("createSuccess", { name }),
+		},
+	});
+	const updateRoleMutation = useUpdateOrganizationRole(activeOrgId, {
+		messages: {
+			errorFallback: tRoleToasts("updateError"),
+			noActiveOrganization: tRoleToasts("noActiveOrganization"),
+			success: ({ name }) => tRoleToasts("updateSuccess", { name }),
+		},
+	});
+	const deleteRoleMutation = useDeleteOrganizationRole(activeOrgId, {
+		messages: {
+			errorFallback: tRoleToasts("deleteError"),
+			noActiveOrganization: tRoleToasts("noActiveOrganization"),
+			success: tRoleToasts("deleteSuccess"),
+		},
+	});
 
 	const roles = rolesQuery.data ?? [];
 
@@ -428,12 +527,18 @@ export default function RolesSettingsPage() {
 		if (!term) {
 			return ORGANIZATION_PERMISSION_GROUPS;
 		}
-		return ORGANIZATION_PERMISSION_GROUPS.filter(
-			(group) =>
+		return ORGANIZATION_PERMISSION_GROUPS.filter((group) => {
+			const localizedLabel = getLocalizedResourceLabel(
+				group.resource,
+				tResources
+			).toLowerCase();
+			return (
 				group.resource.toLowerCase().includes(term) ||
+				localizedLabel.includes(term) ||
 				group.permissions.some((item) => item.key.toLowerCase().includes(term))
-		);
-	}, [filter]);
+			);
+		});
+	}, [filter, tResources]);
 
 	const selectedSet = useMemo(() => new Set(permissions), [permissions]);
 	const isEditable =
@@ -513,10 +618,7 @@ export default function RolesSettingsPage() {
 
 	if (orgLoading || rolesQuery.isPending) {
 		return (
-			<SettingsPage
-				description="Review built-in access levels and manage custom workspace roles."
-				title="Roles & Permissions"
-			>
+			<SettingsPage description={t("loadingDescription")} title={t("title")}>
 				<SettingsSection>
 					<SettingsSectionContent className="space-y-4">
 						<Skeleton className="h-10 w-64" />
@@ -528,10 +630,7 @@ export default function RolesSettingsPage() {
 	}
 
 	return (
-		<SettingsPage
-			description="Built-in system roles are enforced across every route. Admins and owners can define additional custom workspace roles via Better Auth Dynamic Access Control."
-			title="Roles & Permissions"
-		>
+		<SettingsPage description={t("description")} title={t("title")}>
 			<div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_1fr]">
 				<RolesSidebar
 					canManageRoles={canManageRoles}
@@ -568,13 +667,17 @@ export default function RolesSettingsPage() {
 			</div>
 
 			<DeleteConfirmationDialog
-				confirmLabel="Delete Role"
-				description={`Delete custom role "${selectedRole?.name}"? Roles assigned to members cannot be deleted.`}
+				cancelLabel={tCommon("cancel")}
+				confirmLabel={t("deleteDialog.confirm")}
+				description={t("deleteDialog.description", {
+					name: selectedRole?.name ?? "",
+				})}
 				disabled={deleteRoleMutation.isPending}
 				onConfirm={handleDelete}
 				onOpenChange={setDeleteDialogOpen}
 				open={deleteDialogOpen}
-				title="Delete Custom Role"
+				processingLabel={tCommon("processing")}
+				title={t("deleteDialog.title")}
 			/>
 		</SettingsPage>
 	);

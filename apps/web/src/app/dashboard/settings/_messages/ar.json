@@ -1,0 +1,469 @@
+{
+  "common": {
+    "cancel": "إلغاء",
+    "close": "إغلاق",
+    "delete": "حذف",
+    "loading": "جارٍ التحميل…",
+    "next": "التالي",
+    "previous": "السابق",
+    "processing": "جارٍ المعالجة…",
+    "refresh": "تحديث",
+    "retry": "إعادة المحاولة",
+    "saveChanges": "حفظ التغييرات",
+    "saving": "جارٍ الحفظ…",
+    "unknownDate": "تاريخ غير معروف",
+    "roles": {
+      "owner": "مالك",
+      "admin": "مسؤول",
+      "member": "عضو",
+      "viewer": "مشاهد"
+    }
+  },
+  "overview": {
+    "title": "إعدادات مساحة العمل",
+    "description": "أدر ملف مؤسستك وصلاحيات الفريق والأدوار والفوترة والرصيد وقنوات الإشعارات وضوابط الحوكمة.",
+    "categories": {
+      "general": {
+        "badge": "أساسي",
+        "title": "الملف العام والهوية البصرية",
+        "description": "اضبط هوية مساحة العمل ومعرّف الرابط المخصّص وصورة الشعار السحابية."
+      },
+      "members": {
+        "badge": "الفريق",
+        "title": "الأعضاء والتحكم بالوصول",
+        "description": "ادعُ أعضاء الفريق وراجع قائمة الأعضاء وعدّل توزيع الأدوار بدقة."
+      },
+      "roles": {
+        "badge": "الأمان",
+        "title": "الأدوار ومصفوفة الصلاحيات",
+        "description": "راجع مصفوفة الصلاحيات التفصيلية لأدوار المالك والمسؤول والعضو والمشاهد."
+      },
+      "notifications": {
+        "badge": "التنبيهات",
+        "title": "قنوات الإشعارات",
+        "description": "اضبط تفضيلات الإشعارات داخل التطبيق وعبر البريد الإلكتروني وإشعارات المتصفح لكل فئة."
+      },
+      "billing": {
+        "badge": "الفوترة",
+        "title": "الفوترة والرصيد",
+        "description": "اشترِ باقات رصيد الذكاء الاصطناعي لمرة واحدة وراجع إيصالات الدفع."
+      },
+      "advanced": {
+        "badge": "حساس",
+        "title": "منطقة الخطر والحوكمة",
+        "description": "انقل الملكية الأساسية لمساحة العمل أو نفّذ حذفًا نهائيًا للمؤسسة."
+      }
+    }
+  },
+  "general": {
+    "title": "الملف العام للمؤسسة",
+    "description": "أدر ملف مؤسستك والهوية البصرية المخصّصة ومعرّف مساحة العمل.",
+    "badges": {
+      "liveWorkspace": "مساحة عمل نشطة",
+      "readOnly": "صلاحية القراءة فقط"
+    },
+    "logo": {
+      "title": "الهوية البصرية لمساحة العمل",
+      "description": "تظهر أيقونة مؤسستك في الدعوات والإشعارات وقوائم التنقل المنسدلة.",
+      "uploadAriaLabel": "رفع شعار مساحة العمل",
+      "fileInputAriaLabel": "ملف شعار مساحة العمل",
+      "change": "تغيير",
+      "uploading": "جارٍ الرفع…",
+      "uploadNew": "رفع شعار جديد",
+      "remove": "إزالة",
+      "hint": "التنسيقات الموصى بها: PNG أو JPG أو WebP أو GIF. الخلفية الشفافة تبدو أفضل. الحد الأقصى 5 ميجابايت."
+    },
+    "attributes": {
+      "title": "بيانات المؤسسة",
+      "description": "المعرّفات الأساسية والبيانات الوصفية العامة المرتبطة بسياق هذه المؤسسة."
+    },
+    "fields": {
+      "name": {
+        "label": "اسم المؤسسة",
+        "placeholder": "مثلًا شركة أكمي"
+      },
+      "slug": {
+        "label": "معرّف مساحة العمل",
+        "placeholder": "acme-corp",
+        "identifier": "المعرّف: <value>{slug}</value>",
+        "fallback": "workspace"
+      },
+      "email": {
+        "label": "البريد الإلكتروني الإداري",
+        "placeholder": "team@acme.com"
+      },
+      "website": {
+        "label": "الموقع الإلكتروني الرسمي",
+        "placeholder": "https://acme.com"
+      }
+    },
+    "errors": {
+      "nameRequired": "اسم المؤسسة مطلوب",
+      "slugRequired": "مطلوب معرّف رابط صالح (أحرف وأرقام وشرطات)"
+    },
+    "toasts": {
+      "profileUpdated": "تم تحديث ملف المؤسسة",
+      "profileUpdateFailed": "تعذّر تحديث ملف المؤسسة",
+      "logoUpdated": "تم تحديث شعار مساحة العمل بنجاح",
+      "logoUploadFailed": "تعذّر رفع الشعار",
+      "logoRemoved": "تمت إزالة شعار مساحة العمل",
+      "logoRemoveFailed": "تعذّرت إزالة الشعار"
+    }
+  },
+  "members": {
+    "title": "أعضاء الفريق والتعاون",
+    "description": "أدر أعضاء فريق مساحة العمل وتعيينات الأدوار والدعوات المعلّقة.",
+    "inviteButton": "دعوة عضو للفريق",
+    "inviteAnotherButton": "دعوة عضو آخر",
+    "tabs": {
+      "activeMembers": "الأعضاء النشطون ({count, number})",
+      "pendingInvitations": "الدعوات المعلّقة ({count, number})"
+    },
+    "search": {
+      "label": "تصفية أعضاء الفريق",
+      "placeholder": "صفِّ حسب الاسم أو البريد الإلكتروني أو الدور…"
+    },
+    "membersTable": {
+      "memberIdentity": "هوية العضو",
+      "assignedRole": "الدور المعيّن",
+      "joinedDate": "تاريخ الانضمام",
+      "actions": "الإجراءات",
+      "empty": "لم يُعثر على أعضاء فريق يطابقون بحثك.",
+      "you": "أنت",
+      "removeMember": "إزالة العضو",
+      "leaveWorkspace": "مغادرة مساحة العمل"
+    },
+    "invitationsTable": {
+      "recipientEmail": "بريد المستلم",
+      "assignedRole": "الدور المعيّن",
+      "status": "الحالة",
+      "expiration": "تاريخ الانتهاء",
+      "action": "الإجراء",
+      "empty": "لا توجد دعوات معلّقة لمساحة العمل هذه.",
+      "pendingAccept": "بانتظار القبول",
+      "revoke": "إلغاء الدعوة"
+    },
+    "inviteDialog": {
+      "title": "دعوة عضو جديد",
+      "description": "أرسِل بريد دعوة يتضمن رابط انضمام آمنًا إلى مساحة العمل.",
+      "emailLabel": "البريد الإلكتروني للعضو",
+      "emailPlaceholder": "colleague@company.com",
+      "roleLabel": "دور الوصول",
+      "roleDefault": "{role} (افتراضي)",
+      "sending": "جارٍ إرسال الدعوة…",
+      "submit": "إرسال الدعوة"
+    },
+    "dialogs": {
+      "removeMember": {
+        "title": "إزالة عضو من الفريق",
+        "confirm": "إزالة العضو",
+        "description": "هل أنت متأكد من إزالة {name} ({email}) من مساحة العمل هذه؟ سيفقد فورًا صلاحية الوصول إلى جميع الموارد."
+      },
+      "revokeInvite": {
+        "title": "إلغاء الدعوة",
+        "confirm": "إلغاء الدعوة",
+        "description": "هل أنت متأكد من إلغاء الدعوة المرسلة إلى {email}؟ سيصبح الرابط المرسل غير صالح."
+      },
+      "leaveWorkspace": {
+        "title": "مغادرة مساحة العمل",
+        "confirm": "مغادرة مساحة العمل",
+        "description": "هل أنت متأكد من مغادرة هذه المؤسسة؟ ستحتاج إلى دعوة من أحد المسؤولين لإعادة الانضمام."
+      }
+    }
+  },
+  "roles": {
+    "title": "الأدوار والصلاحيات",
+    "loadingDescription": "راجع مستويات الوصول المدمجة وأدر الأدوار المخصّصة لمساحة العمل.",
+    "description": "تُطبّق أدوار النظام المدمجة على جميع المسارات. يمكن للمسؤولين والمالكين إنشاء أدوار مخصّصة إضافية عبر التحكم الديناميكي بالوصول في Better Auth.",
+    "sidebar": {
+      "title": "أدوار مساحة العمل",
+      "newRole": "دور جديد",
+      "permissionCount": "{count, plural, =0 {لا توجد صلاحيات} one {صلاحية واحدة} two {صلاحيتان} few {# صلاحيات} other {# صلاحية}}"
+    },
+    "editor": {
+      "createTitle": "إنشاء دور مخصّص",
+      "defaultTitle": "تفاصيل الدور",
+      "systemBadge": "نظام",
+      "subtitleCreating": "أدخل معرّفًا بأحرف صغيرة وحدّد الصلاحيات الممنوحة للأعضاء المعيّنين بهذا الدور.",
+      "subtitleSystem": "أدوار النظام المدمجة للقراءة فقط. انسخ الدور لإنشاء نسخة مخصّصة قابلة للتعديل.",
+      "subtitleCustom": "حدّث معرّف هذا الدور المخصّص أو الصلاحيات الممنوحة له.",
+      "duplicate": "نسخ",
+      "slugLabel": "معرّف الدور",
+      "slugPlaceholder": "مثلًا billing-analyst",
+      "createRole": "إنشاء الدور"
+    },
+    "permissions": {
+      "title": "الصلاحيات",
+      "description": "فعّل أو عطّل القدرات الفردية لكل مورد في مساحة العمل.",
+      "filterAriaLabel": "تصفية الصلاحيات",
+      "filterPlaceholder": "تصفية الموارد…",
+      "toggleAllAriaLabel": "تبديل جميع صلاحيات {resource}",
+      "resources": {
+        "ac": "التحكم بالوصول",
+        "ai": "الذكاء الاصطناعي",
+        "billing": "الفوترة",
+        "invitation": "الدعوات",
+        "member": "الأعضاء",
+        "notification": "الإشعارات",
+        "organization": "المؤسسة",
+        "setting": "الإعدادات",
+        "storage": "التخزين",
+        "team": "الفريق"
+      }
+    },
+    "deleteDialog": {
+      "title": "حذف الدور المخصّص",
+      "confirm": "حذف الدور",
+      "description": "هل تريد حذف الدور المخصّص «{name}»؟ لا يمكن حذف الأدوار المعيّنة لأعضاء."
+    }
+  },
+  "billing": {
+    "title": "الفوترة والرصيد",
+    "description": "اشترِ باقات رصيد لمرة واحدة وراجع إيصالات الدفع.",
+    "noPermission": "ليست لديك صلاحية عرض فوترة مساحة العمل. اطلب الوصول من مالك مساحة العمل أو أحد المسؤولين.",
+    "impersonatedNotice": "عمليات الشراء معطّلة أثناء جلسات انتحال الهوية.",
+    "badges": {
+      "mockMode": "وضع المحاكاة"
+    },
+    "balance": {
+      "label": "الرصيد المتاح",
+      "unavailable": "غير متاح",
+      "creditsUnit": "{count, plural, zero {وحدة رصيد} one {وحدة رصيد} two {وحدتا رصيد} few {وحدات رصيد} many {وحدة رصيد} other {وحدة رصيد}}"
+    },
+    "statuses": {
+      "canceled": "ملغى",
+      "disputed": "متنازع عليه",
+      "paid": "مدفوع",
+      "partially_refunded": "مسترد جزئيًا",
+      "pending": "قيد الانتظار",
+      "refunded": "مسترد"
+    },
+    "banner": {
+      "dismissAriaLabel": "إغلاق إشعار حالة الدفع",
+      "syncErrorFallback": "تعذّر التحقق من الدفع لدى مزوّد الدفع",
+      "canceled": "تم إلغاء عملية الدفع. لم يُخصم أي مبلغ.",
+      "orderError": "تعذّر التحقق من حالة الطلب: {message}",
+      "paid": "{credits, plural, one {تأكد الدفع. أُضيفت وحدة رصيد واحدة إلى مساحة العمل هذه.} two {تأكد الدفع. أُضيفت وحدتا رصيد إلى مساحة العمل هذه.} few {تأكد الدفع. أُضيفت # وحدات رصيد إلى مساحة العمل هذه.} other {تأكد الدفع. أُضيفت # وحدة رصيد إلى مساحة العمل هذه.}}",
+      "statusUpdated": "تم تحديث حالة الطلب إلى: {status}.",
+      "awaitingConfirmation": "لا يزال الدفع بانتظار التأكيد من مزوّد الدفع.",
+      "confirming": "جارٍ تأكيد الدفع وإضافة الرصيد…",
+      "checkingProvider": "جارٍ التحقق من المزوّد…",
+      "refreshStatus": "تحديث الحالة"
+    },
+    "catalog": {
+      "title": "باقات الرصيد",
+      "description": "شحن رصيد لمرة واحدة لمساحة العمل مع إضافة فورية إلى الرصيد.",
+      "selectCurrency": "اختر العملة",
+      "selectPaymentMethod": "اختر طريقة الدفع",
+      "disabled": "الفوترة الذاتية غير مفعّلة في هذه البيئة. تواصل مع مسؤول المنصة لمنح رصيد لمساحة العمل.",
+      "emptyForCurrency": "لا تتوفر باقات رصيد حاليًا للعملة المحددة.",
+      "empty": "لا تتوفر باقات رصيد حاليًا."
+    },
+    "pack": {
+      "saveBadge": "وفّر {percent, number}%",
+      "oneTime": "لمرة واحدة",
+      "creditsCount": "{credits, plural, one {وحدة رصيد واحدة} two {وحدتا رصيد} few {# وحدات رصيد} other {# وحدة رصيد}}",
+      "perCredit": "{rate} / وحدة رصيد",
+      "defaultDescription": "شحن رصيد لمرة واحدة لمساحة العمل.",
+      "buyAriaLabel": "{credits, plural, one {شراء {name} (وحدة رصيد واحدة)} two {شراء {name} (وحدتي رصيد)} few {شراء {name} (# وحدات رصيد)} other {شراء {name} (# وحدة رصيد)}}",
+      "redirecting": "جارٍ إعادة التوجيه…",
+      "buyCredits": "{credits, plural, one {شراء وحدة رصيد واحدة} two {شراء وحدتي رصيد} few {شراء # وحدات رصيد} other {شراء # وحدة رصيد}}"
+    },
+    "history": {
+      "title": "سجل المشتريات",
+      "description": "أحدث مشتريات باقات الرصيد والإيصالات وتعديلات الاسترداد.",
+      "emptyTitle": "لا توجد مشتريات بعد",
+      "emptyDescription": "ستظهر هنا مشتريات باقات الرصيد المكتملة وإيصالات الدفع.",
+      "columns": {
+        "pack": "الباقة",
+        "credits": "الرصيد",
+        "amount": "المبلغ",
+        "status": "الحالة",
+        "date": "التاريخ",
+        "actions": "الإجراءات",
+        "receipt": "الإيصال"
+      },
+      "reversed": "تم عكس {count, number}",
+      "refunded": "تم استرداد {count, number}",
+      "checkStatusAriaLabel": "التحقق من حالة الدفع لباقة {packName}",
+      "checking": "جارٍ التحقق…",
+      "checkStatus": "التحقق من الحالة",
+      "viewReceiptAriaLabel": "عرض الإيصال لباقة {packName}",
+      "receipt": "الإيصال",
+      "pagination": "صفحة {page, number} من {totalPages, number}"
+    },
+    "toasts": {
+      "paymentConfirmed": "{credits, plural, one {تأكد الدفع. أُضيفت وحدة رصيد واحدة.} two {تأكد الدفع. أُضيفت وحدتا رصيد.} few {تأكد الدفع. أُضيفت # وحدات رصيد.} other {تأكد الدفع. أُضيفت # وحدة رصيد.}}",
+      "checkoutExpired": "انتهت صلاحية جلسة الدفع وتم إلغاء الطلب.",
+      "paymentPending": "لا يزال الدفع بانتظار التأكيد من المزوّد.",
+      "statusUpdated": "تم تحديث حالة الطلب إلى: {status}."
+    },
+    "errors": {
+      "invalidCheckoutUrl": "تم استلام رابط إعادة توجيه دفع غير صالح",
+      "checkoutFailed": "تعذّر بدء عملية الدفع",
+      "syncFailed": "تعذّر التحقق من حالة الدفع"
+    }
+  },
+  "mockCheckout": {
+    "title": "دفع تجريبي",
+    "description": "حاكِ إتمام الدفع أو إلغاءه محليًا دون أي خصم فعلي.",
+    "devSimulatorBadge": "محاكي تطوير",
+    "backToBilling": "العودة إلى الفوترة",
+    "returnToBilling": "الرجوع إلى الفوترة",
+    "summary": {
+      "title": "ملخص الطلب",
+      "description": "راجع الباقة ثم أتمِ عملية الدفع التجريبية أو ألغِها.",
+      "pack": "الباقة",
+      "credits": "الرصيد",
+      "total": "الإجمالي"
+    },
+    "notices": {
+      "impersonated": "إجراءات الدفع التجريبي معطّلة أثناء انتحال الهوية.",
+      "noPurchasePermission": "ليست لديك صلاحية إتمام مشتريات مساحة العمل."
+    },
+    "actions": {
+      "canceling": "جارٍ الإلغاء…",
+      "cancelCheckout": "إلغاء الدفع",
+      "confirmingPayment": "جارٍ تأكيد الدفع…",
+      "completePayment": "إتمام الدفع ({total})"
+    },
+    "errors": {
+      "actionFailed": "فشل إجراء الدفع التجريبي",
+      "missingOrderId": "معرّف الطلب مفقود.",
+      "noReadPermission": "ليست لديك صلاحية عرض طلبات فوترة مساحة العمل.",
+      "orderNotFound": "الطلب غير موجود.",
+      "mockOnly": "الدفع التجريبي متاح فقط لطلبات الفوترة التجريبية."
+    }
+  },
+  "notifications": {
+    "title": "الإشعارات والتوصيل",
+    "description": "اختر أحداث مساحة العمل التي تُطلق التنبيهات وأدر توصيل إشعارات Web Push لهذا المتصفح.",
+    "push": {
+      "title": "إشعارات المتصفح الفورية",
+      "description": "سجّل هذا المتصفح لدى عامل الخدمة الخاص بمساحة العمل لتلقي تنبيهات Web Push في الوقت الفعلي.",
+      "status": {
+        "active": "نشط على هذا الجهاز",
+        "notSubscribed": "غير مشترك"
+      },
+      "checking": "جارٍ التحقق من قدرات إشعارات المتصفح…",
+      "unsupported": "لا يدعم هذا المتصفح أو السياق Service Workers وواجهة Web Push API.",
+      "unconfigured": "إشعارات Web Push غير متاحة في هذا النشر لأن مفاتيح VAPID غير مهيّأة.",
+      "ready": {
+        "activeTitle": "إشعارات سطح المكتب والمتصفح نشطة",
+        "inactiveTitle": "تفعيل التنبيهات الفورية",
+        "permissionDenied": "الإشعارات محظورة في أذونات متصفحك. اسمح بالإشعارات لهذا الموقع في إعدادات المتصفح للاشتراك.",
+        "deliveryNote": "تُرسل عبر /sw.js فقط للفئات التي فُعّلت لها إشعارات Web Push أدناه."
+      },
+      "actions": {
+        "disable": "تعطيل على هذا الجهاز",
+        "enable": "تفعيل الإشعارات الفورية"
+      }
+    },
+    "preferences": {
+      "title": "تفضيلات القنوات",
+      "description": "اضبط قنوات التوصيل بدقة لكل فئة من الأحداث.",
+      "loadError": "تعذّر تحميل تفضيلات الإشعارات.",
+      "categoryHeader": "فئة الإشعارات",
+      "toggleAriaLabel": "{category} عبر {channel}"
+    },
+    "channels": {
+      "email": "البريد الإلكتروني",
+      "in_app": "داخل التطبيق",
+      "push": "Web Push"
+    },
+    "categories": {
+      "billing": {
+        "label": "الفوترة والخطة",
+        "description": "الفواتير وحدود الاستخدام وتغييرات الاشتراك."
+      },
+      "project": {
+        "label": "المشاريع والتخزين",
+        "description": "عمليات رفع الملفات ومهام المعالجة وعناصر مساحة العمل المشتركة."
+      },
+      "security": {
+        "label": "تنبيهات الأمان",
+        "description": "تنبيهات تسجيل الدخول وإعادة تعيين كلمة المرور وتحديثات الصلاحيات."
+      },
+      "system": {
+        "label": "تحديثات النظام",
+        "description": "إعلانات الخدمة وإشعارات الصيانة والتحديثات."
+      },
+      "team": {
+        "label": "نشاط الفريق",
+        "description": "الدعوات وتغييرات الأدوار وتحديثات العضوية."
+      }
+    }
+  },
+  "advanced": {
+    "title": "الإعدادات المتقدمة",
+    "description": "أدر ملكية مساحة العمل وعمليات النقل وإعدادات الحذف.",
+    "fallbackWorkspaceName": "مساحة العمل",
+    "transfer": {
+      "title": "تعيين مالك أساسي جديد",
+      "description": "يمنح نقل الملكية العضو المحدّد كامل صلاحيات الإدارة والحذف. سيتحوّل دورك إلى مسؤول.",
+      "button": "نقل الملكية",
+      "noEligibleAdmins": "تحتاج إلى مسؤول نشط آخر واحد على الأقل في مساحة العمل هذه لنقل الملكية."
+    },
+    "delete": {
+      "title": "حذف مساحة العمل نهائيًا",
+      "description": "بمجرد البدء، ستُحذف هذه المؤسسة وجميع محادثات الذكاء الاصطناعي وملفات التخزين السحابي ودعوات الفريق المرتبطة بها نهائيًا. لا يمكن التراجع عن هذا الإجراء.",
+      "button": "حذف مساحة العمل",
+      "confirmPrompt": "يُرجى كتابة <keyword>{slug}</keyword> للتأكيد:",
+      "dialogTitle": "حذف مساحة عمل المؤسسة",
+      "dialogDescription": "سيحذف هذا الإجراء «{name}» ({slug}) نهائيًا ويفصل جميع أعضاء الفريق. للتأكيد، يُرجى كتابة معرّف مساحة العمل أدناه."
+    },
+    "transferDialog": {
+      "title": "نقل ملكية مساحة العمل",
+      "description": "اختر مسؤولًا حاليًا ليتولى صلاحيات الملكية الكاملة لمساحة <workspace>{name}</workspace>.",
+      "selectLabel": "اختر المالك الجديد",
+      "selectPlaceholder": "اختر مسؤولًا…",
+      "warning": "<strong>تحذير:</strong> سيُخفَّض دورك إلى مسؤول فور التأكيد وستتخلى عن امتيازات الملكية والحذف.",
+      "transferring": "جارٍ النقل…",
+      "confirm": "تأكيد النقل"
+    }
+  },
+  "hookToasts": {
+    "organization": {
+      "cancelInvitationError": "تعذّر إلغاء الدعوة",
+      "cancelInvitationSuccess": "تم إلغاء الدعوة",
+      "deleteOrgError": "تعذّر حذف المؤسسة",
+      "deleteOrgSuccess": "تم حذف المؤسسة نهائيًا",
+      "inviteMemberError": "تعذّرت دعوة العضو",
+      "inviteMemberResent": "أُعيد إرسال الدعوة إلى {email}",
+      "inviteMemberSent": "أُرسلت الدعوة إلى {email}",
+      "leaveOrgError": "تعذّرت مغادرة المؤسسة",
+      "leaveOrgSuccess": "لقد غادرت المؤسسة",
+      "removeMemberError": "تعذّرت إزالة العضو",
+      "removeMemberSuccess": "تمت إزالة العضو من المؤسسة",
+      "transferOwnershipError": "تعذّر نقل الملكية",
+      "transferOwnershipSuccess": "تم نقل ملكية المؤسسة",
+      "updateMemberRoleError": "تعذّر تحديث دور العضو",
+      "updateMemberRoleSuccess": "تم تحديث دور العضو"
+    },
+    "roles": {
+      "createError": "تعذّر إنشاء الدور",
+      "createSuccess": "تم إنشاء الدور «{name}»",
+      "deleteError": "تعذّر حذف الدور",
+      "deleteSuccess": "تم حذف الدور",
+      "noActiveOrganization": "لم يتم تحديد مؤسسة نشطة",
+      "updateError": "تعذّر تحديث الدور",
+      "updateSuccess": "تم تحديث الدور «{name}»"
+    },
+    "notifications": {
+      "disabled": "تم تعطيل إشعارات المتصفح لهذا الجهاز",
+      "disableFailed": "تعذّر تعطيل إشعارات المتصفح",
+      "enabled": "تم تفعيل إشعارات المتصفح لهذا الجهاز",
+      "enableFailed": "تعذّر تفعيل إشعارات المتصفح",
+      "incompleteSubscription": "اشتراك الإشعارات يفتقد مفاتيح التشفير",
+      "permissionRequired": "يلزم منح إذن الإشعارات لتفعيل إشعارات المتصفح",
+      "updateError": "تعذّر تحديث تفضيل الإشعار",
+      "vapidNotConfigured": "مفتاح VAPID العام لإشعارات المتصفح غير مضبوط على الخادم"
+    },
+    "storageUpload": {
+      "invalidType": "يُرجى رفع ملف صورة صالح (PNG أو JPG أو WebP أو GIF)",
+      "maxSize": "يجب أن يكون حجم الصورة أقل من {max}",
+      "missingFileUrl": "لم تُرجع خدمة التخزين رابط الملف",
+      "uploadFailed": "تعذّر رفع الصورة إلى خدمة التخزين"
+    }
+  }
+}

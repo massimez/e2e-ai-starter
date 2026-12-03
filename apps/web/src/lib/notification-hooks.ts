@@ -40,7 +40,10 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 	return output;
 }
 
-async function subscribeBrowserPush(vapidPublicKey: string): Promise<string> {
+async function subscribeBrowserPush(
+	vapidPublicKey: string,
+	incompleteSubscriptionError = "Browser returned an incomplete push subscription"
+): Promise<string> {
 	await registerServiceWorker();
 	const registration = await navigator.serviceWorker.ready;
 
@@ -54,7 +57,7 @@ async function subscribeBrowserPush(vapidPublicKey: string): Promise<string> {
 
 	const subJson = subscription.toJSON();
 	if (!(subJson.endpoint && subJson.keys?.auth && subJson.keys?.p256dh)) {
-		throw new Error("Browser returned an incomplete push subscription");
+		throw new Error(incompleteSubscriptionError);
 	}
 
 	const res = await client.api.notifications.push.subscribe.$post({
@@ -91,7 +94,19 @@ async function unsubscribeBrowserPush(
 	}
 }
 
-export function useNotificationPreferences() {
+export interface NotificationPreferencesOptions {
+	messages?: {
+		updateError?: string;
+	};
+	showToasts?: boolean;
+}
+
+export function useNotificationPreferences(
+	options: NotificationPreferencesOptions = {}
+) {
+	const showToasts = options.showToasts ?? true;
+	const updateErrorMessage =
+		options.messages?.updateError ?? "Failed to update notification preference";
 	const queryClient = useQueryClient();
 	const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(
 		() => new Set()
@@ -117,11 +132,13 @@ export function useNotificationPreferences() {
 			return parseApiResponse<NotificationPreferenceRecord>(res);
 		},
 		onError: (mutationError) => {
-			toast.error(
-				mutationError instanceof Error
-					? mutationError.message
-					: "Failed to update notification preference"
-			);
+			if (showToasts) {
+				toast.error(
+					mutationError instanceof Error
+						? mutationError.message
+						: updateErrorMessage
+				);
+			}
 		},
 		onSettled: (_data, _error, variables) => {
 			const key = `${variables.category}:${variables.channel}`;
@@ -185,7 +202,23 @@ export function useNotificationPreferences() {
 	};
 }
 
-export function usePushNotifications() {
+export interface PushNotificationMessages {
+	disabled?: string;
+	disableFailed?: string;
+	enabled?: string;
+	enableFailed?: string;
+	incompleteSubscription?: string;
+	permissionRequired?: string;
+	vapidNotConfigured?: string;
+}
+
+export interface PushNotificationsOptions {
+	messages?: PushNotificationMessages;
+	showToasts?: boolean;
+}
+
+export function usePushNotifications(options: PushNotificationsOptions = {}) {
+	const { messages, showToasts = true } = options;
 	const [pushSupport, setPushSupport] = useState<PushSupportState>("checking");
 	const [permission, setPermission] =
 		useState<NotificationPermission>("default");
@@ -236,9 +269,11 @@ export function usePushNotifications() {
 			setIsPushBusy(true);
 			await action();
 		} catch (pushError) {
-			toast.error(
-				pushError instanceof Error ? pushError.message : fallbackError
-			);
+			if (showToasts) {
+				toast.error(
+					pushError instanceof Error ? pushError.message : fallbackError
+				);
+			}
 		} finally {
 			setIsPushBusy(false);
 		}
@@ -247,7 +282,12 @@ export function usePushNotifications() {
 	const enablePush = async () => {
 		const { vapidPublicKey } = publicWebEnv;
 		if (!vapidPublicKey) {
-			toast.error("VAPID public key is not configured for this environment");
+			if (showToasts) {
+				toast.error(
+					messages?.vapidNotConfigured ??
+						"VAPID public key is not configured for this environment"
+				);
+			}
 			return;
 		}
 
@@ -259,24 +299,41 @@ export function usePushNotifications() {
 			}
 
 			if (currentPermission !== "granted") {
-				toast.error(
-					"Notification permission is required to enable browser push alerts"
-				);
+				if (showToasts) {
+					toast.error(
+						messages?.permissionRequired ??
+							"Notification permission is required to enable browser push alerts"
+					);
+				}
 				return;
 			}
 
-			const endpoint = await subscribeBrowserPush(vapidPublicKey);
+			const endpoint = await subscribeBrowserPush(
+				vapidPublicKey,
+				messages?.incompleteSubscription
+			);
 			setActiveEndpoint(endpoint);
-			toast.success("Browser push notifications enabled for this device");
-		}, "Failed to enable browser push notifications");
+			if (showToasts) {
+				toast.success(
+					messages?.enabled ??
+						"Browser push notifications enabled for this device"
+				);
+			}
+		}, messages?.enableFailed ?? "Failed to enable browser push notifications");
 	};
 
 	const disablePush = async () => {
 		await runPushAction(async () => {
 			await unsubscribeBrowserPush(activeEndpoint);
 			setActiveEndpoint(null);
-			toast.success("Browser push notifications disabled for this device");
-		}, "Failed to disable browser push notifications");
+			if (showToasts) {
+				toast.success(
+					messages?.disabled ??
+						"Browser push notifications disabled for this device"
+				);
+			}
+		}, messages?.disableFailed ??
+			"Failed to disable browser push notifications");
 	};
 
 	return {

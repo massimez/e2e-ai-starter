@@ -169,7 +169,31 @@ export function useCurrentOrganization() {
 	};
 }
 
+export interface OrganizationMutationMessages {
+	cancelInvitationError?: string;
+	cancelInvitationSuccess?: string;
+	createOrgError?: string;
+	createOrgSuccess?: string;
+	deleteOrgError?: string;
+	deleteOrgSuccess?: string;
+	inviteMemberError?: string;
+	inviteMemberResent?: (email: string) => string;
+	inviteMemberSent?: (email: string) => string;
+	leaveOrgError?: string;
+	leaveOrgSuccess?: string;
+	removeMemberError?: string;
+	removeMemberSuccess?: string;
+	setActiveOrgError?: string;
+	transferOwnershipError?: string;
+	transferOwnershipSuccess?: string;
+	updateMemberRoleError?: string;
+	updateMemberRoleSuccess?: string;
+	updateOrgError?: string;
+	updateOrgSuccess?: string;
+}
+
 interface OrganizationMutationsOptions {
+	messages?: OrganizationMutationMessages;
 	onSuccessNavigate?: (path: string) => void;
 	showToasts?: boolean;
 }
@@ -213,24 +237,46 @@ function useOrgMutation<TData, TVariables>(params: {
 export function useOrganizationMutations(
 	options: OrganizationMutationsOptions = {}
 ) {
-	const showToasts = options.showToasts ?? true;
+	const { messages, showToasts = true } = options;
+
+	const createOrgError =
+		messages?.createOrgError ?? "Failed to create organization";
+	const setActiveOrgError =
+		messages?.setActiveOrgError ?? "Failed to switch organization";
+	const updateOrgError =
+		messages?.updateOrgError ?? "Failed to update organization";
+	const inviteMemberError =
+		messages?.inviteMemberError ?? "Failed to invite member";
+	const cancelInvitationError =
+		messages?.cancelInvitationError ?? "Failed to cancel invitation";
+	const updateMemberRoleError =
+		messages?.updateMemberRoleError ?? "Failed to update member role";
+	const removeMemberError =
+		messages?.removeMemberError ?? "Failed to remove member";
+	const transferOwnershipError =
+		messages?.transferOwnershipError ?? "Failed to transfer ownership";
+	const leaveOrgError =
+		messages?.leaveOrgError ?? "Failed to leave organization";
+	const deleteOrgError =
+		messages?.deleteOrgError ?? "Failed to delete organization";
 
 	const createOrgMutation = useOrgMutation({
-		errorFallback: "Failed to create organization",
+		errorFallback: createOrgError,
 		mutationFn: async ({ name, slug }: { name: string; slug: string }) => {
 			const res = await authClient.organization.create({
 				keepCurrentActiveOrganization: false,
 				name,
 				slug,
 			});
-			return unwrapAuthResult(res, "Failed to create organization");
+			return unwrapAuthResult(res, createOrgError);
 		},
 		showToasts,
-		successMessage: () => "Organization created successfully",
+		successMessage: () =>
+			messages?.createOrgSuccess ?? "Organization created successfully",
 	});
 
 	const setActiveOrgMutation = useOrgMutation({
-		errorFallback: "Failed to switch organization",
+		errorFallback: setActiveOrgError,
 		mutationFn: async ({
 			organizationId,
 		}: {
@@ -239,13 +285,13 @@ export function useOrganizationMutations(
 			const res = await authClient.organization.setActive({
 				organizationId,
 			});
-			return unwrapAuthResult(res, "Failed to switch organization");
+			return unwrapAuthResult(res, setActiveOrgError);
 		},
 		showToasts,
 	});
 
 	const updateOrgMutation = useOrgMutation({
-		errorFallback: "Failed to update organization",
+		errorFallback: updateOrgError,
 		mutationFn: async ({
 			logo,
 			metadata,
@@ -292,11 +338,12 @@ export function useOrganizationMutations(
 			}>(response);
 		},
 		showToasts,
-		successMessage: () => "Organization updated successfully",
+		successMessage: () =>
+			messages?.updateOrgSuccess ?? "Organization updated successfully",
 	});
 
 	const inviteMemberMutation = useOrgMutation({
-		errorFallback: "Failed to invite member",
+		errorFallback: inviteMemberError,
 		mutationFn: async ({
 			email,
 			organizationId,
@@ -314,17 +361,19 @@ export function useOrganizationMutations(
 				resend,
 				role: role as never,
 			});
-			return unwrapAuthResult(res, "Failed to invite member");
+			return unwrapAuthResult(res, inviteMemberError);
 		},
 		showToasts,
 		successMessage: (_data, variables) =>
 			variables.resend
-				? `Invitation resent to ${variables.email}`
-				: `Invitation sent to ${variables.email}`,
+				? (messages?.inviteMemberResent?.(variables.email) ??
+					`Invitation resent to ${variables.email}`)
+				: (messages?.inviteMemberSent?.(variables.email) ??
+					`Invitation sent to ${variables.email}`),
 	});
 
 	const cancelInvitationMutation = useOrgMutation({
-		errorFallback: "Failed to cancel invitation",
+		errorFallback: cancelInvitationError,
 		mutationFn: async ({
 			invitationId,
 		}: {
@@ -334,14 +383,15 @@ export function useOrganizationMutations(
 			const res = await authClient.organization.cancelInvitation({
 				invitationId,
 			});
-			return unwrapAuthResult(res, "Failed to cancel invitation");
+			return unwrapAuthResult(res, cancelInvitationError);
 		},
 		showToasts,
-		successMessage: () => "Invitation canceled",
+		successMessage: () =>
+			messages?.cancelInvitationSuccess ?? "Invitation canceled",
 	});
 
 	const updateMemberRoleMutation = useOrgMutation({
-		errorFallback: "Failed to update member role",
+		errorFallback: updateMemberRoleError,
 		mutationFn: async ({
 			memberId,
 			organizationId,
@@ -356,14 +406,15 @@ export function useOrganizationMutations(
 				organizationId,
 				role: role as never,
 			});
-			return unwrapAuthResult(res, "Failed to update member role");
+			return unwrapAuthResult(res, updateMemberRoleError);
 		},
 		showToasts,
-		successMessage: () => "Member role updated",
+		successMessage: () =>
+			messages?.updateMemberRoleSuccess ?? "Member role updated",
 	});
 
 	const removeMemberMutation = useOrgMutation({
-		errorFallback: "Failed to remove member",
+		errorFallback: removeMemberError,
 		mutationFn: async ({
 			memberId,
 			organizationId,
@@ -384,11 +435,12 @@ export function useOrganizationMutations(
 			}>(response);
 		},
 		showToasts,
-		successMessage: () => "Member removed from organization",
+		successMessage: () =>
+			messages?.removeMemberSuccess ?? "Member removed from organization",
 	});
 
 	const transferOwnershipMutation = useOrgMutation({
-		errorFallback: "Failed to transfer ownership",
+		errorFallback: transferOwnershipError,
 		mutationFn: async ({
 			newOwnerUserId,
 			organizationId,
@@ -406,37 +458,41 @@ export function useOrganizationMutations(
 			}>(response);
 		},
 		showToasts,
-		successMessage: () => "Organization ownership transferred",
+		successMessage: () =>
+			messages?.transferOwnershipSuccess ??
+			"Organization ownership transferred",
 	});
 
 	const leaveOrganizationMutation = useOrgMutation({
-		errorFallback: "Failed to leave organization",
+		errorFallback: leaveOrgError,
 		mutationFn: async ({ organizationId }: { organizationId: string }) => {
 			const res = await authClient.organization.leave({
 				organizationId,
 			});
-			return unwrapAuthResult(res, "Failed to leave organization");
+			return unwrapAuthResult(res, leaveOrgError);
 		},
 		onAfterSuccess: () => {
 			options.onSuccessNavigate?.("/dashboard");
 		},
 		showToasts,
-		successMessage: () => "You have left the organization",
+		successMessage: () =>
+			messages?.leaveOrgSuccess ?? "You have left the organization",
 	});
 
 	const deleteOrganizationMutation = useOrgMutation({
-		errorFallback: "Failed to delete organization",
+		errorFallback: deleteOrgError,
 		mutationFn: async ({ organizationId }: { organizationId: string }) => {
 			const res = await authClient.organization.delete({
 				organizationId,
 			});
-			return unwrapAuthResult(res, "Failed to delete organization");
+			return unwrapAuthResult(res, deleteOrgError);
 		},
 		onAfterSuccess: () => {
 			options.onSuccessNavigate?.("/dashboard");
 		},
 		showToasts,
-		successMessage: () => "Organization permanently deleted",
+		successMessage: () =>
+			messages?.deleteOrgSuccess ?? "Organization permanently deleted",
 	});
 
 	const isSubmitting =

@@ -17,7 +17,9 @@ import {
 } from "@workspace/ui/components/tabs";
 import { Loader2, Mail, Plus, Search, UserPlus, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
+import { getLocaleDirection } from "@/i18n/locales";
 import {
 	type OrganizationInvitation,
 	type OrganizationMember,
@@ -30,6 +32,9 @@ import { InviteMemberDialog } from "./_components/invite-member-dialog";
 import { MembersTable } from "./_components/members-table";
 
 export default function MembersSettingsPage() {
+	const t = useTranslations("WorkspaceSettings.members");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const locale = useLocale();
 	const router = useRouter();
 	const searchInputId = useId();
 
@@ -42,6 +47,9 @@ export default function MembersSettingsPage() {
 		session,
 	} = useCurrentOrganization();
 
+	const tOrgToasts = useTranslations(
+		"WorkspaceSettings.hookToasts.organization"
+	);
 	const {
 		inviteMember,
 		cancelInvitation,
@@ -50,6 +58,20 @@ export default function MembersSettingsPage() {
 		leaveOrganization,
 		isSubmitting,
 	} = useOrganizationMutations({
+		messages: {
+			cancelInvitationError: tOrgToasts("cancelInvitationError"),
+			cancelInvitationSuccess: tOrgToasts("cancelInvitationSuccess"),
+			inviteMemberError: tOrgToasts("inviteMemberError"),
+			inviteMemberResent: (email) =>
+				tOrgToasts("inviteMemberResent", { email }),
+			inviteMemberSent: (email) => tOrgToasts("inviteMemberSent", { email }),
+			leaveOrgError: tOrgToasts("leaveOrgError"),
+			leaveOrgSuccess: tOrgToasts("leaveOrgSuccess"),
+			removeMemberError: tOrgToasts("removeMemberError"),
+			removeMemberSuccess: tOrgToasts("removeMemberSuccess"),
+			updateMemberRoleError: tOrgToasts("updateMemberRoleError"),
+			updateMemberRoleSuccess: tOrgToasts("updateMemberRoleSuccess"),
+		},
 		onSuccessNavigate: (path) => router.push(path),
 	});
 
@@ -192,38 +214,38 @@ export default function MembersSettingsPage() {
 						variant="primary"
 					>
 						<UserPlus className="h-4 w-4" />
-						Invite Team Member
+						{t("inviteButton")}
 					</Button>
 				) : null
 			}
-			description="Manage workspace team members, role assignments, and pending invitations."
-			title="Team Members & Collaboration"
+			description={t("description")}
+			title={t("title")}
 		>
 			<SettingsSection>
 				<SettingsSectionContent className="space-y-6">
-					<Tabs defaultValue="members">
+					<Tabs defaultValue="members" dir={getLocaleDirection(locale)}>
 						<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 							<TabsList className="bg-muted/40 p-1">
 								<TabsTrigger className="gap-2 text-xs" value="members">
 									<Users className="h-4 w-4" />
-									Active Members ({members.length})
+									{t("tabs.activeMembers", { count: members.length })}
 								</TabsTrigger>
 								<TabsTrigger className="gap-2 text-xs" value="invitations">
 									<Mail className="h-4 w-4" />
-									Pending Invitations ({invitations.length})
+									{t("tabs.pendingInvitations", { count: invitations.length })}
 								</TabsTrigger>
 							</TabsList>
 
 							<div className="relative w-full sm:w-72">
 								<Label className="sr-only" htmlFor={searchInputId}>
-									Filter team members
+									{t("search.label")}
 								</Label>
-								<Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+								<Search className="text-muted-foreground absolute inset-s-3 top-1/2 h-4 w-4 -translate-y-1/2" />
 								<Input
-									className="pl-9"
+									className="ps-9"
 									id={searchInputId}
 									onChange={(e) => setSearchQuery(e.target.value)}
-									placeholder="Filter by name, email, or role..."
+									placeholder={t("search.placeholder")}
 									value={searchQuery}
 								/>
 							</div>
@@ -253,7 +275,7 @@ export default function MembersSettingsPage() {
 										variant="outline"
 									>
 										<Plus className="h-4 w-4" />
-										Invite Another Member
+										{t("inviteAnotherButton")}
 									</Button>
 								</div>
 							) : null}
@@ -280,8 +302,12 @@ export default function MembersSettingsPage() {
 			/>
 
 			<DeleteConfirmationDialog
-				confirmLabel="Remove Member"
-				description={`Are you sure you want to remove ${memberToRemove?.user.name ?? ""} (${memberToRemove?.user.email ?? ""}) from this workspace? They will immediately lose access to all resources.`}
+				cancelLabel={tCommon("cancel")}
+				confirmLabel={t("dialogs.removeMember.confirm")}
+				description={t("dialogs.removeMember.description", {
+					email: memberToRemove?.user.email ?? "",
+					name: memberToRemove?.user.name ?? "",
+				})}
 				onConfirm={handleConfirmRemove}
 				onOpenChange={(open) => {
 					if (!open) {
@@ -289,12 +315,16 @@ export default function MembersSettingsPage() {
 					}
 				}}
 				open={Boolean(memberToRemove)}
-				title="Remove Team Member"
+				processingLabel={tCommon("processing")}
+				title={t("dialogs.removeMember.title")}
 			/>
 
 			<DeleteConfirmationDialog
-				confirmLabel="Revoke Invite"
-				description={`Are you sure you want to cancel the invitation sent to ${invitationToCancel?.email ?? ""}? The link sent to them will be invalidated.`}
+				cancelLabel={tCommon("cancel")}
+				confirmLabel={t("dialogs.revokeInvite.confirm")}
+				description={t("dialogs.revokeInvite.description", {
+					email: invitationToCancel?.email ?? "",
+				})}
 				onConfirm={handleConfirmCancelInvite}
 				onOpenChange={(open) => {
 					if (!open) {
@@ -302,16 +332,19 @@ export default function MembersSettingsPage() {
 					}
 				}}
 				open={Boolean(invitationToCancel)}
-				title="Revoke Invitation"
+				processingLabel={tCommon("processing")}
+				title={t("dialogs.revokeInvite.title")}
 			/>
 
 			<DeleteConfirmationDialog
-				confirmLabel="Leave Workspace"
-				description="Are you sure you want to leave this organization? You will need an invite from an administrator to rejoin."
+				cancelLabel={tCommon("cancel")}
+				confirmLabel={t("dialogs.leaveWorkspace.confirm")}
+				description={t("dialogs.leaveWorkspace.description")}
 				onConfirm={handleConfirmLeave}
 				onOpenChange={setIsLeaveOpen}
 				open={isLeaveOpen}
-				title="Leave Workspace"
+				processingLabel={tCommon("processing")}
+				title={t("dialogs.leaveWorkspace.title")}
 			/>
 		</SettingsPage>
 	);

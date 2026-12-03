@@ -14,6 +14,7 @@ import {
 	CheckCircle2,
 	Loader2,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import {
 	type PushSupportState,
 	usePushNotifications,
@@ -26,6 +27,8 @@ function PushStatusBadge({
 	activeEndpoint: string | null;
 	pushSupport: PushSupportState;
 }) {
+	const t = useTranslations("WorkspaceSettings.notifications.push.status");
+
 	if (pushSupport !== "ready") {
 		return null;
 	}
@@ -35,13 +38,13 @@ function PushStatusBadge({
 				className="gap-1 border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
 				variant="outline"
 			>
-				<CheckCircle2 className="h-3 w-3" /> Active on Device
+				<CheckCircle2 className="h-3 w-3" /> {t("active")}
 			</Badge>
 		);
 	}
 	return (
 		<Badge className="gap-1" variant="secondary">
-			<BellOff className="h-3 w-3" /> Not Subscribed
+			<BellOff className="h-3 w-3" /> {t("notSubscribed")}
 		</Badge>
 	);
 }
@@ -56,6 +59,10 @@ function StatusBanner({ message }: { message: string }) {
 }
 
 export function PushSettingsSection() {
+	const t = useTranslations("WorkspaceSettings.notifications.push");
+	const tHookToasts = useTranslations(
+		"WorkspaceSettings.hookToasts.notifications"
+	);
 	const {
 		activeEndpoint,
 		disablePush,
@@ -63,7 +70,17 @@ export function PushSettingsSection() {
 		isPushBusy,
 		permission,
 		pushSupport,
-	} = usePushNotifications();
+	} = usePushNotifications({
+		messages: {
+			disabled: tHookToasts("disabled"),
+			disableFailed: tHookToasts("disableFailed"),
+			enabled: tHookToasts("enabled"),
+			enableFailed: tHookToasts("enableFailed"),
+			incompleteSubscription: tHookToasts("incompleteSubscription"),
+			permissionRequired: tHookToasts("permissionRequired"),
+			vapidNotConfigured: tHookToasts("vapidNotConfigured"),
+		},
+	});
 
 	return (
 		<SettingsSection>
@@ -74,23 +91,23 @@ export function PushSettingsSection() {
 						pushSupport={pushSupport}
 					/>
 				}
-				description="Register this browser with the workspace service worker to receive real-time Web Push alerts."
-				title="Browser Push Delivery"
+				description={t("description")}
+				title={t("title")}
 			/>
 			<SettingsSectionContent className="space-y-4">
 				{pushSupport === "checking" ? (
 					<div className="text-muted-foreground flex items-center gap-2 text-sm">
 						<Loader2 className="h-4 w-4 animate-spin" />
-						Checking browser push capabilities...
+						{t("checking")}
 					</div>
 				) : null}
 
 				{pushSupport === "unsupported" ? (
-					<StatusBanner message="This browser or context does not support Service Workers and the Web Push API." />
+					<StatusBanner message={t("unsupported")} />
 				) : null}
 
 				{pushSupport === "unconfigured" ? (
-					<StatusBanner message="Web Push delivery is unavailable on this deployment because VAPID keys are not configured." />
+					<StatusBanner message={t("unconfigured")} />
 				) : null}
 
 				{pushSupport === "ready" ? (
@@ -98,13 +115,13 @@ export function PushSettingsSection() {
 						<div className="space-y-1">
 							<p className="text-foreground text-sm font-semibold">
 								{activeEndpoint
-									? "Desktop & Browser Push Active"
-									: "Enable Real-Time Push Alerts"}
+									? t("ready.activeTitle")
+									: t("ready.inactiveTitle")}
 							</p>
 							<p className="text-muted-foreground max-w-xl text-xs leading-relaxed">
 								{permission === "denied"
-									? "Notifications are blocked in your browser permissions. Allow notifications for this site in browser settings to subscribe."
-									: "Delivered through /sw.js only for categories with Web Push enabled below."}
+									? t("ready.permissionDenied")
+									: t("ready.deliveryNote")}
 							</p>
 						</div>
 
@@ -117,11 +134,11 @@ export function PushSettingsSection() {
 								variant="outline"
 							>
 								{isPushBusy ? (
-									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+									<Loader2 className="me-2 h-4 w-4 animate-spin" />
 								) : (
-									<BellOff className="mr-2 h-4 w-4" />
+									<BellOff className="me-2 h-4 w-4" />
 								)}
-								Disable on This Device
+								{t("actions.disable")}
 							</Button>
 						) : (
 							<Button
@@ -132,11 +149,11 @@ export function PushSettingsSection() {
 								variant="primary"
 							>
 								{isPushBusy ? (
-									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+									<Loader2 className="me-2 h-4 w-4 animate-spin" />
 								) : (
-									<Bell className="mr-2 h-4 w-4" />
+									<Bell className="me-2 h-4 w-4" />
 								)}
-								Enable Push Notifications
+								{t("actions.enable")}
 							</Button>
 						)}
 					</div>
