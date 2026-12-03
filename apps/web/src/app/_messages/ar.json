@@ -1,0 +1,158 @@
+{
+  "metadata": {
+    "title": "{appName}: مستودع موحّد لمنصات SaaS بالذكاء الاصطناعي متعددة المستأجرين للإنتاج",
+    "description": "واجهة Hono API مخصّصة على Bun، وعمال BullMQ، وبحث RAG هجين على Postgres مع التقييمات، وفوترة Stripe بدفتر أستاذ للأرصدة، وصلاحيات RBAC ديناميكية، وضوابط تدقيق متوافقة مع ISO 27001، جاهزة بقواعد وخطافات وكلاء البرمجة."
+  },
+  "hero": {
+    "headingMuted": "منصات SaaS بالذكاء الاصطناعي للإنتاج.",
+    "headingMain": "مبنية للفرق ووكلاء البرمجة.",
+    "description": "Next.js 16، وHono API على Bun، وعمال BullMQ، وبحث RAG هجين على Postgres، وفوترة أرصدة عبر Stripe. جاهزة بالقواعد والمهارات وخطافات الحماية التي يحتاجها وكيل البرمجة لديك.",
+    "primaryCta": "فتح مساحة العمل",
+    "secondaryCta": "استعرض إعداد الذكاء الاصطناعي"
+  },
+  "agentSetup": {
+    "headingMuted": "إعداد الذكاء الاصطناعي لديك،",
+    "headingMain": "مكتوب مسبقًا.",
+    "description": "هذه هي الملفات الفعلية التي يقرؤها وكيل البرمجة لديك قبل كتابة أي شيفرة. انقر على أي ملف لقراءته.",
+    "stats": {
+      "rules": "قواعد حسب المسار",
+      "skills": "مهارات منتقاة",
+      "hooks": "خطافات حماية",
+      "fixes": "حلول موثّقة",
+      "mcp": "خوادم MCP"
+    },
+    "viewer": {
+      "tablistLabel": "ملفات إعداد الوكلاء في المستودع",
+      "showingLines": "عرض الأسطر {start}–{end} من {total} في {path}.",
+      "subtitles": {
+        "agents-md": "الملف الذي يقرؤه كل وكيل أولًا",
+        "api-rules": "قواعد لمجلد apps/api تُحمَّل هناك فقط",
+        "rag-solution": "حل معروف يُقرأ قبل أن يخمّن الوكيل",
+        "pre-tool-guard": "خطاف حماية يمنع تسريب الأسرار والأوامر التدميرية",
+        "boundary-guard": "خطاف معماري يفرض حدود حزم المستودع الموحّد",
+        "mcp-json": "توثيق المكتبات وMastra المباشر عبر MCP"
+      }
+    }
+  },
+  "showcase": {
+    "headingMuted": "دردشة AI، وبحث RAG، وفوترة، وإدارة.",
+    "headingMain": "مبنية بالكامل.",
+    "tablistLabel": "مزايا مساحة العمل المدمجة",
+    "liveRoutesNote": "مسارات حيّة مربوطة في هذا المستودع. انقر على شريط العنوان لفتح <code>{href}</code>.",
+    "tabs": {
+      "ai": {
+        "label": "دردشة AI وبحث RAG هجين",
+        "bullet1": "نماذج Gemini وOpenAI وAnthropic وOpenRouter عبر موجّه Mastra",
+        "bullet2": "بحث هجين يجمع halfvec(768) HNSW مع tsvector GIN عبر SQL RRF",
+        "bullet3": "استشهادات مضمّنة للملفات، وقراءة الأقسام، وتقييمات bun run eval:rag"
+      },
+      "auth": {
+        "label": "تسجيل الدخول وRBAC الديناميكي",
+        "bullet1": "رمز OTP بالبريد، وكلمة مرور، ومصادقة ثنائية TOTP، وتسجيل عبر Google OAuth اختياريًا",
+        "bullet2": "مؤسسات Better Auth مع أدوار RBAC ديناميكية أصلية",
+        "bullet3": "نقل ملكية ذرّي وحدود مصادقة ثلاثية النطاق"
+      },
+      "billing": {
+        "label": "الفوترة بالأرصدة والمحفظة",
+        "bullet1": "باقات أرصدة متعددة العملات عبر Stripe أو محوّل محلي تجريبي",
+        "bullet2": "دفتر أستاذ wallet_entry للإضافة فقط لحساب استهلاك الذكاء الاصطناعي",
+        "bullet3": "خطافات ويب متكافئة، واسترداد أرصدة عند الإرجاع، وتتبع العجز"
+      },
+      "admin": {
+        "label": "إدارة المنصة",
+        "bullet1": "لوحة /admin معزولة محمية عبر user.role وليس member.role أبدًا",
+        "bullet2": "مشغّل PostgreSQL audit_log_immutability_trigger مع تصدير CSV وJSON",
+        "bullet3": "التحكم بالمستخدمين والمؤسسات وأرصدة مساحات العمل وسلامة النظام"
+      },
+      "storage": {
+        "label": "التخزين الخاص وطوابير المهام",
+        "bullet1": "رفع S3/R2 بروابط PUT موقّعة مسبقًا مع فحص HeadObject للنوع والحجم",
+        "bullet2": "حصص مؤسسات مقفلة على مستوى الصف، وحظر ثغرات SVG XSS، وتنزيلات خاصة",
+        "bullet3": "فهرسة RAG غير متزامنة عبر BullMQ، وبريد Resend، وإشعارات Web Push، ومهام احتفاظ مجدولة"
+      }
+    },
+    "preview": {
+      "ai": {
+        "badge": "org_acme · بحث RRF هجين",
+        "prompt": "لخّص مدة الاحتفاظ بسجلات التدقيق وتحقّق مما إذا كانت المؤسسات المحذوفة تحتفظ بسجلات الفوترة.",
+        "toolMeta": "workspaceKnowledgeTool · مقطعان · halfvec + tsvector RRF",
+        "response": "تحتفظ سجلات التدقيق افتراضيًا لمدة 365 يومًا مع حد أدنى إلزامي قدره 30 يومًا عبر <fn>prune_expired_audit_logs</fn> [1]. يؤدي حذف المؤسسة إلى مسح ذاكرة الذكاء الاصطناعي وحذف جداول مساحة العمل بالتتابع مع الإبقاء على صفوف <tbl>billing_order</tbl> عبر <sql>ON DELETE SET NULL</sql> [2]."
+      },
+      "auth": {
+        "header": "مساحة عمل Acme · الأعضاء والأدوار الديناميكية",
+        "ownerRole": "مالك",
+        "ownerScope": "جميع موارد مساحة العمل + نقل الملكية",
+        "analystRole": "ai-analyst (مخصّص)",
+        "billingRole": "billing-admin (مخصّص)"
+      },
+      "billing": {
+        "balanceLabel": "رصيد محفظة مساحة العمل",
+        "balanceValue": "4,850 رصيد",
+        "adapterBadge": "Stripe + محوّل تجريبي",
+        "idempotentRef": "op_9f3c2a · متكافئ"
+      },
+      "admin": {
+        "header": "إدارة المنصة · تدفّق تدقيق غير قابل للتعديل",
+        "triggerLabel": "مشغّل التدقيق",
+        "triggerValue": "إضافة فقط",
+        "retentionLabel": "الحد الأدنى للاحتفاظ",
+        "retentionValue": "30 يومًا على الأقل",
+        "exportLabel": "صيغة التصدير",
+        "exportValue": "CSV / JSON",
+        "auditGrant": "audit.org.credits.grant · org_acme · +1,000 رصيد",
+        "auditProtected": "محمي بواسطة <trigger>public.audit_log_immutability_trigger</trigger>"
+      },
+      "storage": {
+        "header": "تخزين S3/R2 الخاص وفهرسة المعرفة",
+        "headerBadge": "If-None-Match: * · حظر SVG",
+        "file1Meta": "1.8 م.ب · 42 مقطع halfvec",
+        "file2Meta": "84 ك.ب · 11 مقطع halfvec",
+        "cronMeta": "مهمة BullMQ مجدولة · الرموز والسجلات المنتهية",
+        "statusIndexed": "مفهرس",
+        "statusScheduled": "مجدول"
+      }
+    }
+  },
+  "faq": {
+    "headingMuted": "أسئلة.",
+    "headingMain": "إجابات مختصرة.",
+    "items": {
+      "whatIs": {
+        "question": "ما هو {appName}؟",
+        "answer": "مستودع موحّد بلغة TypeScript وTurborepo لإطلاق منصات SaaS B2B متعددة المستأجرين بالذكاء الاصطناعي. يجمع بين Next.js 16، وواجهة Hono API مخصّصة على Bun، وعمال BullMQ في الخلفية، وMastra AI مع بحث RAG هجين على Postgres، وفوترة أرصدة بدفتر أستاذ عبر Stripe، وصلاحيات RBAC ديناميكية مع Better Auth، ولوحة /admin معزولة مزوّدة بقواعد وخطافات جاهزة لوكلاء البرمجة."
+      },
+      "comparison": {
+        "question": "كيف يختلف عن ShipFast وsupastarter وMakerKit وAgentic Boilerplate؟",
+        "answer": "يركّز ShipFast على المشاريع الفردية أحادية المستأجر. ويركّز MakerKit وsupastarter على تطبيقات CRUD B2B التقليدية. بينما يولّد Agentic Boilerplate تطبيق Next.js CRUD واحدًا مهيّأً لوكلاء البرمجة. أما هذا المستودع فيجمع بين طبقة وكلاء البرمجة (قواعد، مهارات، MCP، خطافات الحدود) وبيئة تشغيل الذكاء الاصطناعي للإنتاج (Hono API مخصّصة، عامل BullMQ، بحث RAG هجين على Postgres مع التقييمات، دفتر أستاذ لأرصدة المحفظة، ومشغّلات تدقيق غير قابلة للتعديل)."
+      },
+      "honoAndBullmq": {
+        "question": "لماذا تشغيل Hono API مخصّصة وعامل BullMQ إلى جانب Next.js؟",
+        "answer": "تتجاوز تدفّقات SSE الطويلة لنماذج اللغة، وتحليل ملفات PDF، وتوليد التمثيلات المتجهية بالدفعات، ومهام الاحتفاظ المجدولة قدرات معالجات المسارات عديمة الحالة. يمرّر Next.js طلبات /api/* عبر وكيل Route Handler متدفّق إلى apps/api دون قيود المهلة الزمنية البالغة 30 ثانية، بينما يتولى apps/worker الفهرسة غير المتزامنة والبريد الإلكتروني وWeb Push والاحتفاظ اليومي."
+      },
+      "aiSetupContents": {
+        "question": "ماذا يتضمّن إعداد الذكاء الاصطناعي؟",
+        "answer": "ملفا AGENTS.md وCLAUDE.md، و4 قواعد حسب المسار منسوخة عبر .agents/rules و.claude/rules و.cursor/rules، و20 مهارة تقنية، وخطافان قابلان للتنفيذ (حماية الأسرار وأوامر الطرفية قبل التنفيذ، وفرض حدود المستودع الموحّد بعد التعديل)، وملف .mcp.json (Context7 وتوثيق Mastra)، وسجلات القرارات المعمارية في docs/DECISIONS.md، وأدلة استكشاف الأخطاء الجاهزة في docs/solutions/."
+      },
+      "supportedAgents": {
+        "question": "ما وكلاء البرمجة بالذكاء الاصطناعي الذين يعمل معهم؟",
+        "answer": "يحمل كل من Claude Code وCursor وWindsurf وGitHub Copilot وOpenAI Codex وGemini CLI ملفات الإعداد الأصلية الخاصة بهم من هذا المستودع مباشرة دون تهيئة إضافية."
+      },
+      "tenantIsolation": {
+        "question": "كيف يُفرض عزل المستأجرين في بحث RAG وذاكرة الذكاء الاصطناعي؟",
+        "answer": "تملأ واجهة API كائن RequestContext في Mastra حصريًا من جهة الخادم انطلاقًا من جلسة المؤسسة المتحقّق منها؛ ولا تقبل الأدوات أبدًا organizationId من نموذج اللغة. وتصفّي استعلامات RAG الهجينة جدولي knowledge_documents وknowledge_chunks حسب organizationId وdeleted_at IS NULL في SQL، بينما تُحصر ذاكرة Mastra ضمن organizationId:userId في مخطط mastra معزول وتُمسح عبر cleanupTenantAiMemory() عند حذف عضو أو مؤسسة."
+      },
+      "creditBilling": {
+        "question": "كيف تتعامل الفوترة بالأرصدة مع المبالغ المستردّة وحذف المؤسسة؟",
+        "answer": "تنشئ باقات الأرصدة لقطات billing_order غير قابلة للتعديل وتضيف صفوفًا إلى دفتر الأستاذ wallet_entry. وتسجّل عمليات الاسترداد قيود refund_clawback وتتتبّع أي عجز عند استهلاك الأرصدة مسبقًا. وتبقى سجلات billing_order محفوظة بعد حذف المستخدم أو المؤسسة عبر ON DELETE SET NULL لحسم النزاعات المحاسبية."
+      },
+      "stackFlexibility": {
+        "question": "ما مدى مرونة الحزمة التقنية أثناء الإعداد؟",
+        "answer": "يعتمد الإعداد على حزمة ثابتة لضمان بقاء RBAC الديناميكي وحذف RAG المعاملاتي وحصص S3 المقفلة على مستوى الصف واسترداد الأرصدة ومشغّلات عدم قابلية تعديل التدقيق في PostgreSQL مختبرة معًا."
+      },
+      "openSource": {
+        "question": "هل هو مفتوح المصدر؟",
+        "answer": "نعم، بترخيص MIT. انسخ المستودع، وشغّل bun run setup --name \"My App\" --slug my-app، وشغّل Postgres وRedis وMinIO عبر docker compose up -d، وأطلق عددًا غير محدود من المشاريع الشخصية أو التجارية."
+      }
+    }
+  }
+}

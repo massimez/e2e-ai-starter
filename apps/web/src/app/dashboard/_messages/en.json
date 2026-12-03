@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "title": "Dashboard",
+    "description": "Manage your active workspace, AI assistant, files, team roles, and notification channels."
+  },
+  "loading": "Loading workspace…",
+  "guard": {
+    "redirecting": "Redirecting to workspace setup…"
+  },
+  "overview": {
+    "welcome": "Welcome back, {name}",
+    "welcomeFallback": "Welcome back",
+    "description": "Manage your active workspace, team roles, and notification channels.",
+    "hubTitle": "Workspace Settings & Management Hub",
+    "viewAllSettings": "View all settings",
+    "tiles": {
+      "ai": {
+        "title": "AI Assistant",
+        "description": "Chat with Mastra agents (Gemini, OpenAI, Anthropic, OpenRouter) with workspace tools and pgvector memory."
+      },
+      "files": {
+        "title": "Files & Knowledge RAG",
+        "description": "Upload private S3 files, organize folders, and index documents into pgvector for AI knowledge search."
+      },
+      "general": {
+        "title": "General Profile",
+        "description": "Configure workspace name, workspace slug, and cloud logo branding."
+      },
+      "members": {
+        "title": "Team & Access",
+        "description": "Manage active teammates, pending invitations, and grant role permissions."
+      },
+      "roles": {
+        "title": "Roles & Matrix",
+        "description": "Review granular capability boundaries for Owner, Admin, Member, and Viewer."
+      },
+      "notifications": {
+        "title": "Notification Preferences",
+        "description": "Customize in-app, email, and browser Web Push delivery preferences."
+      },
+      "advanced": {
+        "title": "Danger Zone",
+        "description": "Ownership transfer workflows and permanent workspace deletion."
+      }
+    }
+  }
+}

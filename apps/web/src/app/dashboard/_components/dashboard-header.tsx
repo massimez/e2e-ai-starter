@@ -6,23 +6,18 @@ import {
 	type OrganizationItem,
 	OrganizationSwitcher,
 } from "@workspace/ui/components/organization-switcher";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { AppHeader } from "@/components/app-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
 	type AccountMenuUser,
 	UserAccountMenu,
 } from "@/components/user-account-menu";
+import { getLocaleDirection } from "@/i18n/locales";
 import { authClient } from "@/lib/auth-client";
 import type { ServerOrganization } from "@/lib/auth-server";
 import { useOrganizationMutations } from "@/lib/organization-hooks";
-
-const _DASHBOARD_NAV_ITEMS = [
-	{ href: "/dashboard", label: "Overview", exact: true },
-	{ href: "/dashboard/files", label: "Files & RAG", exact: false },
-	{ href: "/dashboard/ai", label: "AI Assistant", exact: false },
-	{ href: "/settings/workspace", label: "Settings", exact: false },
-] as const;
 
 interface DashboardHeaderProps {
 	initialActiveOrgId?: string | null;
@@ -36,7 +31,10 @@ export function DashboardHeader({
 	initialUser = null,
 }: DashboardHeaderProps) {
 	const router = useRouter();
-	const _pathname = usePathname();
+	const locale = useLocale();
+	const tNotifications = useTranslations("Shell.notifications");
+	const tOrgSwitcher = useTranslations("Shell.organizationSwitcher");
+	const dir = getLocaleDirection(locale);
 	const session = authClient.useSession();
 	const activeOrg = authClient.useActiveOrganization();
 	const listOrgs = authClient.useListOrganizations();
@@ -86,6 +84,52 @@ export function DashboardHeader({
 		router.refresh();
 	};
 
+	const notificationLabels = {
+		allCaughtUp: tNotifications("allCaughtUp"),
+		categories: {
+			billing: tNotifications("categories.billing"),
+			project: tNotifications("categories.project"),
+			security: tNotifications("categories.security"),
+			system: tNotifications("categories.system"),
+			team: tNotifications("categories.team"),
+		},
+		empty: tNotifications("empty"),
+		loadError: tNotifications("loadError"),
+		loading: tNotifications("loading"),
+		markAllRead: tNotifications("markAllRead"),
+		markAllReadError: tNotifications("markAllReadError"),
+		markAsRead: tNotifications("markAsRead"),
+		markReadError: tNotifications("markReadError"),
+		openNotifications: tNotifications("openNotifications"),
+		retry: tNotifications("retry"),
+		title: tNotifications("title"),
+		viewDetails: tNotifications("viewDetails"),
+		viewSettings: tNotifications("viewSettings"),
+	};
+
+	const orgSwitcherLabels = {
+		cancel: tOrgSwitcher("cancel"),
+		close: tOrgSwitcher("close"),
+		createButton: tOrgSwitcher("createButton"),
+		createError: tOrgSwitcher("createError"),
+		createNewWorkspace: tOrgSwitcher("createNewWorkspace"),
+		createSuccess: tOrgSwitcher("createSuccess"),
+		creating: tOrgSwitcher("creating"),
+		dialogDescription: tOrgSwitcher("dialogDescription"),
+		dialogTitle: tOrgSwitcher("dialogTitle"),
+		invalidSlug: tOrgSwitcher("invalidSlug"),
+		nameLabel: tOrgSwitcher("nameLabel"),
+		namePlaceholder: tOrgSwitcher("namePlaceholder"),
+		nameRequired: tOrgSwitcher("nameRequired"),
+		noWorkspaces: tOrgSwitcher("noWorkspaces"),
+		selectOrganization: tOrgSwitcher("selectOrganization"),
+		selectWorkspace: tOrgSwitcher("selectWorkspace"),
+		slugLabel: tOrgSwitcher("slugLabel"),
+		slugPlaceholder: tOrgSwitcher("slugPlaceholder"),
+		switchError: tOrgSwitcher("switchError"),
+		workspaces: tOrgSwitcher("workspaces"),
+	};
+
 	return (
 		<AppHeader
 			actions={
@@ -93,11 +137,15 @@ export function DashboardHeader({
 					<ThemeToggle />
 					<NotificationCenter
 						apiUrl=""
+						dir={dir}
 						enabled={Boolean(resolvedUser)}
+						labels={notificationLabels}
 						onNavigate={(path) => router.push(path)}
 					/>
 					<OrganizationSwitcher
 						activeOrgId={resolvedActiveOrgId}
+						dir={dir}
+						labels={orgSwitcherLabels}
 						onCreateOrg={handleCreateOrg}
 						onSelectOrg={handleSelectOrg}
 						organizations={orgItems}

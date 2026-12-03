@@ -1,8 +1,17 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 const DOLLAR = "$";
+
+type RepoFileId =
+	| "agents-md"
+	| "api-rules"
+	| "rag-solution"
+	| "pre-tool-guard"
+	| "boundary-guard"
+	| "mcp-json";
 
 interface NumberedLine {
 	num: number;
@@ -10,12 +19,11 @@ interface NumberedLine {
 }
 
 interface RepoFileEntry {
-	id: string;
+	id: RepoFileId;
 	label: string;
 	lines: readonly NumberedLine[];
 	path: string;
 	startLine: number;
-	subtitle: string;
 	totalLines: number;
 }
 
@@ -59,7 +67,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 		]),
 		path: "AGENTS.md",
 		startLine: 1,
-		subtitle: "The file every agent reads first",
 		totalLines: 52,
 	},
 	{
@@ -87,7 +94,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 		]),
 		path: ".agents/rules/api-security-and-tenancy.md",
 		startLine: 1,
-		subtitle: "Rules for apps/api. Loaded only there",
 		totalLines: 28,
 	},
 	{
@@ -109,7 +115,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 		]),
 		path: "docs/solutions/mastra-schema-vs-drizzle-rag.md",
 		startLine: 1,
-		subtitle: "A known fix. Read before the agent guesses",
 		totalLines: 12,
 	},
 	{
@@ -140,7 +145,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 		]),
 		path: "scripts/agent-hooks/pre-tool-guard.ts",
 		startLine: 16,
-		subtitle: "A guard hook. Says no to secrets and destructive commands",
 		totalLines: 154,
 	},
 	{
@@ -174,7 +178,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 		]),
 		path: "scripts/agent-hooks/post-edit-boundary-guard.ts",
 		startLine: 82,
-		subtitle: "An architecture hook. Enforces monorepo boundaries",
 		totalLines: 209,
 	},
 	{
@@ -196,13 +199,13 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 		]),
 		path: ".mcp.json",
 		startLine: 1,
-		subtitle: "Live library and Mastra docs via MCP",
 		totalLines: 12,
 	},
 ];
 
 export function AgentSetupViewer() {
-	const [selectedId, setSelectedId] = useState<string>(
+	const t = useTranslations("Home");
+	const [selectedId, setSelectedId] = useState<RepoFileId>(
 		REPO_FILES[0]?.id ?? "agents-md"
 	);
 
@@ -213,12 +216,14 @@ export function AgentSetupViewer() {
 		return null;
 	}
 
+	const activeSubtitle = t(`agentSetup.viewer.subtitles.${activeFile.id}`);
+
 	return (
 		<div className="border-border/80 bg-muted/40 rounded-2xl border p-1.5 shadow-xs">
 			<div className="border-border/70 bg-card grid overflow-hidden rounded-xl border md:h-[480px] md:grid-cols-[270px_minmax(0,1fr)]">
 				<div
-					aria-label="Repository agent configuration files"
-					className="border-border/70 bg-muted/20 flex flex-row gap-1.5 overflow-x-auto border-b p-2.5 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-r md:border-b-0 md:p-3"
+					aria-label={t("agentSetup.viewer.tablistLabel")}
+					className="border-border/70 bg-muted/20 flex flex-row gap-1.5 overflow-x-auto border-b p-2.5 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-e md:border-b-0 md:p-3"
 					role="tablist"
 				>
 					{REPO_FILES.map((file) => {
@@ -227,7 +232,7 @@ export function AgentSetupViewer() {
 							<button
 								aria-controls={`repo-file-panel-${file.id}`}
 								aria-selected={isActive}
-								className={`focus-visible:ring-ring flex shrink-0 flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none md:w-full md:shrink md:py-2.5 ${
+								className={`focus-visible:ring-ring flex shrink-0 flex-col gap-0.5 rounded-lg px-3 py-2 text-start transition-colors focus-visible:ring-2 focus-visible:outline-none md:w-full md:shrink md:py-2.5 ${
 									isActive
 										? "bg-muted/80 text-foreground"
 										: "text-muted-foreground hover:bg-muted/40 hover:text-foreground"
@@ -245,12 +250,12 @@ export function AgentSetupViewer() {
 											isActive ? "bg-foreground" : "bg-muted-foreground/40"
 										}`}
 									/>
-									<span className="whitespace-nowrap md:truncate">
+									<span className="whitespace-nowrap md:truncate" dir="ltr">
 										{file.label}
 									</span>
 								</span>
-								<span className="text-muted-foreground hidden pl-3.5 text-[11px] leading-snug md:block">
-									{file.subtitle}
+								<span className="text-muted-foreground hidden ps-3.5 text-[11px] leading-snug md:block">
+									{t(`agentSetup.viewer.subtitles.${file.id}`)}
 								</span>
 							</button>
 						);
@@ -264,14 +269,15 @@ export function AgentSetupViewer() {
 					role="tabpanel"
 				>
 					<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
-						<code className="font-mono text-xs text-zinc-200">
+						<code className="font-mono text-xs text-zinc-200" dir="ltr">
 							{activeFile.path}
 						</code>
-						<span className="text-xs text-zinc-400">{activeFile.subtitle}</span>
+						<span className="text-xs text-zinc-400">{activeSubtitle}</span>
 					</div>
 
 					<div
 						className="dark-scrollbar h-[360px] min-h-0 flex-1 overflow-auto p-4 font-mono text-xs leading-6 md:h-auto"
+						dir="ltr"
 						key={activeFile.id}
 					>
 						<pre className="m-0">
@@ -292,9 +298,12 @@ export function AgentSetupViewer() {
 					</div>
 
 					<div className="shrink-0 border-t border-white/10 px-4 py-2 text-[11px] text-zinc-500">
-						Showing lines {activeFile.startLine}–
-						{activeFile.startLine + activeFile.lines.length - 1} of{" "}
-						{activeFile.totalLines} from {activeFile.path}.
+						{t("agentSetup.viewer.showingLines", {
+							end: activeFile.startLine + activeFile.lines.length - 1,
+							path: activeFile.path,
+							start: activeFile.startLine,
+							total: activeFile.totalLines,
+						})}
 					</div>
 				</div>
 			</div>

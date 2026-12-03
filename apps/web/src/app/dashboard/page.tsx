@@ -8,10 +8,17 @@ import {
 	Sparkles,
 	Users,
 } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { getScopedTranslations } from "@/i18n/server";
 import { getServerSession } from "@/lib/auth-server";
 import { DashboardTile } from "./_components/dashboard-tile";
+
+export async function generateMetadata(): Promise<Metadata> {
+	const t = await getScopedTranslations("Dashboard.metadata");
+	return { description: t("description"), title: t("title") };
+}
 
 export default async function DashboardPage() {
 	const session = await getServerSession();
@@ -19,72 +26,75 @@ export default async function DashboardPage() {
 		redirect("/?auth=signin&callbackUrl=/dashboard");
 	}
 
+	const t = await getScopedTranslations("Dashboard.overview");
+
 	return (
 		<div className="mx-auto max-w-6xl space-y-8 p-6 sm:p-10">
 			<div className="space-y-1.5">
 				<h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
-					Welcome back, {session.user.name}
+					{session.user.name
+						? t("welcome", { name: session.user.name })
+						: t("welcomeFallback")}
 				</h1>
-				<p className="text-muted-foreground text-sm">
-					Manage your active workspace, team roles, and notification channels.
-				</p>
+				<p className="text-muted-foreground text-sm">{t("description")}</p>
 			</div>
 
 			<section className="space-y-4">
 				<div className="flex items-center justify-between">
 					<h2 className="text-foreground text-lg font-semibold tracking-tight">
-						Workspace Settings & Management Hub
+						{t("hubTitle")}
 					</h2>
 					<Link
 						className="text-primary flex items-center gap-1 text-xs font-medium hover:underline"
 						href="/settings/workspace"
 					>
-						View all settings <ArrowRight className="h-3 w-3" />
+						{t("viewAllSettings")}{" "}
+						<ArrowRight aria-hidden="true" className="h-3 w-3 rtl:rotate-180" />
 					</Link>
 				</div>
 
 				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					<DashboardTile
-						description="Chat with Mastra agents (Gemini, OpenAI, Anthropic, OpenRouter) with workspace tools and pgvector memory."
+						description={t("tiles.ai.description")}
 						href="/dashboard/ai"
 						icon={Sparkles}
-						title="AI Assistant"
+						title={t("tiles.ai.title")}
 					/>
 					<DashboardTile
-						description="Upload private S3 files, organize folders, and index documents into pgvector for AI knowledge search."
+						description={t("tiles.files.description")}
 						href="/dashboard/files"
 						icon={FolderOpen}
-						title="Files & Knowledge RAG"
+						title={t("tiles.files.title")}
 					/>
 					<DashboardTile
-						description="Configure workspace name, workspace slug, and cloud logo branding."
+						description={t("tiles.general.description")}
 						href="/settings/workspace/general"
 						icon={Building2}
-						title="General Profile"
+						title={t("tiles.general.title")}
 					/>
 					<DashboardTile
-						description="Manage active teammates, pending invitations, and grant role permissions."
+						description={t("tiles.members.description")}
 						href="/settings/workspace/members"
 						icon={Users}
-						title="Team & Access"
+						title={t("tiles.members.title")}
 					/>
 					<DashboardTile
-						description="Review granular capability boundaries for Owner, Admin, Member, and Viewer."
+						description={t("tiles.roles.description")}
 						href="/settings/workspace/roles"
 						icon={ShieldCheck}
-						title="Roles & Matrix"
+						title={t("tiles.roles.title")}
 					/>
 					<DashboardTile
-						description="Customize in-app, email, and browser Web Push delivery preferences."
+						description={t("tiles.notifications.description")}
 						href="/settings/workspace/notifications"
 						icon={Bell}
-						title="Notification Preferences"
+						title={t("tiles.notifications.title")}
 					/>
 					<DashboardTile
-						description="Ownership transfer workflows and permanent workspace deletion."
+						description={t("tiles.advanced.description")}
 						href="/settings/workspace/advanced"
 						icon={AlertTriangle}
-						title="Danger Zone"
+						title={t("tiles.advanced.title")}
 					/>
 				</div>
 			</section>

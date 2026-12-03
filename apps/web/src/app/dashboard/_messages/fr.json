@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "title": "Tableau de bord",
+    "description": "Gérez votre espace de travail actif, l’assistant IA, les fichiers, les rôles de l’équipe et les canaux de notification."
+  },
+  "loading": "Chargement de l’espace de travail…",
+  "guard": {
+    "redirecting": "Redirection vers la configuration de l’espace de travail…"
+  },
+  "overview": {
+    "welcome": "Bon retour, {name}",
+    "welcomeFallback": "Bon retour",
+    "description": "Gérez votre espace de travail actif, les rôles de l’équipe et les canaux de notification.",
+    "hubTitle": "Paramètres et gestion de l’espace de travail",
+    "viewAllSettings": "Voir tous les paramètres",
+    "tiles": {
+      "ai": {
+        "title": "Assistant IA",
+        "description": "Discutez avec des agents Mastra (Gemini, OpenAI, Anthropic, OpenRouter) dotés d’outils d’espace de travail et de mémoire pgvector."
+      },
+      "files": {
+        "title": "Fichiers et connaissances RAG",
+        "description": "Téléversez des fichiers privés sur S3, organisez vos dossiers et indexez vos documents dans pgvector pour la recherche IA."
+      },
+      "general": {
+        "title": "Profil général",
+        "description": "Configurez le nom, le slug et le logo de votre espace de travail."
+      },
+      "members": {
+        "title": "Équipe et accès",
+        "description": "Gérez les membres actifs, les invitations en attente et attribuez les rôles."
+      },
+      "roles": {
+        "title": "Rôles et matrice",
+        "description": "Consultez les autorisations détaillées pour Propriétaire, Administrateur, Membre et Observateur."
+      },
+      "notifications": {
+        "title": "Préférences de notification",
+        "description": "Personnalisez la réception des notifications dans l’application, par e-mail et par Web Push."
+      },
+      "advanced": {
+        "title": "Zone de danger",
+        "description": "Transfert de propriété et suppression définitive de l’espace de travail."
+      }
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "metadata": {
+    "title": "{appName} : Monorepo SaaS IA multi-locataire prêt pour la production",
+    "description": "API Hono dédiée sur Bun, workers BullMQ, RAG hybride Postgres avec évaluations, facturation Stripe par grand livre de crédits, RBAC dynamique et contrôles d’audit alignés ISO 27001, livrés avec les règles et hooks d’agents de code."
+  },
+  "hero": {
+    "headingMuted": "SaaS IA de production.",
+    "headingMain": "Conçu pour les équipes et les agents de code.",
+    "description": "Next.js 16, API Hono sur Bun, workers BullMQ, RAG hybride Postgres et facturation par crédits Stripe. Livré avec les règles, compétences et hooks de garde dont votre agent de code a besoin.",
+    "primaryCta": "Ouvrir l’espace de travail",
+    "secondaryCta": "Lire la configuration IA"
+  },
+  "agentSetup": {
+    "headingMuted": "Votre configuration IA,",
+    "headingMain": "déjà écrite.",
+    "description": "Voici les vrais fichiers que votre agent de code lit avant d’écrire du code. Cliquez sur l’un d’eux pour le parcourir.",
+    "stats": {
+      "rules": "Règles ciblées",
+      "skills": "Compétences sélectionnées",
+      "hooks": "Hooks de garde",
+      "fixes": "Solutions documentées",
+      "mcp": "Serveurs MCP"
+    },
+    "viewer": {
+      "tablistLabel": "Fichiers de configuration des agents du dépôt",
+      "showingLines": "Affichage des lignes {start}–{end} sur {total} dans {path}.",
+      "subtitles": {
+        "agents-md": "Le fichier que chaque agent lit en premier",
+        "api-rules": "Règles pour apps/api. Chargées uniquement là",
+        "rag-solution": "Un correctif connu. Lu avant que l’agent ne devine",
+        "pre-tool-guard": "Un hook de garde. Bloque les secrets et commandes destructrices",
+        "boundary-guard": "Un hook d’architecture. Applique les frontières du monorepo",
+        "mcp-json": "Documentation des bibliothèques et de Mastra en direct via MCP"
+      }
+    }
+  },
+  "showcase": {
+    "headingMuted": "Chat IA, RAG, facturation, admin.",
+    "headingMain": "Déjà construit.",
+    "tablistLabel": "Fonctionnalités intégrées de l’espace de travail",
+    "liveRoutesNote": "Routes actives câblées dans ce monorepo. Cliquez sur la barre d’adresse pour ouvrir <code>{href}</code>.",
+    "tabs": {
+      "ai": {
+        "label": "Chat IA et RAG hybride",
+        "bullet1": "Gemini, OpenAI, Anthropic et OpenRouter via le routeur Mastra",
+        "bullet2": "Hybride halfvec(768) HNSW + tsvector GIN fusionné par SQL RRF",
+        "bullet3": "Citations de fichiers en ligne, lecture de sections et bun run eval:rag"
+      },
+      "auth": {
+        "label": "Connexion et RBAC dynamique",
+        "bullet1": "OTP par e-mail, mot de passe, 2FA TOTP et Google OAuth en option",
+        "bullet2": "Organisations Better Auth avec rôles RBAC dynamiques natifs",
+        "bullet3": "Transfert atomique de propriété et frontières d’authentification à 3 périmètres"
+      },
+      "billing": {
+        "label": "Facturation par crédits et portefeuille",
+        "bullet1": "Packs de crédits multi-devises via Stripe ou adaptateur local",
+        "bullet2": "Grand livre wallet_entry en ajout seul pour les tâches IA facturées",
+        "bullet3": "Webhooks idempotents, reprises sur remboursement et suivi des déficits"
+      },
+      "admin": {
+        "label": "Administration plateforme",
+        "bullet1": "Console /admin isolée protégée par user.role, jamais member.role",
+        "bullet2": "Trigger PostgreSQL audit_log_immutability_trigger avec export CSV/JSON",
+        "bullet3": "Contrôles utilisateurs, organisations, crédits et santé du système"
+      },
+      "storage": {
+        "label": "Stockage privé et files d’attente",
+        "bullet1": "Téléversements PUT S3/R2 présignés avec vérification MIME/taille HeadObject",
+        "bullet2": "Quotas d’organisation verrouillés par ligne, blocage XSS SVG et téléchargements privés",
+        "bullet3": "Indexation RAG asynchrone BullMQ, e-mails Resend, Web Push et cron de rétention"
+      }
+    },
+    "preview": {
+      "ai": {
+        "badge": "org_acme · RRF hybride",
+        "prompt": "Résume notre fenêtre de rétention pour les journaux d’audit et vérifie si les organisations supprimées conservent les factures.",
+        "toolMeta": "workspaceKnowledgeTool · 2 passages · halfvec + tsvector RRF",
+        "response": "Les journaux d’audit ont par défaut une fenêtre de rétention de 365 jours avec un plancher obligatoire de 30 jours via <fn>prune_expired_audit_logs</fn> [1]. La suppression d’une organisation efface la mémoire IA et les tables de l’espace en cascade tout en conservant les lignes <tbl>billing_order</tbl> via <sql>ON DELETE SET NULL</sql> [2]."
+      },
+      "auth": {
+        "header": "Espace Acme · Membres et rôles dynamiques",
+        "ownerRole": "propriétaire",
+        "ownerScope": "Toutes les ressources de l’espace + transfert de propriété",
+        "analystRole": "ai-analyst (personnalisé)",
+        "billingRole": "billing-admin (personnalisé)"
+      },
+      "billing": {
+        "balanceLabel": "Solde du portefeuille de l’espace",
+        "balanceValue": "4 850 crédits",
+        "adapterBadge": "Stripe + adaptateur local",
+        "idempotentRef": "op_9f3c2a · idempotent"
+      },
+      "admin": {
+        "header": "Back-office plateforme · Flux d’audit immuable",
+        "triggerLabel": "Trigger d’audit",
+        "triggerValue": "Ajout seul",
+        "retentionLabel": "Plancher de rétention",
+        "retentionValue": "30 jours min.",
+        "exportLabel": "Format d’export",
+        "exportValue": "CSV / JSON",
+        "auditGrant": "audit.org.credits.grant · org_acme · +1 000 crédits",
+        "auditProtected": "protégé par <trigger>public.audit_log_immutability_trigger</trigger>"
+      },
+      "storage": {
+        "header": "Stockage privé S3/R2 et indexation des connaissances",
+        "headerBadge": "If-None-Match: * · SVG bloqué",
+        "file1Meta": "1,8 Mo · 42 fragments halfvec",
+        "file2Meta": "84 Ko · 11 fragments halfvec",
+        "cronMeta": "Cron BullMQ · jetons et journaux expirés",
+        "statusIndexed": "indexé",
+        "statusScheduled": "planifié"
+      }
+    }
+  },
+  "faq": {
+    "headingMuted": "Questions.",
+    "headingMain": "Réponses courtes.",
+    "items": {
+      "whatIs": {
+        "question": "Qu’est-ce que {appName} ?",
+        "answer": "Un monorepo TypeScript Turborepo pour livrer des SaaS IA B2B multi-locataires. Il associe Next.js 16, une API Hono dédiée sur Bun, des workers BullMQ en arrière-plan, Mastra AI avec un RAG hybride Postgres, une facturation par grand livre de crédits Stripe, un RBAC dynamique Better Auth et une console /admin isolée avec des règles et hooks préconfigurés pour les agents de code IA."
+      },
+      "comparison": {
+        "question": "Quelle différence avec ShipFast, supastarter, MakerKit ou Agentic Boilerplate ?",
+        "answer": "ShipFast cible les MVP solo mono-locataires. MakerKit et supastarter ciblent les monolithes CRUD B2B classiques. Agentic Boilerplate génère une seule application CRUD Next.js configurée pour les agents de code. Ce monorepo livre à la fois la couche agent de code (règles, compétences, MCP, hooks de frontières) et l’exécution IA de production (API Hono dédiée, worker BullMQ, RAG hybride Postgres avec évaluations, grand livre de crédits et triggers d’audit immuables)."
+      },
+      "honoAndBullmq": {
+        "question": "Pourquoi exécuter une API Hono et un worker BullMQ dédiés à côté de Next.js ?",
+        "answer": "Les longs flux SSE des LLM, l’analyse de PDF, les représentations vectorielles par lots et les tâches planifiées de rétention dépassent vite les route handlers serverless sans état. Next.js relaie /api/* via un proxy Route Handler en streaming vers apps/api sans délai d’expiration de 30 secondes, tandis qu’apps/worker gère l’indexation asynchrone, les e-mails, le Web Push et la rétention quotidienne."
+      },
+      "aiSetupContents": {
+        "question": "Que contient la configuration IA ?",
+        "answer": "AGENTS.md et CLAUDE.md, 4 règles d’espace ciblées par chemin répliquées dans .agents/rules, .claude/rules et .cursor/rules, 20 compétences techniques, 2 hooks exécutables (protection pré-outil des secrets/commandes et respect post-édition des frontières du monorepo), .mcp.json (Context7 + documentation Mastra), des décisions d’architecture dans docs/DECISIONS.md et des guides de dépannage dans docs/solutions/."
+      },
+      "supportedAgents": {
+        "question": "Avec quels agents de code IA cela fonctionne-t-il ?",
+        "answer": "Claude Code, Cursor, Windsurf, GitHub Copilot, OpenAI Codex et Gemini CLI chargent tous nativement leurs fichiers de configuration depuis ce dépôt dès le départ."
+      },
+      "tenantIsolation": {
+        "question": "Comment l’isolation des locataires est-elle assurée pour le RAG et la mémoire IA ?",
+        "answer": "L’API remplit le RequestContext de Mastra strictement côté serveur à partir de la session d’organisation vérifiée ; les outils n’acceptent jamais organizationId du LLM. Les requêtes RAG hybrides filtrent knowledge_documents et knowledge_chunks par organizationId et deleted_at IS NULL en SQL, tandis que la mémoire Mastra est cloisonnée sur organizationId:userId dans un schéma mastra isolé et purgée par cleanupTenantAiMemory() lors de la suppression d’un membre ou d’une organisation."
+      },
+      "creditBilling": {
+        "question": "Comment la facturation par crédits gère-t-elle les remboursements et la suppression d’organisation ?",
+        "answer": "Les packs de crédits créent des instantanés immuables billing_order et ajoutent des lignes au grand livre wallet_entry. Les remboursements enregistrent des écritures refund_clawback et suivent les déficits si les crédits ont déjà été consommés. billing_order survit à la suppression des utilisateurs et des organisations via ON DELETE SET NULL pour les litiges comptables."
+      },
+      "stackFlexibility": {
+        "question": "La pile technique est-elle modulable lors de l’installation ?",
+        "answer": "L’installation utilise une pile fixe afin que le RBAC dynamique, la suppression transactionnelle RAG, les quotas S3 verrouillés par ligne, les reprises de crédits et les triggers d’immuabilité d’audit PostgreSQL restent testés ensemble."
+      },
+      "openSource": {
+        "question": "Est-ce open source ?",
+        "answer": "Oui, sous licence MIT. Clonez le dépôt, exécutez bun run setup --name \"My App\" --slug my-app, lancez Postgres/Redis/MinIO avec docker compose up -d et livrez un nombre illimité de projets personnels ou commerciaux."
+      }
+    }
+  }
+}

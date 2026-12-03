@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef } from "react";
 import { authClient } from "@/lib/auth-client";
 import { useOrganizationMutations } from "@/lib/organization-hooks";
@@ -21,6 +22,7 @@ export function DashboardWorkspaceGuard({
 	preferredOrganizationId,
 }: DashboardWorkspaceGuardProps) {
 	const router = useRouter();
+	const t = useTranslations("Dashboard.guard");
 	const listOrgs = authClient.useListOrganizations();
 	const activeOrg = authClient.useActiveOrganization();
 	const session = authClient.useSession();
@@ -107,8 +109,11 @@ export function DashboardWorkspaceGuard({
 				role="status"
 			>
 				<div className="text-muted-foreground flex items-center gap-2.5 text-sm font-medium">
-					<Loader2 className="text-primary h-5 w-5 animate-spin" />
-					<span>Redirecting to workspace setup...</span>
+					<Loader2
+						aria-hidden="true"
+						className="text-primary h-5 w-5 animate-spin"
+					/>
+					<span>{t("redirecting")}</span>
 				</div>
 			</div>
 		);

@@ -1,0 +1,158 @@
+{
+  "metadata": {
+    "title": "{appName}: Production Multi-Tenant AI SaaS Monorepo",
+    "description": "Dedicated Hono API on Bun, BullMQ workers, hybrid Postgres RAG with evals, credit-ledger Stripe billing, dynamic RBAC, and ISO 27001-aligned audit controls, shipped with coding-agent rules and boundary hooks."
+  },
+  "hero": {
+    "headingMuted": "Production AI SaaS.",
+    "headingMain": "Built for teams and coding agents.",
+    "description": "Next.js 16, Hono API on Bun, BullMQ workers, hybrid Postgres RAG, and Stripe credit billing. Shipped with the rules, skills, and guard hooks your coding agent needs.",
+    "primaryCta": "Open workspace",
+    "secondaryCta": "Read the AI setup"
+  },
+  "agentSetup": {
+    "headingMuted": "Your AI setup,",
+    "headingMain": "already written.",
+    "description": "These are the real files your coding agent reads before it writes code. Click one to read it.",
+    "stats": {
+      "rules": "Path-scoped rules",
+      "skills": "Curated skills",
+      "hooks": "Guard hooks",
+      "fixes": "Seeded fixes",
+      "mcp": "MCP servers"
+    },
+    "viewer": {
+      "tablistLabel": "Repository agent configuration files",
+      "showingLines": "Showing lines {start}–{end} of {total} from {path}.",
+      "subtitles": {
+        "agents-md": "The file every agent reads first",
+        "api-rules": "Rules for apps/api. Loaded only there",
+        "rag-solution": "A known fix. Read before the agent guesses",
+        "pre-tool-guard": "A guard hook. Says no to secrets and destructive commands",
+        "boundary-guard": "An architecture hook. Enforces monorepo boundaries",
+        "mcp-json": "Live library and Mastra docs via MCP"
+      }
+    }
+  },
+  "showcase": {
+    "headingMuted": "AI chat, RAG, billing, admin.",
+    "headingMain": "Already built.",
+    "tablistLabel": "Built-in workspace features",
+    "liveRoutesNote": "Live routes wired in this monorepo. Click the address bar to open <code>{href}</code>.",
+    "tabs": {
+      "ai": {
+        "label": "AI chat & hybrid RAG",
+        "bullet1": "Gemini, OpenAI, Anthropic, and OpenRouter via Mastra router",
+        "bullet2": "Hybrid halfvec(768) HNSW + tsvector GIN fused with SQL RRF",
+        "bullet3": "Inline file citations, section reads, and bun run eval:rag"
+      },
+      "auth": {
+        "label": "Sign-in & dynamic RBAC",
+        "bullet1": "Email OTP, password, TOTP 2FA, and optional Google OAuth",
+        "bullet2": "Better Auth organizations with native dynamic RBAC roles",
+        "bullet3": "Atomic ownership transfer and 3-scope auth boundaries"
+      },
+      "billing": {
+        "label": "Credit billing & wallet",
+        "bullet1": "Multi-currency credit packs via Stripe or local mock adapter",
+        "bullet2": "Append-only wallet_entry ledger for metered AI workloads",
+        "bullet3": "Idempotent webhooks, refund clawbacks, and shortfall tracking"
+      },
+      "admin": {
+        "label": "Platform admin",
+        "bullet1": "Isolated /admin console guarded by user.role, never member.role",
+        "bullet2": "PostgreSQL audit_log_immutability_trigger with CSV/JSON export",
+        "bullet3": "User, organization, workspace credit, and system health controls"
+      },
+      "storage": {
+        "label": "Private storage & queues",
+        "bullet1": "Presigned S3/R2 PUT uploads with HeadObject MIME/size checks",
+        "bullet2": "Row-locked org quotas, SVG XSS rejection, and private downloads",
+        "bullet3": "BullMQ async RAG indexing, Resend email, Web Push, retention cron"
+      }
+    },
+    "preview": {
+      "ai": {
+        "badge": "org_acme · RRF hybrid",
+        "prompt": "Summarize our retention window for audit logs and check if deleted orgs keep billing records.",
+        "toolMeta": "workspaceKnowledgeTool · 2 passages · halfvec + tsvector RRF",
+        "response": "Audit logs default to a 365-day retention window with a 30-day enforced floor via <fn>prune_expired_audit_logs</fn> [1]. Organization deletion erases AI memory and cascades workspace tables while retaining <tbl>billing_order</tbl> rows via <sql>ON DELETE SET NULL</sql> [2]."
+      },
+      "auth": {
+        "header": "Acme Workspace · Members & Dynamic Roles",
+        "ownerRole": "owner",
+        "ownerScope": "All workspace resources + ownership transfer",
+        "analystRole": "ai-analyst (custom)",
+        "billingRole": "billing-admin (custom)"
+      },
+      "billing": {
+        "balanceLabel": "Workspace wallet balance",
+        "balanceValue": "4,850 credits",
+        "adapterBadge": "Stripe + mock adapter",
+        "idempotentRef": "op_9f3c2a · idempotent"
+      },
+      "admin": {
+        "header": "Platform Backoffice · Immutable Audit Stream",
+        "triggerLabel": "Audit trigger",
+        "triggerValue": "Append-only",
+        "retentionLabel": "Retention floor",
+        "retentionValue": "30 days min",
+        "exportLabel": "Export format",
+        "exportValue": "CSV / JSON",
+        "auditGrant": "audit.org.credits.grant · org_acme · +1,000 credits",
+        "auditProtected": "protected by <trigger>public.audit_log_immutability_trigger</trigger>"
+      },
+      "storage": {
+        "header": "Private S3/R2 Storage & Knowledge Indexing",
+        "headerBadge": "If-None-Match: * · SVG blocked",
+        "file1Meta": "1.8 MB · 42 halfvec chunks",
+        "file2Meta": "84 KB · 11 halfvec chunks",
+        "cronMeta": "BullMQ cron · expired tokens & logs",
+        "statusIndexed": "indexed",
+        "statusScheduled": "scheduled"
+      }
+    }
+  },
+  "faq": {
+    "headingMuted": "Questions.",
+    "headingMain": "Short answers.",
+    "items": {
+      "whatIs": {
+        "question": "What is {appName}?",
+        "answer": "A TypeScript Turborepo monorepo for shipping multi-tenant B2B AI SaaS. It pairs Next.js 16, a dedicated Hono API on Bun, BullMQ background workers, Mastra AI with hybrid Postgres RAG, Stripe credit-ledger billing, Better Auth dynamic RBAC, and an isolated /admin console with pre-wired rules and hooks for AI coding agents."
+      },
+      "comparison": {
+        "question": "How is it different from ShipFast, supastarter, MakerKit, or Agentic Boilerplate?",
+        "answer": "ShipFast focuses on solo single-tenant MVPs. MakerKit and supastarter focus on traditional B2B CRUD monoliths. Agentic Boilerplate generates a single Next.js CRUD app wired for coding agents. This monorepo ships both the coding-agent layer (rules, skills, MCP, boundary hooks) and the production AI runtime (dedicated Hono API, BullMQ worker, hybrid Postgres RAG with evals, credit wallet ledger, and immutable audit triggers)."
+      },
+      "honoAndBullmq": {
+        "question": "Why run a dedicated Hono API and BullMQ worker alongside Next.js?",
+        "answer": "Long LLM SSE streams, PDF parsing, batched embeddings, and scheduled retention jobs outgrow stateless serverless route handlers. Next.js forwards /api/* through a runtime streaming Route Handler proxy to apps/api with zero 30-second timeouts, while apps/worker handles async indexing, email, Web Push, and daily retention."
+      },
+      "aiSetupContents": {
+        "question": "What is in the AI setup?",
+        "answer": "AGENTS.md and CLAUDE.md, 4 path-scoped workspace rules mirrored across .agents/rules, .claude/rules, and .cursor/rules, 20 stack skills, 2 executable hooks (pre-tool secret/bash protection and post-edit monorepo boundary enforcement), .mcp.json (Context7 + Mastra docs), architecture decision records in docs/DECISIONS.md, and seeded troubleshooting guides in docs/solutions/."
+      },
+      "supportedAgents": {
+        "question": "Which AI coding agents does it work with?",
+        "answer": "Claude Code, Cursor, Windsurf, GitHub Copilot, OpenAI Codex, and Gemini CLI all load their native config files from this repository out of the box."
+      },
+      "tenantIsolation": {
+        "question": "How is tenant isolation enforced for RAG and AI memory?",
+        "answer": "The API populates Mastra RequestContext strictly server-side from the verified organization session; tools never accept organizationId from the LLM. Hybrid RAG queries filter knowledge_documents and knowledge_chunks by organizationId and deleted_at IS NULL in SQL, while Mastra memory is scoped to organizationId:userId in an isolated mastra schema and wiped by cleanupTenantAiMemory() on member or org deletion."
+      },
+      "creditBilling": {
+        "question": "How does credit billing handle refunds and org deletion?",
+        "answer": "Credit packs create immutable billing_order snapshots and append ledger rows to wallet_entry. Refunds post refund_clawback entries and track shortfalls when credits were already spent. billing_order survives user and org deletion via ON DELETE SET NULL for accounting disputes."
+      },
+      "stackFlexibility": {
+        "question": "How flexible is the stack during setup?",
+        "answer": "Setup uses a fixed stack so dynamic RBAC, transactional RAG deletion, row-locked S3 quotas, credit clawbacks, and PostgreSQL audit immutability triggers stay tested together."
+      },
+      "openSource": {
+        "question": "Is it open source?",
+        "answer": "Yes. MIT licensed. Clone the repo, run bun run setup --name \"My App\" --slug my-app, boot Postgres/Redis/MinIO with docker compose up -d, and ship unlimited personal or commercial projects."
+      }
+    }
+  }
+}

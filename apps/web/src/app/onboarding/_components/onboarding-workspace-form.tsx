@@ -7,9 +7,11 @@ import { Label } from "@workspace/ui/components/label";
 import { sanitizeSlug } from "@workspace/ui/lib/utils";
 import { AlertCircle, Building2, Loader2, LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { BrandMark } from "@/components/brand-mark";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "@/lib/auth-client";
 import { useOrganizationMutations } from "@/lib/organization-hooks";
@@ -26,6 +28,7 @@ export function OnboardingWorkspaceForm({
 	userName,
 }: OnboardingWorkspaceFormProps) {
 	const router = useRouter();
+	const t = useTranslations("Onboarding");
 	const nameId = useId();
 	const slugId = useId();
 	const errorId = useId();
@@ -63,15 +66,13 @@ export function OnboardingWorkspaceForm({
 		event.preventDefault();
 		const trimmedName = name.trim();
 		if (!trimmedName) {
-			setErrorMessage("Enter a workspace name to continue.");
+			setErrorMessage(t("errors.nameRequired"));
 			return;
 		}
 
 		const finalSlug = sanitizeSlug(slug.trim() || trimmedName);
 		if (!finalSlug) {
-			setErrorMessage(
-				"Workspace URL slug must contain at least one letter or number."
-			);
+			setErrorMessage(t("errors.slugInvalid"));
 			return;
 		}
 
@@ -79,14 +80,12 @@ export function OnboardingWorkspaceForm({
 
 		try {
 			await createOrganization({ name: trimmedName, slug: finalSlug });
-			toast.success("Workspace created and set as your default");
+			toast.success(t("notices.created"));
 			router.replace(nextPath);
 			router.refresh();
 		} catch (error) {
 			setErrorMessage(
-				error instanceof Error
-					? error.message
-					: "Unable to create workspace. Try a different URL slug."
+				error instanceof Error ? error.message : t("errors.createFailed")
 			);
 		}
 	};
@@ -96,7 +95,7 @@ export function OnboardingWorkspaceForm({
 			setIsSigningOut(true);
 			const res = await signOut();
 			if (res.error) {
-				toast.error(res.error.message || "Failed to sign out");
+				toast.error(res.error.message || t("errors.signOutFailed"));
 				return;
 			}
 			router.replace("/");
@@ -119,8 +118,9 @@ export function OnboardingWorkspaceForm({
 
 					<div className="flex shrink-0 items-center gap-2">
 						<span className="text-muted-foreground hidden max-w-52 truncate text-xs sm:inline">
-							{userEmail}
+							<bdi dir="ltr">{userEmail}</bdi>
 						</span>
+						<LanguageSwitcher />
 						<ThemeToggle />
 						<Button
 							className="gap-1.5"
@@ -130,8 +130,8 @@ export function OnboardingWorkspaceForm({
 							type="button"
 							variant="ghost"
 						>
-							<LogOut aria-hidden="true" className="h-4 w-4" />
-							<span>Sign out</span>
+							<LogOut aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+							<span>{t("header.signOut")}</span>
 						</Button>
 					</div>
 				</div>
@@ -149,12 +149,12 @@ export function OnboardingWorkspaceForm({
 						</div>
 						<div className="space-y-1">
 							<h1 className="text-foreground text-xl font-semibold tracking-tight">
-								Create your workspace
+								{t("card.title")}
 							</h1>
 							<p className="text-muted-foreground text-sm leading-relaxed">
-								Welcome{userName ? `, ${userName}` : ""}. Organizations isolate
-								your AI threads, files, and team access. This workspace will be
-								set active and saved as your default.
+								{userName
+									? t("card.descriptionWithName", { name: userName })
+									: t("card.description")}
 							</p>
 						</div>
 					</div>
@@ -166,7 +166,7 @@ export function OnboardingWorkspaceForm({
 					>
 						<div className="space-y-1.5">
 							<Label className="text-sm font-medium" htmlFor={nameId}>
-								Workspace name
+								{t("form.nameLabel")}
 							</Label>
 							<Input
 								autoComplete="organization"
@@ -176,7 +176,7 @@ export function OnboardingWorkspaceForm({
 								maxLength={80}
 								name="name"
 								onChange={(event) => handleNameChange(event.target.value)}
-								placeholder="e.g. Acme Studio"
+								placeholder={t("form.namePlaceholder")}
 								required
 								value={name}
 							/>
@@ -184,14 +184,17 @@ export function OnboardingWorkspaceForm({
 
 						<div className="space-y-1.5">
 							<Label className="text-sm font-medium" htmlFor={slugId}>
-								Workspace URL slug
+								{t("form.slugLabel")}
 							</Label>
-							<div className="flex items-center overflow-hidden rounded-md border">
-								<span className="bg-muted/40 text-muted-foreground border-r px-3 py-2 font-mono text-xs select-none">
+							<div
+								className="flex items-center overflow-hidden rounded-md border"
+								dir="ltr"
+							>
+								<span className="bg-muted/40 text-muted-foreground border-e px-3 py-2 font-mono text-xs select-none">
 									workspace /
 								</span>
 								<Input
-									aria-label="Workspace URL slug"
+									aria-label={t("form.slugLabel")}
 									autoCapitalize="none"
 									autoCorrect="off"
 									className="border-0 font-mono text-sm shadow-none focus-visible:ring-0"
@@ -200,23 +203,22 @@ export function OnboardingWorkspaceForm({
 									maxLength={80}
 									name="slug"
 									onChange={(event) => handleSlugChange(event.target.value)}
-									placeholder="acme-studio"
+									placeholder={t("form.slugPlaceholder")}
 									spellCheck={false}
 									value={slug}
 								/>
 							</div>
 							<p className="text-muted-foreground text-xs">
-								Lowercase letters, numbers, and hyphens.
-								{normalizedPreviewSlug ? (
-									<>
-										{" "}
-										Saved as{" "}
-										<code className="text-foreground font-mono">
-											{normalizedPreviewSlug}
-										</code>
-										.
-									</>
-								) : null}
+								{normalizedPreviewSlug
+									? t.rich("form.slugHintWithPreview", {
+											code: (chunks) => (
+												<code className="text-foreground font-mono" dir="ltr">
+													{chunks}
+												</code>
+											),
+											slug: normalizedPreviewSlug,
+										})
+									: t("form.slugHint")}
 							</p>
 						</div>
 
@@ -244,20 +246,19 @@ export function OnboardingWorkspaceForm({
 								<>
 									<Loader2
 										aria-hidden="true"
-										className="mr-2 h-4 w-4 animate-spin"
+										className="me-2 h-4 w-4 animate-spin"
 									/>
-									Creating workspace...
+									{t("form.submitting")}
 								</>
 							) : (
-								"Create workspace"
+								t("form.submit")
 							)}
 						</Button>
 					</form>
 				</div>
 
 				<p className="text-muted-foreground mt-5 text-center text-xs leading-relaxed">
-					Waiting on a team invite? Open your invitation link directly to join
-					an existing workspace instead.
+					{t("footer.inviteHint")}
 				</p>
 			</main>
 		</div>
