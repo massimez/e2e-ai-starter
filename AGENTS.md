@@ -35,6 +35,7 @@ This is a Bun workspaces monorepo using Turborepo:
 - **TypeScript Strictness**: Strict mode enabled (`noUncheckedIndexedAccess`, `verbatimModuleSyntax`). Prefer `unknown` over `any`, const assertions (`as const`) for literal tables, and type narrowing over assertions.
 - **Code Style**: Use `const` by default, `let` only when reassigned, never `var`. Prefer `for...of` over `.forEach()`, template literals, optional chaining (`?.`), nullish coalescing (`??`), and early returns to keep nesting shallow.
 - **React & Next.js**: Keep Server and Client boundaries clear. Pass `ref` directly in React 19 (no `forwardRef`). Call hooks unconditionally at the top level with exhaustive dependencies. Use semantic HTML (`<button type="button">`, `<dialog>`), explicit labels, keyboard navigation, and ARIA attributes.
+- In `apps/web` and `packages/ui`, use Tailwind logical utilities (`ms-*`, `me-*`, `ps-*`, `pe-*`, `inset-s-*`, `inset-e-*`, `text-start`, `text-end`) for styles that follow reading direction. Use physical left/right utilities for intentionally fixed positions. Use `rtl:` to mirror direction-dependent icons such as back arrows, and pass the active `dir` to components with direction-aware keyboard navigation.
 - **Error Handling**: Never swallow errors silently. Catch, log with context, and rethrow or return typed error responses.
 - **Naming Conventions**: Prefer kebab-case filenames (`auth-client.ts`, `sign-in.tsx`), PascalCase React components, and `useXxx` hooks.
 - **Security & Data Rules**:
