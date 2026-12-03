@@ -3,13 +3,14 @@
 import { type RefObject, useState } from "react";
 import { resolveSameOriginUrl } from "../../lib/utils";
 import {
+	type AuthErrorLike,
 	type AuthModalClient,
 	formatAuthError,
 	type ViewType,
 } from "./auth-modal-types";
 import type { OtpVerificationProps } from "./otp-verification";
 import type { ResetPasswordOtpProps } from "./reset-password-otp";
-import type defaultTranslations from "./translations.json";
+import defaultTranslations from "./translations.json";
 import type {
 	TurnstileHandle,
 	TurnstileTranslations,
@@ -72,6 +73,10 @@ export function useAuthModalActions({
 	const [twoFactorProps, setTwoFactorProps] =
 		useState<TwoFactorChallengeProps | null>(null);
 
+	const { feedback } = translations;
+	const getAuthErrorMessage = (error: AuthErrorLike, fallback: string) =>
+		formatAuthError(error, fallback, feedback, captchaTranslations);
+
 	const resetCaptcha = () => {
 		if (turnstileSiteKey && turnstileRef.current) {
 			turnstileRef.current.reset();
@@ -97,13 +102,10 @@ export function useAuthModalActions({
 			}
 			const token = await widget.getToken();
 			return { headers: { "x-captcha-response": token } };
-		} catch (error) {
+		} catch {
 			if (isOpenRef.current) {
-				toast.error(
-					error instanceof Error
-						? error.message
-						: captchaTranslations.unavailable
-				);
+				console.error("Could not acquire captcha token");
+				toast.error(captchaTranslations.unavailable);
 			}
 			return null;
 		}
@@ -112,7 +114,7 @@ export function useAuthModalActions({
 	const startTwoFactorChallenge = (onSuccess?: () => Promise<void> | void) => {
 		const twoFactorClient = authClient.twoFactor;
 		if (!twoFactorClient) {
-			toast.error("Two-factor authentication client is not configured.");
+			toast.error(feedback.two_factor_unavailable);
 			return;
 		}
 
@@ -134,10 +136,9 @@ export function useAuthModalActions({
 							trustDevice,
 						});
 						if (res?.error) {
-							const message = formatAuthError(
+							const message = getAuthErrorMessage(
 								res.error,
-								"Invalid backup code",
-								captchaTranslations
+								feedback.invalid_backup_code
 							);
 							toast.error(message);
 							return { error: message };
@@ -151,11 +152,7 @@ export function useAuthModalActions({
 					trustDevice,
 				});
 				if (error) {
-					const message = formatAuthError(
-						error,
-						"Invalid verification code",
-						captchaTranslations
-					);
+					const message = getAuthErrorMessage(error, feedback.invalid_code);
 					toast.error(message);
 					return { error: message };
 				}
@@ -183,9 +180,10 @@ export function useAuthModalActions({
 			title: translations.otpVerification.title,
 			description: translations.otpVerification.description.replace(
 				"{email}",
-				email
+				`\u2066${email}\u2069`
 			),
 			length: 6,
+			locale,
 			translations: translations.otpVerification,
 			onSubmit: async (otp: string) => {
 				const { error } = await authClient.emailOtp.verifyEmail({
@@ -194,10 +192,9 @@ export function useAuthModalActions({
 				});
 
 				if (error) {
-					const message = formatAuthError(
+					const message = getAuthErrorMessage(
 						error,
-						"Verification failed",
-						captchaTranslations
+						feedback.verification_failed
 					);
 					toast.error(message);
 					return { error: message };
@@ -216,10 +213,9 @@ export function useAuthModalActions({
 				);
 				if (signInRes.error) {
 					resetCaptcha();
-					const message = formatAuthError(
+					const message = getAuthErrorMessage(
 						signInRes.error,
-						"Email verified, but automatic sign-in failed. Please sign in manually.",
-						captchaTranslations
+						feedback.automatic_signin_failed
 					);
 					toast.error(message);
 					setView("signIn");
@@ -249,9 +245,7 @@ export function useAuthModalActions({
 				resetCaptcha();
 
 				if (error) {
-					toast.error(
-						formatAuthError(error, "Failed to resend OTP", captchaTranslations)
-					);
+					toast.error(getAuthErrorMessage(error, feedback.resend_failed));
 					return null;
 				}
 
@@ -299,11 +293,7 @@ export function useAuthModalActions({
 						if (otpError) {
 							resetCaptcha();
 							toast.error(
-								formatAuthError(
-									otpError,
-									"Failed to send verification code",
-									captchaTranslations
-								)
+								getAuthErrorMessage(otpError, feedback.send_code_failed)
 							);
 							return;
 						}
@@ -315,13 +305,7 @@ export function useAuthModalActions({
 						});
 					} else {
 						resetCaptcha();
-						toast.error(
-							formatAuthError(
-								ctx.error,
-								"Failed to sign in",
-								captchaTranslations
-							)
-						);
+						toast.error(getAuthErrorMessage(ctx.error, feedback.signin_failed));
 					}
 				},
 			}
@@ -342,11 +326,7 @@ export function useAuthModalActions({
 			{
 				onError: (ctx) => {
 					toast.error(
-						formatAuthError(
-							ctx.error,
-							"Social authentication failed",
-							captchaTranslations
-						)
+						getAuthErrorMessage(ctx.error, feedback.social_signin_failed)
 					);
 				},
 			}
@@ -373,7 +353,9 @@ export function useAuthModalActions({
 				firstName: trimmedFirst,
 				lastName: trimmedLast,
 				name: `${trimmedFirst} ${trimmedLast}`,
-				...(locale ? { locale } : {}),
+				...(locale && Object.hasOwn(defaultTranslations, locale)
+					? { locale }
+					: {}),
 			},
 			{
 				...captchaOptions,
@@ -387,13 +369,7 @@ export function useAuthModalActions({
 				},
 				onError: (ctx) => {
 					resetCaptcha();
-					toast.error(
-						formatAuthError(
-							ctx.error,
-							"Failed to create account",
-							captchaTranslations
-						)
-					);
+					toast.error(getAuthErrorMessage(ctx.error, feedback.signup_failed));
 				},
 			}
 		);
@@ -412,9 +388,7 @@ export function useAuthModalActions({
 
 		if (error) {
 			resetCaptcha();
-			toast.error(
-				formatAuthError(error, "Failed to send reset code", captchaTranslations)
-			);
+			toast.error(getAuthErrorMessage(error, feedback.send_reset_failed));
 			return;
 		}
 
@@ -435,13 +409,7 @@ export function useAuthModalActions({
 				});
 
 				if (resetError) {
-					toast.error(
-						formatAuthError(
-							resetError,
-							"Failed to reset password",
-							captchaTranslations
-						)
-					);
+					toast.error(getAuthErrorMessage(resetError, feedback.reset_failed));
 					return;
 				}
 
@@ -462,13 +430,7 @@ export function useAuthModalActions({
 				);
 				resetCaptcha();
 				if (resendError) {
-					toast.error(
-						formatAuthError(
-							resendError,
-							"Failed to resend OTP",
-							captchaTranslations
-						)
-					);
+					toast.error(getAuthErrorMessage(resendError, feedback.resend_failed));
 				} else {
 					toast.success(translations.notifications.otp_resent);
 				}

@@ -18,12 +18,14 @@ export interface OTPInputProps {
 	"aria-invalid"?: boolean;
 	className?: string;
 	disabled?: boolean;
+	groupLabel?: string;
 	inputClassName?: string;
 	numInputs?: number;
 	onChange: (otp: string) => void;
 	onComplete?: (otp: string) => void;
 	renderMiddleSeparator?: boolean;
 	shouldAutoFocus?: boolean;
+	slotLabel?: string;
 	value?: string;
 }
 
@@ -51,12 +53,14 @@ export default function OTPInput({
 	"aria-invalid": ariaInvalid,
 	className,
 	disabled = false,
+	groupLabel = "OTP Input",
 	inputClassName,
 	numInputs = 6,
 	onChange,
 	onComplete,
 	renderMiddleSeparator = false,
 	shouldAutoFocus = false,
+	slotLabel = "OTP input {index} of {total}",
 	value = "",
 }: OTPInputProps) {
 	const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
@@ -209,19 +213,22 @@ export default function OTPInput({
 
 	return (
 		<fieldset
-			aria-label="OTP Input"
+			aria-label={groupLabel}
 			className={cn(
 				"flex items-center gap-1.5",
 				disabled && "pointer-events-none opacity-50",
 				className
 			)}
+			dir="ltr"
 		>
 			{slots.map((slotIndex) => (
 				<Fragment key={slotIndex}>
 					<Input
 						aria-describedby={ariaDescribedBy}
 						aria-invalid={ariaInvalid}
-						aria-label={`OTP input ${slotIndex + 1} of ${numInputs}`}
+						aria-label={slotLabel
+							.replace("{index}", String(slotIndex + 1))
+							.replace("{total}", String(numInputs))}
 						autoComplete={slotIndex === 0 ? "one-time-code" : "off"}
 						className={cn(
 							"text-center",

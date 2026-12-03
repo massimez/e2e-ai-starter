@@ -34,9 +34,51 @@ export interface NotificationItem {
 	title: string;
 }
 
+export interface NotificationCenterLabels {
+	categories?: Partial<Record<string, string>>;
+	emptyDescription: string;
+	emptyTitle: string;
+	loadError: string;
+	loading: string;
+	markAllAsRead: string;
+	markAllAsReadError: string;
+	markAsReadAriaLabel: string;
+	markAsReadError: string;
+	openNotificationsAriaLabel: string;
+	retry: string;
+	title: string;
+	viewDetails: string;
+	viewSettings: string;
+}
+
+const DEFAULT_NOTIFICATION_CENTER_LABELS: NotificationCenterLabels = {
+	categories: {
+		billing: "billing",
+		project: "project",
+		security: "security",
+		system: "system",
+		team: "team",
+	},
+	emptyDescription: "No notifications to display",
+	emptyTitle: "All caught up!",
+	loadError: "Unable to load notifications.",
+	loading: "Loading notifications...",
+	markAllAsRead: "Mark all as read",
+	markAllAsReadError: "Failed to mark all notifications as read.",
+	markAsReadAriaLabel: "Mark as read",
+	markAsReadError: "Failed to mark notification as read.",
+	openNotificationsAriaLabel: "Open notifications",
+	retry: "Retry",
+	title: "Notifications",
+	viewDetails: "View details",
+	viewSettings: "View notification settings",
+};
+
 export interface NotificationCenterProps {
 	apiUrl?: string;
+	dir?: "ltr" | "rtl";
 	enabled?: boolean;
+	labels?: Partial<NotificationCenterLabels>;
 	onNavigate?: (path: string) => void;
 }
 
@@ -53,9 +95,20 @@ function getNotificationLink(item: NotificationItem): string | null {
 
 export function NotificationCenter({
 	apiUrl = "",
+	dir,
 	enabled = true,
+	labels: labelsProp,
 	onNavigate,
 }: NotificationCenterProps) {
+	const labels: NotificationCenterLabels = {
+		...DEFAULT_NOTIFICATION_CENTER_LABELS,
+		...labelsProp,
+		categories: {
+			...DEFAULT_NOTIFICATION_CENTER_LABELS.categories,
+			...labelsProp?.categories,
+		},
+	};
+	const loadErrorLabel = labels.loadError;
 	const [unreadCount, setUnreadCount] = useState<number>(0);
 	const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 	const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -132,7 +185,7 @@ export function NotificationCenter({
 				signal: controller.signal,
 			});
 			if (!res.ok) {
-				setErrorMessage("Unable to load notifications.");
+				setErrorMessage(loadErrorLabel);
 				return;
 			}
 			const json = (await res.json()) as {
@@ -147,14 +200,14 @@ export function NotificationCenter({
 			if (error instanceof DOMException && error.name === "AbortError") {
 				return;
 			}
-			setErrorMessage("Unable to load notifications.");
+			setErrorMessage(loadErrorLabel);
 		} finally {
 			if (abortControllerRef.current === controller) {
 				abortControllerRef.current = null;
 				setIsLoading(false);
 			}
 		}
-	}, [apiUrl, enabled]);
+	}, [apiUrl, enabled, loadErrorLabel]);
 
 	useEffect(() => {
 		if (!enabled) {
@@ -204,7 +257,7 @@ export function NotificationCenter({
 				method: "PATCH",
 			});
 			if (!res.ok) {
-				setErrorMessage("Failed to mark notification as read.");
+				setErrorMessage(labels.markAsReadError);
 				return;
 			}
 			let decremented = false;
@@ -221,7 +274,7 @@ export function NotificationCenter({
 				setUnreadCount((c) => Math.max(0, c - 1));
 			}
 		} catch {
-			setErrorMessage("Failed to mark notification as read.");
+			setErrorMessage(labels.markAsReadError);
 		} finally {
 			markingReadIdsRef.current.delete(id);
 		}
@@ -234,13 +287,13 @@ export function NotificationCenter({
 				method: "PATCH",
 			});
 			if (!res.ok) {
-				setErrorMessage("Failed to mark all notifications as read.");
+				setErrorMessage(labels.markAllAsReadError);
 				return;
 			}
 			setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
 			setUnreadCount(0);
 		} catch {
-			setErrorMessage("Failed to mark all notifications as read.");
+			setErrorMessage(labels.markAllAsReadError);
 		}
 	};
 
@@ -264,8 +317,8 @@ export function NotificationCenter({
 		if (isLoading && notifications.length === 0) {
 			return (
 				<div className="text-muted-foreground flex items-center justify-center py-8 text-sm">
-					<Loader2 className="text-primary mr-2 h-4 w-4 animate-spin" />
-					Loading notifications...
+					<Loader2 className="text-primary me-2 h-4 w-4 animate-spin" />
+					{labels.loading}
 				</div>
 			);
 		}
@@ -281,7 +334,7 @@ export function NotificationCenter({
 						type="button"
 						variant="outline"
 					>
-						Retry
+						{labels.retry}
 					</Button>
 				</div>
 			);
@@ -291,8 +344,8 @@ export function NotificationCenter({
 			return (
 				<div className="text-muted-foreground flex flex-col items-center justify-center py-8 text-center">
 					<Inbox className="text-muted-foreground/50 mb-2 h-8 w-8" />
-					<p className="text-sm font-medium">All caught up!</p>
-					<p className="text-xs">No notifications to display</p>
+					<p className="text-sm font-medium">{labels.emptyTitle}</p>
+					<p className="text-xs">{labels.emptyDescription}</p>
 				</div>
 			);
 		}
@@ -309,7 +362,7 @@ export function NotificationCenter({
 					key={n.id}
 				>
 					<DropdownMenuItem
-						className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-md p-2 text-left"
+						className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-md p-2 text-start"
 						onSelect={() => {
 							if (!n.isRead) {
 								void handleMarkAsRead(n.id);
@@ -324,7 +377,7 @@ export function NotificationCenter({
 								className="h-4 px-1.5 text-[10px] font-medium tracking-wide uppercase"
 								variant={getCategoryBadgeVariant(n.category)}
 							>
-								{n.category}
+								{labels.categories?.[n.category] ?? n.category}
 							</Badge>
 							<span
 								className={`truncate text-sm leading-none font-medium ${
@@ -343,14 +396,15 @@ export function NotificationCenter({
 
 						{safeLink ? (
 							<span className="text-primary inline-flex items-center text-[11px] hover:underline">
-								View details <ExternalLink className="ml-1 h-2.5 w-2.5" />
+								{labels.viewDetails}{" "}
+								<ExternalLink className="ms-1 h-2.5 w-2.5 rtl:-scale-x-100" />
 							</span>
 						) : null}
 					</DropdownMenuItem>
 
 					{!n.isRead && (
 						<Button
-							aria-label="Mark as read"
+							aria-label={labels.markAsReadAriaLabel}
 							className="text-muted-foreground hover:text-foreground mt-1 size-8 shrink-0 p-0"
 							onClick={() => void handleMarkAsRead(n.id)}
 							size="sm"
@@ -366,10 +420,10 @@ export function NotificationCenter({
 	};
 
 	return (
-		<DropdownMenu onOpenChange={handleOpenChange} open={isOpen}>
+		<DropdownMenu dir={dir} onOpenChange={handleOpenChange} open={isOpen}>
 			<DropdownMenuTrigger asChild>
 				<Button
-					aria-label="Open notifications"
+					aria-label={labels.openNotificationsAriaLabel}
 					className="relative h-9 w-9 rounded-lg"
 					size="sm"
 					type="button"
@@ -377,7 +431,7 @@ export function NotificationCenter({
 				>
 					<Bell className="h-4 w-4" />
 					{unreadCount > 0 ? (
-						<span className="bg-primary text-primary-foreground absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-bold">
+						<span className="bg-primary text-primary-foreground absolute -inset-e-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-bold">
 							{unreadCount > 9 ? "9+" : String(unreadCount)}
 						</span>
 					) : null}
@@ -391,7 +445,7 @@ export function NotificationCenter({
 			>
 				<div className="flex items-center justify-between border-b px-4 py-3">
 					<DropdownMenuLabel className="p-0 text-sm font-semibold">
-						Notifications
+						{labels.title}
 					</DropdownMenuLabel>
 					{unreadCount > 0 && (
 						<Button
@@ -400,8 +454,8 @@ export function NotificationCenter({
 							type="button"
 							variant="ghost"
 						>
-							<CheckCheck className="mr-1 h-3.5 w-3.5" />
-							Mark all as read
+							<CheckCheck className="me-1 h-3.5 w-3.5" />
+							{labels.markAllAsRead}
 						</Button>
 					)}
 				</div>
@@ -425,7 +479,7 @@ export function NotificationCenter({
 						className="w-full cursor-pointer justify-center text-xs font-medium"
 						onSelect={() => navigateTo("/dashboard/settings/notifications")}
 					>
-						View notification settings
+						{labels.viewSettings}
 					</DropdownMenuItem>
 				</div>
 			</DropdownMenuContent>

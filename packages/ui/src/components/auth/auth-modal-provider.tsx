@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent } from "../dialog";
+import { AuthFeedbackContext } from "./auth-feedback";
 import {
 	type AuthModalProviderProps,
 	getLocaleTranslations,
@@ -184,25 +185,30 @@ export function AuthModalProvider({
 	};
 
 	return (
-		<Dialog onOpenChange={handleOpenChange} open={open}>
-			<DialogContent className="flex h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:h-auto sm:w-full sm:max-w-125 sm:rounded-lg sm:p-8">
-				{/* Back Button - Only on mobile */}
-				<button
-					aria-label="Go back"
-					className="hover:bg-accent focus-visible:ring-ring absolute inset-s-3 top-3 z-10 inline-flex size-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden sm:hidden"
-					onClick={handleBack}
-					type="button"
+		<AuthFeedbackContext value={translations.feedback}>
+			<Dialog onOpenChange={handleOpenChange} open={open}>
+				<DialogContent
+					className="flex h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:h-auto sm:w-full sm:max-w-125 sm:rounded-lg sm:p-8"
+					closeLabel={translations.feedback.close}
 				>
-					<ArrowLeft aria-hidden="true" className="h-5 w-5 rtl:rotate-180" />
-				</button>
+					{/* Back Button - Only on mobile */}
+					<button
+						aria-label={translations.feedback.back}
+						className="hover:bg-accent focus-visible:ring-ring absolute inset-s-3 top-3 z-10 inline-flex size-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden sm:hidden"
+						onClick={handleBack}
+						type="button"
+					>
+						<ArrowLeft aria-hidden="true" className="h-5 w-5 rtl:rotate-180" />
+					</button>
 
-				{/* Content Container with scroll on mobile */}
-				<div className="flex flex-1 items-center justify-center overflow-y-auto p-6 sm:block sm:overflow-visible sm:p-0">
-					<div className="w-full max-w-md sm:max-w-none">
-						{renderActiveView()}
+					{/* Content Container with scroll on mobile */}
+					<div className="flex flex-1 items-center justify-center overflow-y-auto p-6 sm:block sm:overflow-visible sm:p-0">
+						<div className="w-full max-w-md sm:max-w-none">
+							{renderActiveView()}
+						</div>
 					</div>
-				</div>
-			</DialogContent>
-		</Dialog>
+				</DialogContent>
+			</Dialog>
+		</AuthFeedbackContext>
 	);
 }

@@ -49,9 +49,11 @@ function DialogOverlay({
 function DialogContent({
 	className,
 	children,
+	closeLabel = "Close",
 	showCloseButton = true,
 	...props
 }: React.ComponentProps<typeof Content> & {
+	closeLabel?: string;
 	showCloseButton?: boolean;
 }) {
 	return (
@@ -72,7 +74,7 @@ function DialogContent({
 						data-slot="dialog-close"
 					>
 						<XIcon aria-hidden="true" />
-						<span className="sr-only">Close</span>
+						<span className="sr-only">{closeLabel}</span>
 					</Close>
 				) : null}
 			</Content>

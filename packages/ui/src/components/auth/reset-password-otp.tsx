@@ -8,6 +8,7 @@ import {
 } from "@workspace/ui/components/dialog";
 import OtpInput from "@workspace/ui/components/inputs/otp";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { useAuthFeedback } from "./auth-feedback";
 import {
 	AuthFormError,
 	AuthSubmitButton,
@@ -35,6 +36,7 @@ export const ResetPasswordOtp = ({
 	translations,
 }: ResetPasswordOtpProps) => {
 	const newPasswordId = useId();
+	const feedback = useAuthFeedback();
 	const errorId = useId();
 	const otpContainerRef = useRef<HTMLDivElement>(null);
 	const newPasswordRef = useRef<HTMLInputElement>(null);
@@ -55,13 +57,13 @@ export const ResetPasswordOtp = ({
 	const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		if (otp.length !== 6) {
-			setFormError("Please enter the 6-digit verification code.");
+			setFormError(feedback.otp_required);
 			setErrorField("otp");
 			otpContainerRef.current?.querySelector("input")?.focus();
 			return;
 		}
 		if (newPassword.length < 8) {
-			setFormError("Password must be at least 8 characters.");
+			setFormError(feedback.password_too_short);
 			setErrorField("password");
 			newPasswordRef.current?.focus();
 			return;
@@ -93,7 +95,7 @@ export const ResetPasswordOtp = ({
 					{translations.title}
 				</DialogTitle>
 				<DialogDescription className="text-muted-foreground text-sm">
-					{translations.description.replace("{email}", email)}
+					{translations.description.replace("{email}", `\u2066${email}\u2069`)}
 				</DialogDescription>
 			</DialogHeader>
 
@@ -106,12 +108,14 @@ export const ResetPasswordOtp = ({
 						<OtpInput
 							aria-describedby={errorField === "otp" ? errorId : undefined}
 							aria-invalid={errorField === "otp" ? true : undefined}
+							groupLabel={feedback.otp_label}
 							inputClassName="h-12"
 							numInputs={6}
 							onChange={(nextOtp) => {
 								setOtp(nextOtp);
 								clearError();
 							}}
+							slotLabel={feedback.otp_digit}
 							value={otp}
 						/>
 					</div>

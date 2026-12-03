@@ -9,6 +9,7 @@ import {
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { useAuthFeedback } from "./auth-feedback";
 import {
 	AuthFormError,
 	AuthSubmitButton,
@@ -40,6 +41,7 @@ export const SignUp = ({
 	const firstNameId = useId();
 	const lastNameId = useId();
 	const emailId = useId();
+	const feedback = useAuthFeedback();
 	const passwordId = useId();
 	const errorId = useId();
 	const firstNameRef = useRef<HTMLInputElement>(null);
@@ -71,25 +73,25 @@ export const SignUp = ({
 		const trimmedEmail = email.trim();
 
 		if (!trimmedFirst) {
-			setFormError("First and last name are required.");
+			setFormError(feedback.name_required);
 			setErrorField("firstName");
 			firstNameRef.current?.focus();
 			return;
 		}
 		if (!trimmedLast) {
-			setFormError("First and last name are required.");
+			setFormError(feedback.name_required);
 			setErrorField("lastName");
 			lastNameRef.current?.focus();
 			return;
 		}
 		if (!EMAIL_PATTERN.test(trimmedEmail)) {
-			setFormError("Please enter a valid email address.");
+			setFormError(feedback.invalid_email);
 			setErrorField("email");
 			emailRef.current?.focus();
 			return;
 		}
 		if (password.length < 8) {
-			setFormError("Password must be at least 8 characters.");
+			setFormError(feedback.password_too_short);
 			setErrorField("password");
 			passwordRef.current?.focus();
 			return;
@@ -198,6 +200,7 @@ export const SignUp = ({
 						aria-invalid={errorField === "email" ? true : undefined}
 						autoComplete="email"
 						className="h-12"
+						dir="ltr"
 						id={emailId}
 						onChange={(e) => {
 							setEmail(e.target.value);

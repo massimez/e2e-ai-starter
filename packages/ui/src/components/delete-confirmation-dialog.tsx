@@ -18,23 +18,29 @@ import type * as React from "react";
 import { useId, useState } from "react";
 
 export interface DeleteConfirmationDialogProps {
+	cancelLabel?: string;
 	children?: React.ReactNode;
 	confirmationKeyword?: string;
+	confirmationPrompt?: React.ReactNode;
 	confirmLabel?: string;
 	description?: string;
 	disabled?: boolean;
 	onConfirm: () => void | Promise<void>;
 	onOpenChange?: (open: boolean) => void;
 	open?: boolean;
+	processingLabel?: string;
 	title?: string;
 }
 
 export function DeleteConfirmationDialog({
 	onConfirm,
+	cancelLabel = "Cancel",
+	processingLabel = "Processing...",
 	title = "Are you absolutely sure?",
 	description = "This action cannot be undone. This will permanently delete the item.",
 	confirmLabel = "Delete",
 	confirmationKeyword,
+	confirmationPrompt,
 	children,
 	disabled,
 	open,
@@ -102,11 +108,15 @@ export function DeleteConfirmationDialog({
 				{confirmationKeyword ? (
 					<div className="space-y-2 py-2">
 						<Label className="text-muted-foreground text-xs" htmlFor={inputId}>
-							Please type{" "}
-							<span className="text-foreground font-semibold">
-								{confirmationKeyword}
-							</span>{" "}
-							to confirm:
+							{confirmationPrompt ?? (
+								<>
+									Please type{" "}
+									<span className="text-foreground font-semibold">
+										{confirmationKeyword}
+									</span>{" "}
+									to confirm:
+								</>
+							)}
 						</Label>
 						<Input
 							autoFocus
@@ -124,7 +134,7 @@ export function DeleteConfirmationDialog({
 						disabled={isConfirming}
 						onClick={() => handleOpenChange(false)}
 					>
-						Cancel
+						{cancelLabel}
 					</AlertDialogCancel>
 					<Button
 						disabled={disabled || !canConfirm || isConfirming}
@@ -136,8 +146,8 @@ export function DeleteConfirmationDialog({
 					>
 						{isConfirming ? (
 							<>
-								<Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-								Processing...
+								<Loader2 className="me-1.5 h-4 w-4 animate-spin" />
+								{processingLabel}
 							</>
 						) : (
 							confirmLabel

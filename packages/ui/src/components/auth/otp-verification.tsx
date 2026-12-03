@@ -15,11 +15,19 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useAuthFeedback } from "./auth-feedback";
 import type defaultTranslations from "./translations.json";
 
 export interface OtpVerificationSubmitResult {
 	error?: string;
 }
+
+export type OtpVerificationTranslations =
+	typeof defaultTranslations.en.otpVerification & {
+		attempts_remaining_few?: string;
+		attempts_remaining_many?: string;
+		attempts_remaining_two?: string;
+	};
 
 export interface OtpVerificationProps {
 	autoSubmit?: boolean;
@@ -28,6 +36,7 @@ export interface OtpVerificationProps {
 	isLoading?: boolean;
 	isResending?: boolean;
 	length?: number;
+	locale?: string;
 	maxResendAttempts?: number;
 	onComplete?: (
 		otp: string
@@ -50,7 +59,7 @@ export interface OtpVerificationProps {
 		| undefined;
 	resendTimeoutDuration?: number;
 	title?: string;
-	translations: typeof defaultTranslations.en.otpVerification;
+	translations: OtpVerificationTranslations;
 }
 
 export const OtpVerification = ({
@@ -58,6 +67,7 @@ export const OtpVerification = ({
 	title,
 	description,
 	length = 6,
+	locale,
 	onComplete,
 	onSubmit,
 	onResend,
@@ -70,6 +80,7 @@ export const OtpVerification = ({
 	autoSubmit = true,
 }: OtpVerificationProps) => {
 	const errorId = useId();
+	const feedback = useAuthFeedback();
 	const otpContainerRef = useRef<HTMLDivElement>(null);
 	const [otp, setOtp] = useState("");
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -132,19 +143,16 @@ export const OtpVerification = ({
 						requestAnimationFrame(() => focusFirstOtpInput());
 					}
 				}
-			} catch (error) {
-				setErrorMessage(
-					error instanceof Error
-						? error.message
-						: "Verification failed. Please try again."
-				);
+			} catch {
+				console.error("OTP verification request failed");
+				setErrorMessage(feedback.verification_failed);
 				setOtp("");
 				requestAnimationFrame(() => focusFirstOtpInput());
 			} finally {
 				setInternalLoading(false);
 			}
 		},
-		[focusFirstOtpInput, onComplete, onSubmit]
+		[feedback.verification_failed, focusFirstOtpInput, onComplete, onSubmit]
 	);
 
 	const handleOtpChange = async (value: string) => {
@@ -217,12 +225,23 @@ export const OtpVerification = ({
 		if (maxResendAttempts && resendAttempts > 0) {
 			const remaining = maxResendAttempts - resendAttempts;
 			if (remaining > 0) {
+				let category: Intl.LDMLPluralRule;
+				try {
+					category = new Intl.PluralRules(locale || "en").select(remaining);
+				} catch {
+					category = new Intl.PluralRules("en").select(remaining);
+				}
+				const pluralTemplates: Partial<Record<Intl.LDMLPluralRule, string>> = {
+					few: translations.attempts_remaining_few,
+					many: translations.attempts_remaining_many,
+					one: translations.attempts_remaining_one,
+					other: translations.attempts_remaining_other,
+					two: translations.attempts_remaining_two,
+				};
 				const template =
-					remaining === 1
-						? (translations.attempts_remaining_one ??
-							translations.attempts_remaining)
-						: (translations.attempts_remaining_other ??
-							translations.attempts_remaining);
+					pluralTemplates[category] ??
+					translations.attempts_remaining_other ??
+					translations.attempts_remaining;
 				return template.replace("{count}", remaining.toString());
 			}
 			return translations.no_attempts;
@@ -253,11 +272,13 @@ export const OtpVerification = ({
 						aria-describedby={errorMessage ? errorId : undefined}
 						aria-invalid={errorMessage ? true : undefined}
 						className="gap-1"
+						groupLabel={feedback.otp_label}
 						inputClassName="h-14 w-10 text-xl font-semibold md:w-12 md:text-3xl"
 						numInputs={length}
 						onChange={handleOtpChange}
 						renderMiddleSeparator
 						shouldAutoFocus
+						slotLabel={feedback.otp_digit}
 						value={otp}
 					/>
 				</div>
