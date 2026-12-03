@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { localeSchema } from "./locales";
 
 export const EMAIL_QUEUE_NAME = "email-queue";
 export const KNOWLEDGE_INDEX_QUEUE_NAME = "knowledge-index-queue";
@@ -49,7 +50,10 @@ const httpUrlSchema = z
 		}
 	}, "URL must use http or https protocol");
 
+const optionalJobLocaleSchema = localeSchema.optional().catch(undefined);
+
 export const verificationOtpEmailSchema = z.object({
+	locale: optionalJobLocaleSchema,
 	payload: z.object({
 		code: z.string().trim().min(1).max(32),
 		type: z.string().trim().min(1).max(64).default("verification"),
@@ -60,6 +64,7 @@ export const verificationOtpEmailSchema = z.object({
 });
 
 export const welcomeEmailSchema = z.object({
+	locale: optionalJobLocaleSchema,
 	payload: z.object({
 		name: z.string().trim().max(120).optional(),
 	}),
@@ -69,6 +74,7 @@ export const welcomeEmailSchema = z.object({
 });
 
 export const resetPasswordEmailSchema = z.object({
+	locale: optionalJobLocaleSchema,
 	payload: z
 		.object({
 			link: httpUrlSchema.optional(),
@@ -84,6 +90,7 @@ export const resetPasswordEmailSchema = z.object({
 });
 
 export const invitationEmailSchema = z.object({
+	locale: optionalJobLocaleSchema,
 	payload: z
 		.object({
 			inviterName: z.string().trim().max(120).optional(),
