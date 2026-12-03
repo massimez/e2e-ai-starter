@@ -1,5 +1,12 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { DEFAULT_LOCALE, LOCALE_COOKIE } from "./i18n/locales";
+import {
+	buildLocalizedPath,
+	getLocaleFromPathname,
+	resolvePreferredLocale,
+	URL_LOCALE_HEADER,
+} from "./i18n/routing";
 import { SESSION_COOKIE_NAMES } from "./lib/session-cookie";
 
 function extractOrigin(rawUrl: string | undefined): string | null {
@@ -107,13 +114,52 @@ export function proxy(request: NextRequest) {
 		nonce,
 		process.env.NODE_ENV === "production"
 	);
+	const preferredLocale = resolvePreferredLocale({
+		acceptLanguage: request.headers.get("accept-language"),
+		cookieLocale: request.cookies.get(LOCALE_COOKIE)?.value,
+	});
+
+	const { pathname, search } = request.nextUrl;
 
 	if (
-		isProtectedRoute(request.nextUrl.pathname) &&
-		!hasSessionCookie(request)
+		pathname === `/${DEFAULT_LOCALE}` ||
+		pathname.startsWith(`/${DEFAULT_LOCALE}/`)
 	) {
-		const targetPath = `${request.nextUrl.pathname}${request.nextUrl.search}`;
-		const signInUrl = new URL("/", request.url);
+		const strippedPath = pathname.slice(DEFAULT_LOCALE.length + 1) || "/";
+		const canonicalUrl = new URL(`${strippedPath}${search}`, request.url);
+		const response = NextResponse.redirect(canonicalUrl, 308);
+		response.headers.set("Content-Security-Policy", cspHeader);
+		return response;
+	}
+
+	if (pathname === "/") {
+		if (preferredLocale !== DEFAULT_LOCALE) {
+			const localizedUrl = new URL(`/${preferredLocale}${search}`, request.url);
+			const response = NextResponse.redirect(localizedUrl);
+			response.headers.set("Content-Security-Policy", cspHeader);
+			response.headers.set("Vary", "Accept-Language, Cookie");
+			return response;
+		}
+
+		const requestHeaders = new Headers(request.headers);
+		requestHeaders.set("x-nonce", nonce);
+		requestHeaders.set("Content-Security-Policy", cspHeader);
+		requestHeaders.set(URL_LOCALE_HEADER, DEFAULT_LOCALE);
+
+		const rewriteUrl = new URL(`/${DEFAULT_LOCALE}${search}`, request.url);
+		const response = NextResponse.rewrite(rewriteUrl, {
+			request: {
+				headers: requestHeaders,
+			},
+		});
+		response.headers.set("Content-Security-Policy", cspHeader);
+		response.headers.set("Vary", "Accept-Language, Cookie");
+		return response;
+	}
+
+	if (isProtectedRoute(pathname) && !hasSessionCookie(request)) {
+		const targetPath = `${pathname}${search}`;
+		const signInUrl = new URL(buildLocalizedPath(preferredLocale), request.url);
 		signInUrl.searchParams.set("auth", "signin");
 		signInUrl.searchParams.set("callbackUrl", targetPath);
 		const response = NextResponse.redirect(signInUrl);
@@ -125,6 +171,12 @@ export function proxy(request: NextRequest) {
 	const requestHeaders = new Headers(request.headers);
 	requestHeaders.set("x-nonce", nonce);
 	requestHeaders.set("Content-Security-Policy", cspHeader);
+	requestHeaders.delete(URL_LOCALE_HEADER);
+
+	const urlLocale = getLocaleFromPathname(pathname);
+	if (urlLocale) {
+		requestHeaders.set(URL_LOCALE_HEADER, urlLocale);
+	}
 
 	const response = NextResponse.next({
 		request: {

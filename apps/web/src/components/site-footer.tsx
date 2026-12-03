@@ -1,8 +1,9 @@
 import { APP_CONFIG } from "@workspace/shared/config";
 import { GitHubIcon } from "@workspace/ui/components/icons/brands";
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { BrandMark } from "@/components/brand-mark";
+import { buildLocalizedPath } from "@/i18n/routing";
 
 const FOOTER_COLUMNS = [
 	{
@@ -40,7 +41,13 @@ const FOOTER_COLUMNS = [
 ] as const;
 
 export async function SiteFooter() {
-	const t = await getTranslations("Shell");
+	const [locale, t] = await Promise.all([
+		getLocale(),
+		getTranslations("Shell"),
+	]);
+	const homeHref = buildLocalizedPath(locale);
+	const resolveFooterHref = (href: string) =>
+		href.startsWith("/#") ? `${homeHref}${href.slice(1)}` : href;
 
 	return (
 		<footer className="border-border/70 bg-muted/20 text-muted-foreground w-full border-t">
@@ -49,7 +56,7 @@ export async function SiteFooter() {
 					<div className="max-w-xs space-y-3">
 						<Link
 							className="text-foreground focus-visible:ring-ring inline-flex items-center gap-2 rounded-sm text-sm font-semibold tracking-tight focus-visible:ring-2 focus-visible:outline-none"
-							href="/"
+							href={homeHref}
 						>
 							<BrandMark />
 							<span>{APP_CONFIG.name}</span>
@@ -73,7 +80,7 @@ export async function SiteFooter() {
 										<li key={link.href}>
 											<Link
 												className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
-												href={link.href}
+												href={resolveFooterHref(link.href)}
 											>
 												{t(link.labelKey)}
 											</Link>

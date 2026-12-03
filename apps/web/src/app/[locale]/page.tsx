@@ -3,6 +3,9 @@ import { ArrowRight, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { hasLocale } from "next-intl";
+import { setRequestLocale } from "next-intl/server";
 import { AgentSetupViewer } from "@/app/_components/agent-setup-viewer";
 import { BuiltInShowcase } from "@/app/_components/built-in-showcase";
 import { HeroPillCta } from "@/app/_components/hero-pill-cta";
@@ -10,24 +13,56 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { publicWebEnv } from "@/env";
 import { IntlScope } from "@/i18n/intl-scope";
+import { type AppLocale, DEFAULT_LOCALE, LOCALES } from "@/i18n/locales";
+import { buildLocalizedPath } from "@/i18n/routing";
 import { getScopedTranslations } from "@/i18n/server";
 
-export async function generateMetadata(): Promise<Metadata> {
+const OPEN_GRAPH_LOCALES = {
+	ar: "ar_AR",
+	en: "en_US",
+	fr: "fr_FR",
+} satisfies Record<AppLocale, string>;
+
+export function generateStaticParams() {
+	return LOCALES.map((locale) => ({ locale }));
+}
+
+export async function generateMetadata({
+	params,
+}: {
+	params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+	const { locale } = await params;
+	if (!hasLocale(LOCALES, locale)) {
+		notFound();
+	}
+	setRequestLocale(locale);
+
 	const t = await getScopedTranslations("Home.metadata");
 	const title = t("title", { appName: APP_CONFIG.name });
 	const description = t("description");
+	const canonicalPath = buildLocalizedPath(locale);
+	const languageAlternates = Object.fromEntries([
+		...LOCALES.map((item) => [item, buildLocalizedPath(item)]),
+		["x-default", buildLocalizedPath(DEFAULT_LOCALE)],
+	]);
 
 	return {
 		alternates: {
-			canonical: "/",
+			canonical: canonicalPath,
+			languages: languageAlternates,
 		},
 		description,
 		openGraph: {
+			alternateLocale: LOCALES.filter((item) => item !== locale).map(
+				(item) => OPEN_GRAPH_LOCALES[item]
+			),
 			description,
+			locale: OPEN_GRAPH_LOCALES[locale],
 			siteName: APP_CONFIG.name,
 			title,
 			type: "website",
-			url: "/",
+			url: canonicalPath,
 		},
 		title: {
 			absolute: title,
@@ -60,7 +95,17 @@ const FAQ_ITEM_KEYS = [
 	"openSource",
 ] as const;
 
-export default async function HomePage() {
+export default async function HomePage({
+	params,
+}: {
+	params: Promise<{ locale: string }>;
+}) {
+	const { locale } = await params;
+	if (!hasLocale(LOCALES, locale)) {
+		notFound();
+	}
+	setRequestLocale(locale);
+
 	const [t, requestHeaders] = await Promise.all([
 		getScopedTranslations("Home"),
 		headers(),
@@ -68,8 +113,9 @@ export default async function HomePage() {
 	const website = {
 		"@context": "https://schema.org",
 		"@type": "WebSite",
+		inLanguage: locale,
 		name: APP_CONFIG.name,
-		url: new URL("/", publicWebEnv.appUrl).href,
+		url: new URL(buildLocalizedPath(locale), publicWebEnv.appUrl).href,
 	};
 
 	return (

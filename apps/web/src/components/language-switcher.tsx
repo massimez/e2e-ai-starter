@@ -9,10 +9,12 @@ import {
 	DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu";
 import { Languages } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { hasLocale, useLocale, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { type AppLocale, getLocaleDirection, LOCALES } from "@/i18n/locales";
+import { replacePathnameLocale } from "@/i18n/routing";
 import { setLocalePreference } from "@/i18n/set-locale-preference";
 import {
 	authClient,
@@ -28,6 +30,8 @@ const LANGUAGE_NAMES = {
 
 export function LanguageSwitcher() {
 	const locale = useLocale();
+	const pathname = usePathname();
+	const router = useRouter();
 	const t = useTranslations("Shell");
 	const { data: session, isPending: isSessionPending } = useSession();
 	const [isChanging, startTransition] = useTransition();
@@ -50,6 +54,11 @@ export function LanguageSwitcher() {
 					}
 				}
 				await setLocalePreference(value);
+				const nextPathname = replacePathnameLocale(pathname, value);
+				if (nextPathname) {
+					const { hash, search } = window.location;
+					router.replace(`${nextPathname}${search}${hash}`);
+				}
 			} catch (error) {
 				console.error("Could not change the display language", error);
 				toast.error(t("languageError"));

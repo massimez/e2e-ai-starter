@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
+import { LOCALE_COOKIE } from "./i18n/locales";
+import { URL_LOCALE_HEADER } from "./i18n/routing";
 import { proxy, config as proxyConfig } from "./proxy";
 
 describe("proxy Content-Security-Policy for Turnstile", () => {
@@ -34,6 +36,83 @@ describe("proxy Content-Security-Policy for Turnstile", () => {
 	});
 });
 
+describe("proxy hybrid locale routing with default /", () => {
+	test("rewrites / to /en for default locale and redirects / to non-default preferred locales", () => {
+		const defaultResponse = proxy(new NextRequest("http://localhost:3000/"));
+		expect(defaultResponse.status).toBe(200);
+		expect(defaultResponse.headers.get("x-middleware-rewrite")).toBe(
+			"http://localhost:3000/en"
+		);
+		expect(
+			defaultResponse.headers.get(`x-middleware-request-${URL_LOCALE_HEADER}`)
+		).toBe("en");
+		expect(defaultResponse.headers.get("Vary")).toBe("Accept-Language, Cookie");
+
+		const cookieResponse = proxy(
+			new NextRequest(
+				"http://localhost:3000/?auth=signin&callbackUrl=%2Fdashboard",
+				{
+					headers: {
+						"accept-language": "ar-SA,ar;q=0.9",
+						cookie: `${LOCALE_COOKIE}=fr`,
+					},
+				}
+			)
+		);
+		expect(cookieResponse.status).toBe(307);
+		expect(cookieResponse.headers.get("location")).toBe(
+			"http://localhost:3000/fr?auth=signin&callbackUrl=%2Fdashboard"
+		);
+
+		const acceptLanguageResponse = proxy(
+			new NextRequest("http://localhost:3000/", {
+				headers: {
+					"accept-language": "ar-SA,ar;q=0.9,en;q=0.8",
+				},
+			})
+		);
+		expect(acceptLanguageResponse.status).toBe(307);
+		expect(acceptLanguageResponse.headers.get("location")).toBe(
+			"http://localhost:3000/ar"
+		);
+	});
+
+	test("redirects /en permanently to / so default locale has a single canonical URL", () => {
+		const rootDefaultPrefix = proxy(
+			new NextRequest("http://localhost:3000/en?auth=signin")
+		);
+		expect(rootDefaultPrefix.status).toBe(308);
+		expect(rootDefaultPrefix.headers.get("location")).toBe(
+			"http://localhost:3000/?auth=signin"
+		);
+	});
+
+	test("forwards x-url-locale only on localized public paths and strips spoofed headers on app routes", () => {
+		const localizedResponse = proxy(
+			new NextRequest("http://localhost:3000/fr")
+		);
+		expect(localizedResponse.status).toBe(200);
+		expect(
+			localizedResponse.headers.get(`x-middleware-request-${URL_LOCALE_HEADER}`)
+		).toBe("fr");
+
+		const spoofedAppResponse = proxy(
+			new NextRequest("http://localhost:3000/dashboard", {
+				headers: {
+					cookie: "better-auth.session_token=valid-token",
+					[URL_LOCALE_HEADER]: "ar",
+				},
+			})
+		);
+		expect(spoofedAppResponse.status).toBe(200);
+		expect(
+			spoofedAppResponse.headers.get(
+				`x-middleware-request-${URL_LOCALE_HEADER}`
+			)
+		).toBeNull();
+	});
+});
+
 describe("proxy onboarding gate protection and CSP", () => {
 	test("protects both /dashboard/:path* and /onboarding and sets CSP header", () => {
 		const unauthOnboardingResponse = proxy(
@@ -48,11 +127,15 @@ describe("proxy onboarding gate protection and CSP", () => {
 		).toBeTruthy();
 
 		const unauthDashboardResponse = proxy(
-			new NextRequest("http://localhost:3000/dashboard/ai")
+			new NextRequest("http://localhost:3000/dashboard/ai", {
+				headers: {
+					cookie: `${LOCALE_COOKIE}=fr`,
+				},
+			})
 		);
 		expect(unauthDashboardResponse.status).toBe(307);
 		expect(unauthDashboardResponse.headers.get("location")).toBe(
-			"http://localhost:3000/?auth=signin&callbackUrl=%2Fdashboard%2Fai"
+			"http://localhost:3000/fr?auth=signin&callbackUrl=%2Fdashboard%2Fai"
 		);
 
 		const unauthWorkspaceSettingsResponse = proxy(
@@ -97,6 +180,9 @@ test.each([
 
 test.each([
 	"/",
+	"/en",
+	"/fr",
+	"/ar",
 	"/dashboard",
 	"/dashboard/ai",
 	"/admin",

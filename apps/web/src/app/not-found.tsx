@@ -2,9 +2,10 @@ import { Button } from "@workspace/ui/components/button";
 import { FileQuestion, Home } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { buildLocalizedPath } from "@/i18n/routing";
 
 export async function generateMetadata(): Promise<Metadata> {
 	const t = await getTranslations("Shell.notFound");
@@ -12,7 +13,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NotFoundPage() {
-	const t = await getTranslations("Shell");
+	const [locale, t] = await Promise.all([
+		getLocale(),
+		getTranslations("Shell"),
+	]);
 
 	return (
 		<div className="bg-background text-foreground flex min-h-screen flex-col">
@@ -35,7 +39,7 @@ export default async function NotFoundPage() {
 					{t("notFound.description")}
 				</p>
 				<Button asChild className="gap-2" size="lg">
-					<Link href="/">
+					<Link href={buildLocalizedPath(locale)}>
 						<Home aria-hidden="true" className="h-4 w-4" />
 						{t("notFound.returnHome")}
 					</Link>

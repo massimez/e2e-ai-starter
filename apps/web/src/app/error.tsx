@@ -3,8 +3,9 @@
 import { Button } from "@workspace/ui/components/button";
 import { AlertCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect } from "react";
+import { buildLocalizedPath } from "@/i18n/routing";
 
 export default function ErrorPage({
 	error,
@@ -13,6 +14,7 @@ export default function ErrorPage({
 	error: Error & { digest?: string };
 	reset: () => void;
 }) {
+	const locale = useLocale();
 	const t = useTranslations("Shell");
 
 	useEffect(() => {
@@ -41,7 +43,9 @@ export default function ErrorPage({
 					{t("errorPage.tryAgain")}
 				</Button>
 				<Button asChild variant="outline">
-					<Link href="/">{t("errorPage.returnHome")}</Link>
+					<Link href={buildLocalizedPath(locale)}>
+						{t("errorPage.returnHome")}
+					</Link>
 				</Button>
 			</div>
 		</div>
