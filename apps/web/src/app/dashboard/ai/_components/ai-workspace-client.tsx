@@ -2,6 +2,7 @@
 
 import type { UIMessage } from "ai";
 import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { getSessionImpersonatedBy } from "@/lib/auth-client";
 import { useCurrentOrganization } from "@/lib/organization-hooks";
@@ -23,6 +24,7 @@ import {
 } from "./use-ai-workspace";
 
 export function AiWorkspaceClient() {
+	const tStatus = useTranslations("Ai.status");
 	const searchParams = useSearchParams();
 	const initialUrlThread = searchParams.get("thread")?.trim() || null;
 
@@ -104,6 +106,12 @@ export function AiWorkspaceClient() {
 		data: agentsQuery.data,
 		isError: agentsQuery.isError,
 		isPending: agentsQuery.isPending,
+		labels: {
+			checkingModel: tStatus("checkingModel"),
+			defaultProvider: tStatus("defaultProvider"),
+			notConfigured: tStatus("notConfigured"),
+			statusUnavailable: tStatus("statusUnavailable"),
+		},
 	});
 	const loadedMessages =
 		selectedExistingThreadId && threadDetailQuery.data

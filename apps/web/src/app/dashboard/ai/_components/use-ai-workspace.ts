@@ -23,14 +23,30 @@ export function syncThreadQueryParam(threadId: string | null) {
 	window.history.replaceState(null, "", `${url.pathname}${url.search}`);
 }
 
+export interface AgentStatusLabels {
+	checkingModel: string;
+	defaultProvider: string;
+	notConfigured: string;
+	statusUnavailable: string;
+}
+
+const DEFAULT_AGENT_STATUS_LABELS: AgentStatusLabels = {
+	checkingModel: "Checking model…",
+	defaultProvider: "AI provider",
+	notConfigured: "Not configured",
+	statusUnavailable: "Status unavailable",
+};
+
 export function resolveAgentStatus({
 	data,
 	isError,
 	isPending,
+	labels = DEFAULT_AGENT_STATUS_LABELS,
 }: {
 	data: AiAgentsResponse | undefined;
 	isError: boolean;
 	isPending: boolean;
+	labels?: AgentStatusLabels;
 }) {
 	if (isError) {
 		return {
@@ -38,8 +54,8 @@ export function resolveAgentStatus({
 			availableModels: [] as AiModelOption[],
 			defaultAgentId: "workspace-assistant",
 			isConfigured: false,
-			modelLabel: "Status unavailable",
-			providerLabel: "AI provider",
+			modelLabel: labels.statusUnavailable,
+			providerLabel: labels.defaultProvider,
 			semanticRecall: false,
 		};
 	}
@@ -50,8 +66,8 @@ export function resolveAgentStatus({
 			availableModels: [] as AiModelOption[],
 			defaultAgentId: "workspace-assistant",
 			isConfigured: false,
-			modelLabel: isPending ? "Checking model..." : "Not configured",
-			providerLabel: "AI provider",
+			modelLabel: isPending ? labels.checkingModel : labels.notConfigured,
+			providerLabel: labels.defaultProvider,
 			semanticRecall: false,
 		};
 	}

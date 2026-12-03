@@ -1,4 +1,8 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { createTranslator } from "next-intl";
+import { loadMessages } from "@/i18n/messages";
+import { parseApiResponse } from "@/lib/api-client";
+import { getStorageErrorMessage } from "./storage-errors";
 import {
 	hasInFlightRagIndexing,
 	indexWorkspaceFile,
@@ -37,4 +41,27 @@ test("hasInFlightRagIndexing detects active background indexing states only", ()
 	expect(hasInFlightRagIndexing([{ ragStatus: "processing" } as never])).toBe(
 		true
 	);
+});
+
+test("matches a storage API code to localized copy and falls back for unknown errors", async () => {
+	const files = await loadMessages("Files", "fr");
+	const t = createTranslator({
+		locale: "fr",
+		messages: { Files: files },
+		namespace: "Files.errors",
+	});
+	const fallback = files.upload.failed;
+	const apiError = await parseApiResponse(
+		Response.json(
+			{ error: { code: "STORAGE_QUOTA_EXCEEDED", message: "English detail" } },
+			{ status: 400 }
+		)
+	).catch((error: unknown) => error);
+
+	expect(getStorageErrorMessage(apiError, t, fallback)).toBe(
+		files.errors.quotaExceeded
+	);
+	expect(
+		getStorageErrorMessage(new Error("Raw network error"), t, fallback)
+	).toBe(fallback);
 });

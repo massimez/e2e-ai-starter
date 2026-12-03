@@ -6,6 +6,7 @@ import { Button } from "@workspace/ui/components/button";
 import { DeleteConfirmationDialog } from "@workspace/ui/components/delete-confirmation-dialog";
 import { ArrowLeft, FileText, FolderOpen, Loader2, Upload } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
 	type ChangeEvent,
 	type FormEvent,
@@ -25,26 +26,17 @@ import {
 	type StorageUploadItem,
 } from "./files-workspace-dialogs";
 import { FoldersSidebarCard, StorageQuotaCard } from "./folders-sidebar";
+import { getStorageErrorMessage } from "./storage-errors";
 import {
 	uploadAndCommitSingleFile,
 	useStorageMutations,
 	useStorageQueries,
 } from "./use-storage-workspace";
 
-function resolveDeleteFolderDescription(
-	folder: StorageFolderItem | null
-): string {
-	if (!folder) {
-		return "";
-	}
-	const count = folder.fileCount ?? 0;
-	if (count > 0) {
-		return `Are you sure you want to delete "${folder.name}"? This will permanently delete the folder and all ${count} file(s) inside it from object storage and AI knowledge vectors.`;
-	}
-	return `Are you sure you want to permanently delete the empty folder "${folder.name}"?`;
-}
-
 export function FilesWorkspaceClient() {
+	const t = useTranslations("Files");
+	const tErrors = useTranslations("Files.errors");
+	const tUpload = useTranslations("Files.upload");
 	const searchInputId = useId();
 	const folderInputId = useId();
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -97,11 +89,7 @@ export function FilesWorkspaceClient() {
 				setSelectedFolderId(null);
 			}
 			setFolderToDelete(null);
-			toast.success(
-				deletedFilesCount > 0
-					? `Folder and ${deletedFilesCount} file(s) permanently deleted`
-					: "Folder deleted"
-			);
+			toast.success(t("notices.folderDeleted", { count: deletedFilesCount }));
 		},
 		onDeletedUpload: () => setUploadToDelete(null),
 		onMovedUpload: () => setUploadToMove(null),
@@ -131,16 +119,13 @@ export function FilesWorkspaceClient() {
 					activeOrgId,
 					file,
 					folderId: selectedFolderId,
+					t: tUpload,
 				});
 			}
-			toast.success(
-				files.length === 1 ? "File uploaded" : `${files.length} files uploaded`
-			);
+			toast.success(tUpload("success", { count: files.length }));
 			invalidateStorage();
 		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "File upload failed"
-			);
+			toast.error(getStorageErrorMessage(error, tErrors, tUpload("failed")));
 		} finally {
 			setIsUploading(false);
 		}
@@ -183,12 +168,15 @@ export function FilesWorkspaceClient() {
 							className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
 							href="/dashboard"
 						>
-							<ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-							Back to Workspace
+							<ArrowLeft
+								aria-hidden="true"
+								className="h-3.5 w-3.5 rtl:rotate-180"
+							/>
+							{t("header.back")}
 						</Link>
 						<div className="flex flex-wrap items-center gap-2.5">
 							<h1 className="text-foreground text-xl font-bold tracking-tight sm:text-2xl">
-								Files & Knowledge
+								{t("header.title")}
 							</h1>
 							{activeOrg ? (
 								<Badge appearance="light" size="sm" variant="primary">
@@ -197,8 +185,7 @@ export function FilesWorkspaceClient() {
 							) : null}
 						</div>
 						<p className="text-muted-foreground max-w-2xl text-sm">
-							Private S3 storage with folder organization and tenant-scoped
-							pgvector indexing for AI search.
+							{t("header.description")}
 						</p>
 					</div>
 
@@ -222,7 +209,7 @@ export function FilesWorkspaceClient() {
 							) : (
 								<Upload aria-hidden="true" className="h-4 w-4" />
 							)}
-							{isUploading ? "Uploading..." : "Upload Files"}
+							{isUploading ? t("header.uploading") : t("header.upload")}
 						</Button>
 					</div>
 				</div>
@@ -279,16 +266,13 @@ export function FilesWorkspaceClient() {
 			</div>
 
 			<RenameDialog
-				description={
-					<>
-						Enter a new name for{" "}
-						<span className="text-foreground font-medium">
-							{folderToRename?.name ?? "this folder"}
-						</span>
-						. Files inside will remain assigned to this folder.
-					</>
-				}
-				fieldLabel="Folder name"
+				description={t.rich("dialogs.renameFolderDescription", {
+					name: folderToRename?.name ?? "",
+					label: (chunks) => (
+						<bdi className="text-foreground font-medium">{chunks}</bdi>
+					),
+				})}
+				fieldLabel={t("dialogs.folderName")}
 				Icon={FolderOpen}
 				initialValue={folderToRename?.name ?? ""}
 				isPending={renameFolderMutation.isPending}
@@ -303,13 +287,13 @@ export function FilesWorkspaceClient() {
 					}
 				}}
 				open={Boolean(folderToRename)}
-				placeholder="e.g. Contracts & Legal"
-				title="Rename Folder"
+				placeholder={t("dialogs.folderNamePlaceholder")}
+				title={t("dialogs.renameFolder")}
 			/>
 
 			<RenameDialog
-				description="Update the display name used across your workspace and downloads."
-				fieldLabel="File name"
+				description={t("dialogs.renameFileDescription")}
+				fieldLabel={t("dialogs.fileName")}
 				Icon={FileText}
 				initialValue={
 					uploadToRename ? resolveDisplayFileName(uploadToRename) : ""
@@ -326,8 +310,8 @@ export function FilesWorkspaceClient() {
 					}
 				}}
 				open={Boolean(uploadToRename)}
-				placeholder="Enter file name..."
-				title="Rename File"
+				placeholder={t("dialogs.fileNamePlaceholder")}
+				title={t("dialogs.renameFile")}
 			/>
 
 			<MoveFileFolderDialog
@@ -341,10 +325,11 @@ export function FilesWorkspaceClient() {
 			/>
 
 			<DeleteConfirmationDialog
-				confirmLabel="Delete File"
-				description={`Are you sure you want to permanently delete "${
-					uploadToDelete ? resolveDisplayFileName(uploadToDelete) : ""
-				}" from workspace storage and remove its AI knowledge vectors?`}
+				cancelLabel={t("common.cancel")}
+				confirmLabel={t("dialogs.deleteFile")}
+				description={t("dialogs.deleteFileDescription", {
+					name: uploadToDelete ? resolveDisplayFileName(uploadToDelete) : "",
+				})}
 				onConfirm={async () => {
 					if (uploadToDelete) {
 						await deleteUploadMutation.mutateAsync(uploadToDelete.id);
@@ -356,16 +341,21 @@ export function FilesWorkspaceClient() {
 					}
 				}}
 				open={Boolean(uploadToDelete)}
-				title="Delete File"
+				processingLabel={t("common.processing")}
+				title={t("dialogs.deleteFile")}
 			/>
 
 			<DeleteConfirmationDialog
+				cancelLabel={t("common.cancel")}
 				confirmLabel={
 					folderDeleteCount > 0
-						? `Delete Folder & ${folderDeleteCount} File(s)`
-						: "Delete Folder"
+						? t("dialogs.deleteFolderWithFiles", { count: folderDeleteCount })
+						: t("dialogs.deleteFolder")
 				}
-				description={resolveDeleteFolderDescription(folderToDelete)}
+				description={t("dialogs.deleteFolderDescription", {
+					count: folderDeleteCount,
+					name: folderToDelete?.name ?? "",
+				})}
 				onConfirm={async () => {
 					if (folderToDelete) {
 						await deleteFolderMutation.mutateAsync(folderToDelete.id);
@@ -377,7 +367,8 @@ export function FilesWorkspaceClient() {
 					}
 				}}
 				open={Boolean(folderToDelete)}
-				title="Delete Folder"
+				processingLabel={t("common.processing")}
+				title={t("dialogs.deleteFolder")}
 			/>
 		</div>
 	);

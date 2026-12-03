@@ -7,12 +7,14 @@ import {
 	type KnowledgeIndexStatus,
 	STORAGE_CONFIG,
 } from "@workspace/shared/storage";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { client, orgHeadersInit, parseApiResponse } from "@/lib/api-client";
 import type {
 	StorageFolderItem,
 	StorageUploadItem,
 } from "./files-workspace-dialogs";
+import { getStorageErrorMessage, StorageUploadError } from "./storage-errors";
 
 export interface StorageUsageData {
 	availableSpace: number;
@@ -83,15 +85,19 @@ export async function uploadAndCommitSingleFile(params: {
 	activeOrgId: string | undefined;
 	file: File;
 	folderId: string | null;
+	t: ReturnType<typeof useTranslations<"Files.upload">>;
 }) {
-	const { activeOrgId, file, folderId } = params;
+	const { activeOrgId, file, folderId, t } = params;
 	const contentType = resolveUploadContentType(file);
 	if (!isAllowedContentType(contentType)) {
-		throw new Error(`File type "${contentType}" is not allowed`);
+		throw new StorageUploadError(t("typeNotAllowed", { type: contentType }));
 	}
 	if (file.size <= 0 || file.size > STORAGE_CONFIG.MAX_FILE_SIZE) {
-		throw new Error(
-			`${file.name} exceeds the ${formatBytes(STORAGE_CONFIG.MAX_FILE_SIZE)} limit`
+		throw new StorageUploadError(
+			t("sizeLimit", {
+				limit: formatBytes(STORAGE_CONFIG.MAX_FILE_SIZE),
+				name: file.name,
+			})
 		);
 	}
 
@@ -123,7 +129,7 @@ export async function uploadAndCommitSingleFile(params: {
 	});
 
 	if (!putRes.ok) {
-		throw new Error(`Storage upload failed for ${file.name}`);
+		throw new StorageUploadError(t("putFailed", { name: file.name }));
 	}
 
 	await parseApiResponse(
@@ -212,6 +218,8 @@ export function useStorageMutations(params: {
 	onRenamedFolder: () => void;
 	onRenamedUpload: () => void;
 }) {
+	const t = useTranslations("Files.notices");
+	const tErrors = useTranslations("Files.errors");
 	const queryClient = useQueryClient();
 	const { activeOrgId } = params;
 
@@ -230,10 +238,10 @@ export function useStorageMutations(params: {
 				)
 			),
 		onError: (err: Error) => {
-			toast.error(err.message || "Failed to create folder");
+			toast.error(getStorageErrorMessage(err, tErrors, t("createFolderError")));
 		},
 		onSuccess: (created) => {
-			toast.success(`Folder "${created.name}" created`);
+			toast.success(t("folderCreated", { name: created.name }));
 			params.onCreatedFolder(created);
 			invalidateStorage();
 		},
@@ -248,10 +256,10 @@ export function useStorageMutations(params: {
 				)
 			),
 		onError: (err: Error) => {
-			toast.error(err.message || "Failed to rename folder");
+			toast.error(getStorageErrorMessage(err, tErrors, t("renameFolderError")));
 		},
 		onSuccess: (updated) => {
-			toast.success(`Folder renamed to "${updated.name}"`);
+			toast.success(t("folderRenamed", { name: updated.name }));
 			params.onRenamedFolder();
 			invalidateStorage();
 		},
@@ -271,7 +279,7 @@ export function useStorageMutations(params: {
 				)
 			),
 		onError: (err: Error) => {
-			toast.error(err.message || "Failed to delete folder");
+			toast.error(getStorageErrorMessage(err, tErrors, t("deleteFolderError")));
 		},
 		onSuccess: (result) => {
 			params.onDeletedFolder(result.id, result.deletedFilesCount);
@@ -302,15 +310,15 @@ export function useStorageMutations(params: {
 				)
 			),
 		onError: (err: Error) => {
-			toast.error(err.message || "Failed to update file");
+			toast.error(getStorageErrorMessage(err, tErrors, t("updateFileError")));
 		},
 		onSuccess: (_updated, variables) => {
 			if (variables.fileName !== undefined) {
-				toast.success("File renamed");
+				toast.success(t("fileRenamed"));
 				params.onRenamedUpload();
 			}
 			if (variables.folderId !== undefined) {
-				toast.success("File moved");
+				toast.success(t("fileMoved"));
 				params.onMovedUpload();
 			}
 			invalidateStorage();
@@ -320,11 +328,13 @@ export function useStorageMutations(params: {
 	const indexKnowledgeMutation = useMutation({
 		mutationFn: (uploadId: string) => indexWorkspaceFile(uploadId, activeOrgId),
 		onError: (err: Error) => {
-			toast.error(err.message || "Could not index file for AI search");
+			toast.error(getStorageErrorMessage(err, tErrors, t("indexError")));
 		},
 		onSuccess: (result) => {
 			toast.info(
-				result.errorMessage ?? "Queued file for background AI indexing"
+				result.status === "unavailable"
+					? t("indexUnavailable")
+					: t("indexQueued")
 			);
 		},
 		onSettled: invalidateStorage,
@@ -339,10 +349,10 @@ export function useStorageMutations(params: {
 				)
 			),
 		onError: (err: Error) => {
-			toast.error(err.message || "Failed to delete file");
+			toast.error(getStorageErrorMessage(err, tErrors, t("deleteFileError")));
 		},
 		onSuccess: () => {
-			toast.success("File deleted");
+			toast.success(t("fileDeleted"));
 			params.onDeletedUpload();
 			invalidateStorage();
 		},

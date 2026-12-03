@@ -38,8 +38,9 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type DragEvent, useState } from "react";
-import { formatUtcDate } from "@/lib/format";
+import { getLocaleDirection } from "@/i18n/locales";
 import {
 	getFileTypePresentation,
 	resolveDisplayFileName,
@@ -49,45 +50,37 @@ import {
 
 const INDEX_STATUS_DISPLAY = {
 	extracting: {
-		description: "Extracting searchable text from the file.",
-		label: "Extracting",
+		description: "extractingDetail",
 		variant: "secondary",
 	},
 	failed: {
-		description: "Retry indexing from the file list.",
-		label: "Indexing failed",
+		description: "failedDetail",
 		variant: "destructive",
 	},
 	no_text: {
-		description: "Try uploading a copy with selectable text.",
-		label: "No searchable text found",
+		description: "noTextDetail",
 		variant: "warning",
 	},
 	partial: {
-		description:
-			"Only the beginning is searchable. Split the file to index the rest.",
-		label: "Partly indexed",
+		description: "partialDetail",
 		variant: "warning",
 	},
 	processing: {
-		description: "Generating chunks and embeddings for AI search.",
-		label: "Indexing",
+		description: "processingDetail",
 		variant: "secondary",
 	},
 	queued: {
-		description: "Waiting in the background indexing queue.",
-		label: "Queued",
+		description: "queuedDetail",
 		variant: "secondary",
 	},
-	ready: { label: "AI ready", variant: "primary" },
+	ready: { variant: "primary" },
 	unavailable: {
-		description: "Ask an administrator to check the embedding configuration.",
-		label: "Indexing unavailable",
+		description: "unavailableDetail",
 		variant: "secondary",
 	},
 } as const satisfies Record<
 	KnowledgeIndexStatus,
-	{ description?: string; label: string; variant: string }
+	{ description?: string; variant: string }
 >;
 
 interface FilesExplorerCardProps {
@@ -135,6 +128,8 @@ export function FilesExplorerCard({
 	totalMatches,
 	uploads,
 }: FilesExplorerCardProps) {
+	const t = useTranslations("Files");
+	const format = useFormatter();
 	const [isDragOver, setIsDragOver] = useState(false);
 
 	const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
@@ -176,31 +171,31 @@ export function FilesExplorerCard({
 								className="text-primary h-4 w-4 shrink-0"
 							/>
 						)}
-						<span className="truncate">
-							{activeFolder ? activeFolder.name : "All Files"}
-						</span>
+						<bdi className="truncate">
+							{activeFolder?.name ?? t("common.allFiles")}
+						</bdi>
 					</CardTitle>
 					<Badge appearance="light" size="sm" variant="secondary">
-						{totalMatches}
+						{format.number(totalMatches)}
 					</Badge>
 				</div>
 
 				<div className="relative w-full sm:w-64">
 					<Label className="sr-only" htmlFor={searchInputId}>
-						Search files
+						{t("explorer.search")}
 					</Label>
-					<Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2" />
+					<Search className="text-muted-foreground pointer-events-none absolute inset-s-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2" />
 					<Input
-						className="h-8 pr-7 pl-8 text-xs"
+						className="h-8 ps-8 pe-7 text-xs"
 						id={searchInputId}
 						onChange={(event) => onSearchQueryChange(event.target.value)}
-						placeholder="Search files..."
+						placeholder={t("explorer.searchPlaceholder")}
 						value={searchQuery}
 					/>
 					{searchQuery ? (
 						<button
-							aria-label="Clear file search"
-							className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 transition-colors"
+							aria-label={t("explorer.clearSearch")}
+							className="text-muted-foreground hover:text-foreground absolute inset-e-2 top-1/2 -translate-y-1/2 rounded p-0.5 transition-colors"
 							onClick={() => onSearchQueryChange("")}
 							type="button"
 						>
@@ -254,29 +249,33 @@ interface CommittedFilesSectionProps {
 }
 
 function resolveEmptyStateTitle(
+	t: ReturnType<typeof useTranslations<"Files.explorer">>,
 	hasSearchQuery: boolean,
 	activeFolder: StorageFolderItem | null
 ): string {
 	if (hasSearchQuery) {
-		return "No matching files";
+		return t("noResults");
 	}
 	if (activeFolder) {
-		return `"${activeFolder.name}" is empty`;
+		return t("emptyFolder", { name: activeFolder.name });
 	}
-	return "No files uploaded yet";
+	return t("noUploads");
 }
 
 function resolveEmptyStateDescription(
+	t: ReturnType<typeof useTranslations<"Files.explorer">>,
 	hasSearchQuery: boolean,
 	canCreateStorage: boolean
 ): string {
 	if (hasSearchQuery) {
-		return "Try a different search term or switch folders.";
+		return t("searchHint");
 	}
 	if (canCreateStorage) {
-		return `Drop files here or click to browse (up to ${formatBytes(STORAGE_CONFIG.MAX_FILE_SIZE)}).`;
+		return t("uploadHint", {
+			limit: formatBytes(STORAGE_CONFIG.MAX_FILE_SIZE),
+		});
 	}
-	return "No committed files are available in this view.";
+	return t("emptyView");
 }
 
 function CommittedFilesSection({
@@ -297,11 +296,13 @@ function CommittedFilesSection({
 	showFolderBadge,
 	uploads,
 }: CommittedFilesSectionProps) {
+	const t = useTranslations("Files.explorer");
+
 	if (isPending) {
 		return (
 			<div className="text-muted-foreground flex h-64 items-center justify-center gap-2 text-sm">
 				<Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-				<span>Loading files...</span>
+				<span>{t("loading")}</span>
 			</div>
 		);
 	}
@@ -328,10 +329,14 @@ function CommittedFilesSection({
 					</div>
 					<div className="space-y-1">
 						<p className="text-foreground text-sm font-semibold">
-							{resolveEmptyStateTitle(hasSearchQuery, activeFolder)}
+							{resolveEmptyStateTitle(t, hasSearchQuery, activeFolder)}
 						</p>
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							{resolveEmptyStateDescription(hasSearchQuery, canCreateStorage)}
+							{resolveEmptyStateDescription(
+								t,
+								hasSearchQuery,
+								canCreateStorage
+							)}
 						</p>
 					</div>
 				</button>
@@ -381,19 +386,19 @@ interface CommittedFileRowProps {
 
 function FileIndexStatus({
 	chunkCount,
-	errorMessage,
 	isIndexed,
 	status,
 }: {
 	chunkCount: number;
-	errorMessage?: string | null;
 	isIndexed: boolean;
 	status?: KnowledgeIndexStatus | null;
 }) {
+	const t = useTranslations("Files.indexStatus");
+
 	if (!(status && Object.hasOwn(INDEX_STATUS_DISPLAY, status))) {
 		return isIndexed ? (
 			<Badge appearance="light" size="sm" variant="primary">
-				AI Indexed ({chunkCount})
+				{t("indexed", { count: chunkCount })}
 			</Badge>
 		) : null;
 	}
@@ -401,13 +406,8 @@ function FileIndexStatus({
 	const display = INDEX_STATUS_DISPLAY[status];
 	const isInFlight =
 		status === "extracting" || status === "queued" || status === "processing";
-	const fallbackDescription =
-		"description" in display ? display.description : undefined;
 	const detailText =
-		(status === "failed" || status === "unavailable" || status === "partial") &&
-		errorMessage?.trim()
-			? errorMessage.trim()
-			: fallbackDescription;
+		"description" in display ? t(display.description) : undefined;
 
 	return (
 		<>
@@ -420,14 +420,12 @@ function FileIndexStatus({
 				{isInFlight ? (
 					<Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
 				) : null}
-				{display.label}
-				{(status === "ready" || status === "partial") && ` (${chunkCount})`}
+				{t(status, { count: chunkCount })}
 			</Badge>
 			{detailText ? (
 				<p className="text-muted-foreground basis-full text-xs">
-					{status === "failed" && isIndexed
-						? "The previous index is still available. "
-						: null}
+					{status === "failed" && isIndexed ? t("previousIndex") : null}
+					{status === "failed" && isIndexed ? " " : null}
 					{detailText}
 				</p>
 			) : null}
@@ -449,7 +447,10 @@ function CommittedFileRow({
 	onSelectFolder,
 	showFolderBadge,
 }: CommittedFileRowProps) {
+	const t = useTranslations("Files.explorer");
+	const format = useFormatter();
 	const displayName = resolveDisplayFileName(item);
+	const createdAt = new Date(item.createdAt);
 	const canIndex = isRagIndexableContentType(item.contentType);
 	const chunkCount = item.ragChunkCount ?? 0;
 	const isIndexed = Boolean(item.ragIndexedAt && chunkCount > 0);
@@ -472,26 +473,25 @@ function CommittedFileRow({
 
 				<div className="min-w-0 space-y-0.5">
 					<div className="flex flex-wrap items-center gap-2">
-						<span className="text-foreground truncate text-sm font-medium">
+						<bdi className="text-foreground truncate text-sm font-medium">
 							{displayName}
-						</span>
+						</bdi>
 
 						{showFolderBadge && assignedFolder ? (
 							<button
 								className="border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] transition-colors"
 								onClick={() => onSelectFolder(assignedFolder.id)}
-								title={`View folder ${assignedFolder.name}`}
+								title={t("viewFolder", { name: assignedFolder.name })}
 								type="button"
 							>
 								<Folder aria-hidden="true" className="h-3 w-3 shrink-0" />
-								<span className="max-w-28 truncate">{assignedFolder.name}</span>
+								<bdi className="max-w-28 truncate">{assignedFolder.name}</bdi>
 							</button>
 						) : null}
 
 						{canIndex ? (
 							<FileIndexStatus
 								chunkCount={chunkCount}
-								errorMessage={item.ragErrorMessage}
 								isIndexed={isIndexed}
 								status={status}
 							/>
@@ -501,9 +501,18 @@ function CommittedFileRow({
 					<div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
 						<span>{formatBytes(item.size ?? 0)}</span>
 						<span>·</span>
-						<span>{item.contentType ?? "application/octet-stream"}</span>
+						<bdi dir="ltr">
+							{item.contentType ?? "application/octet-stream"}
+						</bdi>
 						<span>·</span>
-						<span>{formatUtcDate(item.createdAt)}</span>
+						<span>
+							{Number.isNaN(createdAt.getTime())
+								? t("unknownDate")
+								: format.dateTime(createdAt, {
+										dateStyle: "medium",
+										timeZone: "UTC",
+									})}
+						</span>
 					</div>
 				</div>
 			</div>
@@ -529,7 +538,7 @@ function CommittedFileRow({
 						) : (
 							<Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
 						)}
-						{canRetryIndex ? "Retry indexing" : "Index for AI"}
+						{canRetryIndex ? t("retryIndex") : t("index")}
 					</Button>
 				) : null}
 
@@ -541,7 +550,7 @@ function CommittedFileRow({
 						target="_blank"
 					>
 						<Download aria-hidden="true" className="h-3.5 w-3.5" />
-						Download
+						{t("download")}
 					</a>
 				</Button>
 
@@ -593,6 +602,8 @@ function FileRowActionsMenu({
 	onMoveUpload,
 	onRenameUpload,
 }: FileRowActionsMenuProps) {
+	const t = useTranslations("Files.explorer");
+	const locale = useLocale();
 	const showIndexOption = canIndex && canCreateStorage;
 	const hasMenuActions =
 		canUpdateStorage || canDeleteStorage || showIndexOption;
@@ -602,10 +613,10 @@ function FileRowActionsMenu({
 	}
 
 	return (
-		<DropdownMenu>
+		<DropdownMenu dir={getLocaleDirection(locale)}>
 			<DropdownMenuTrigger asChild>
 				<Button
-					aria-label={`More actions for ${displayName}`}
+					aria-label={t("moreActions", { name: displayName })}
 					className="size-8"
 					size="icon"
 					type="button"
@@ -619,11 +630,11 @@ function FileRowActionsMenu({
 					<>
 						<DropdownMenuItem onClick={() => onRenameUpload(item)}>
 							<Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-							Rename file
+							{t("renameFile")}
 						</DropdownMenuItem>
 						<DropdownMenuItem onClick={() => onMoveUpload(item)}>
 							<FolderInput aria-hidden="true" className="h-3.5 w-3.5" />
-							Move to folder
+							{t("moveToFolder")}
 						</DropdownMenuItem>
 					</>
 				) : null}
@@ -634,7 +645,7 @@ function FileRowActionsMenu({
 						onClick={() => onIndexKnowledge(item.id)}
 					>
 						<Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
-						{isIndexed ? "Re-index for AI" : "Index for AI"}
+						{isIndexed ? t("reindex") : t("index")}
 					</DropdownMenuItem>
 				) : null}
 
@@ -646,7 +657,7 @@ function FileRowActionsMenu({
 							variant="destructive"
 						>
 							<Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-							Delete file
+							{t("deleteFile")}
 						</DropdownMenuItem>
 					</>
 				) : null}

@@ -18,6 +18,7 @@ import {
 	Sparkles,
 	Square,
 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import {
 	type FormEvent,
 	type KeyboardEvent,
@@ -30,18 +31,20 @@ import { parseApiResponse } from "@/lib/api-client";
 import {
 	buildKeyedMessageParts,
 	ChatMessagePart,
+	type ChatMessagePartLabels,
 	getStreamingAssistantStatus,
 	hasVisibleMessageContent,
 } from "./ai-chat-message-list";
 import {
 	resolveWorkspaceCitations,
 	WorkspaceCitations,
+	type WorkspaceCitationsLabels,
 } from "./ai-chat-sources";
 
-const STARTER_PROMPTS = [
-	"What is my workspace role and current storage usage?",
-	"List the members and roles in this workspace.",
-	"Search committed files and indexed knowledge in our workspace.",
+const STARTER_PROMPT_KEYS = [
+	"starterPrompts.roleAndStorage",
+	"starterPrompts.membersAndRoles",
+	"starterPrompts.searchFilesAndKnowledge",
 ] as const;
 
 function sanitizeLatestUserMessage(messages: UIMessage[]) {
@@ -91,6 +94,9 @@ function AssistantConfigNotice({
 	providerLabel: string;
 	statusError: string | null;
 }) {
+	const t = useTranslations("Ai.chat.config");
+	const locale = useLocale();
+
 	if (statusError) {
 		return (
 			<div
@@ -99,7 +105,7 @@ function AssistantConfigNotice({
 			>
 				<AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
 				<div className="space-y-0.5">
-					<p className="font-medium">Could not verify AI assistant status</p>
+					<p className="font-medium">{t("statusErrorTitle")}</p>
 					<p className="wrap-break-word">{statusError}</p>
 				</div>
 			</div>
@@ -109,6 +115,13 @@ function AssistantConfigNotice({
 	if (isStatusPending || isConfigured) {
 		return null;
 	}
+
+	const formattedEnvVars =
+		apiKeyEnvVars.length > 0
+			? new Intl.ListFormat(locale, { type: "disjunction" }).format(
+					apiKeyEnvVars
+				)
+			: "";
 
 	return (
 		<div
@@ -121,18 +134,40 @@ function AssistantConfigNotice({
 			/>
 			<div className="space-y-1">
 				<p className="text-foreground font-medium">
-					{providerLabel} API key not configured
+					{t("notConfiguredTitle", { provider: providerLabel })}
 				</p>
 				<p className="text-muted-foreground leading-relaxed">
-					Set{" "}
-					{apiKeyEnvVars.length > 0 ? (
-						<code className="font-mono">{apiKeyEnvVars.join(" or ")}</code>
-					) : (
-						"the provider API key"
-					)}{" "}
-					in your root <code className="font-mono">.env</code> file (or change{" "}
-					<code className="font-mono">MASTRA_DEFAULT_MODEL</code>) and restart
-					the API service to enable live chat responses.
+					{apiKeyEnvVars.length > 0
+						? t.rich("notConfiguredBodyWithVars", {
+								env: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								envVars: formattedEnvVars,
+								file: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								modelVar: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+							})
+						: t.rich("notConfiguredBodyGeneric", {
+								file: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								modelVar: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+							})}
 				</p>
 			</div>
 		</div>
@@ -160,14 +195,19 @@ function StreamingStatusIndicator({
 }
 
 function ChatMessageItem({
+	citationLabels,
 	isActiveStream,
 	message,
+	messagePartLabels,
 	storageOrganizationId,
 }: {
+	citationLabels: WorkspaceCitationsLabels;
 	isActiveStream: boolean;
 	message: UIMessage;
+	messagePartLabels: ChatMessagePartLabels;
 	storageOrganizationId?: string;
 }) {
+	const t = useTranslations("Ai.chat");
 	const isUser = message.role === "user";
 	if (!(isActiveStream || isUser || hasVisibleMessageContent(message))) {
 		return null;
@@ -184,7 +224,7 @@ function ChatMessageItem({
 			className={`flex flex-col gap-1.5 ${isUser ? "items-end" : "items-start"}`}
 		>
 			<span className="text-muted-foreground px-1 text-[11px] font-medium">
-				{isUser ? "You" : "Workspace Assistant"}
+				{isUser ? t("roleYou") : t("roleAssistant")}
 			</span>
 			<div
 				aria-busy={isActiveStream && !isUser ? true : undefined}
@@ -198,12 +238,14 @@ function ChatMessageItem({
 					<ChatMessagePart
 						isUser={isUser}
 						key={key}
+						labels={messagePartLabels}
 						part={part}
 						partKey={key}
 					/>
 				))}
 				{storageOrganizationId && sources.length > 0 ? (
 					<WorkspaceCitations
+						labels={citationLabels}
 						organizationId={storageOrganizationId}
 						sources={sources}
 					/>
@@ -213,8 +255,8 @@ function ChatMessageItem({
 						className="mt-1.5 text-xs"
 						label={
 							streamingStatus === "thinking"
-								? "Thinking..."
-								: "Generating response..."
+								? t("statusThinking")
+								: t("statusGenerating")
 						}
 					/>
 				) : null}
@@ -264,6 +306,7 @@ export function AiChatSessionPane({
 	threadDetailUpdatedAt,
 	threadId,
 }: AiChatSessionPaneProps) {
+	const t = useTranslations("Ai.chat");
 	const [input, setInput] = useState("");
 	const [liveAnnouncement, setLiveAnnouncement] = useState("");
 	const isNearBottomRef = useRef<boolean>(true);
@@ -271,6 +314,46 @@ export function AiChatSessionPane({
 	const messagesScrollRef = useRef<HTMLDivElement | null>(null);
 	const scrollBottomRef = useRef<HTMLDivElement | null>(null);
 	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+	const messagePartLabels = useMemo<ChatMessagePartLabels>(
+		() => ({
+			input: t("tools.input"),
+			output: t("tools.output"),
+			reasoning: t("tools.reasoning"),
+			reasoningStreaming: t("tools.reasoningStreaming"),
+			toolLabels: {
+				"get-workspace-context": t("tools.names.getWorkspaceContext"),
+				"list-workspace-members": t("tools.names.listWorkspaceMembers"),
+				"read-document-section": t("tools.names.readDocumentSection"),
+				"search-workspace-files": t("tools.names.searchWorkspaceFiles"),
+				"search-workspace-knowledge": t("tools.names.searchWorkspaceKnowledge"),
+				workspaceContextTool: t("tools.names.getWorkspaceContext"),
+				workspaceDocumentSectionTool: t("tools.names.readDocumentSection"),
+				workspaceFilesTool: t("tools.names.searchWorkspaceFiles"),
+				workspaceKnowledgeTool: t("tools.names.searchWorkspaceKnowledge"),
+				workspaceMembersTool: t("tools.names.listWorkspaceMembers"),
+			},
+			toolStateLabels: {
+				"approval-requested": t("tools.states.approvalRequested"),
+				"approval-responded": t("tools.states.approvalResponded"),
+				"input-available": t("tools.states.inputAvailable"),
+				"input-streaming": t("tools.states.inputStreaming"),
+				"output-available": t("tools.states.outputAvailable"),
+				"output-denied": t("tools.states.outputDenied"),
+				"output-error": t("tools.states.outputError"),
+			},
+		}),
+		[t]
+	);
+
+	const citationLabels = useMemo<WorkspaceCitationsLabels>(
+		() => ({
+			formatPage: (page) => t("sources.page", { page }),
+			formatPageRange: (start, end) => t("sources.pageRange", { end, start }),
+			formatSummary: (count) => t("sources.summary", { count }),
+		}),
+		[t]
+	);
 
 	const transport = useMemo(
 		() =>
@@ -318,14 +401,14 @@ export function AiChatSessionPane({
 				}
 			},
 			onError: (err) => {
-				setLiveAnnouncement(`Assistant request failed: ${err.message}`);
+				setLiveAnnouncement(
+					t("live.requestFailedDetail", { message: err.message })
+				);
 			},
 			onFinish: ({ isAbort, isDisconnect, isError }) => {
 				if (!(isError || isDisconnect)) {
 					setLiveAnnouncement(
-						isAbort
-							? "Assistant response stopped."
-							: "Assistant response complete."
+						isAbort ? t("live.responseStopped") : t("live.responseComplete")
 					);
 				}
 				onConversationFinished();
@@ -387,15 +470,13 @@ export function AiChatSessionPane({
 		isNearBottomRef.current = true;
 		const text = input.trim();
 		setInput("");
-		setLiveAnnouncement("Assistant responding.");
+		setLiveAnnouncement(t("live.responding"));
 		try {
 			await sendMessage({ text });
 		} catch (sendError) {
 			setInput((current) => current || text);
 			setLiveAnnouncement(
-				sendError instanceof Error
-					? sendError.message
-					: "Assistant request failed."
+				sendError instanceof Error ? sendError.message : t("live.requestFailed")
 			);
 		}
 	};
@@ -427,19 +508,19 @@ export function AiChatSessionPane({
 						<Bot aria-hidden="true" className="text-primary h-4 w-4 shrink-0" />
 						<span className="truncate">
 							{activeOrgName
-								? `${activeOrgName} Assistant`
-								: "Workspace Assistant"}
+								? t("orgAssistantTitle", { organization: activeOrgName })
+								: t("defaultAssistantTitle")}
 						</span>
 					</CardTitle>
 				</div>
 				<div className="flex items-center gap-2">
 					{isStreaming ? (
 						<Badge appearance="light" size="sm" variant="info">
-							Streaming
+							{t("badgeStreaming")}
 						</Badge>
 					) : (
 						<Badge appearance="light" size="sm" variant="secondary">
-							Ready
+							{t("badgeReady")}
 						</Badge>
 					)}
 				</div>
@@ -469,8 +550,8 @@ export function AiChatSessionPane({
 						/>
 						<p className="text-muted-foreground leading-relaxed">
 							{isImpersonated
-								? "AI chat and workspace mutations are disabled during impersonation sessions."
-								: "Your current workspace role has read-only AI access. Ask an admin to grant member or higher access to send prompts."}
+								? t("impersonationDisabled")
+								: t("readOnlyAccess")}
 						</p>
 					</div>
 				) : null}
@@ -496,39 +577,42 @@ export function AiChatSessionPane({
 							</div>
 							<div className="max-w-md space-y-1.5">
 								<h2 className="text-foreground text-base font-semibold">
-									Ask about your active workspace
+									{t("emptyTitle")}
 								</h2>
 								<p className="text-muted-foreground text-xs leading-relaxed">
-									Conversations stay scoped to your active workspace and can
-									search saved files, RAG documents, members, and earlier
-									messages.
+									{t("emptyDescription")}
 								</p>
 							</div>
 							<div className="flex max-w-xl flex-wrap items-center justify-center gap-2">
-								{STARTER_PROMPTS.map((prompt) => (
-									<Button
-										disabled={isInputDisabled || isStreaming}
-										key={prompt}
-										onClick={() => {
-											setInput(prompt);
-											textareaRef.current?.focus();
-										}}
-										size="sm"
-										type="button"
-										variant="outline"
-									>
-										{prompt}
-									</Button>
-								))}
+								{STARTER_PROMPT_KEYS.map((promptKey) => {
+									const prompt = t(promptKey);
+									return (
+										<Button
+											disabled={isInputDisabled || isStreaming}
+											key={promptKey}
+											onClick={() => {
+												setInput(prompt);
+												textareaRef.current?.focus();
+											}}
+											size="sm"
+											type="button"
+											variant="outline"
+										>
+											{prompt}
+										</Button>
+									);
+								})}
 							</div>
 						</div>
 					) : (
-						<ul aria-label="Conversation messages" className="space-y-4">
+						<ul aria-label={t("messagesListLabel")} className="space-y-4">
 							{messages.map((message, index) => (
 								<ChatMessageItem
+									citationLabels={citationLabels}
 									isActiveStream={isStreaming && index === messages.length - 1}
 									key={message.id}
 									message={message}
+									messagePartLabels={messagePartLabels}
 									storageOrganizationId={
 										canReadStorage ? activeOrgId : undefined
 									}
@@ -537,13 +621,13 @@ export function AiChatSessionPane({
 							{isStreaming && messages.at(-1)?.role !== "assistant" ? (
 								<li className="flex flex-col items-start gap-1.5">
 									<span className="text-muted-foreground px-1 text-[11px] font-medium">
-										Workspace Assistant
+										{t("roleAssistant")}
 									</span>
 									<div
 										aria-busy="true"
 										className="border-border/70 bg-muted/40 inline-flex rounded-2xl border px-4 py-2.5 text-sm"
 									>
-										<StreamingStatusIndicator label="Thinking..." />
+										<StreamingStatusIndicator label={t("statusThinking")} />
 									</div>
 								</li>
 							) : null}
@@ -557,7 +641,7 @@ export function AiChatSessionPane({
 					onSubmit={handleFormSubmit}
 				>
 					<label className="sr-only" htmlFor="ai-prompt-input">
-						Message Workspace Assistant
+						{t("inputLabel")}
 					</label>
 					<div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
 						<div className="flex-1 space-y-1.5">
@@ -568,7 +652,7 @@ export function AiChatSessionPane({
 								id="ai-prompt-input"
 								onChange={(event) => setInput(event.target.value)}
 								onKeyDown={handleTextareaKeyDown}
-								placeholder="Ask about workspace quota, members, or indexed files..."
+								placeholder={t("inputPlaceholder")}
 								ref={textareaRef}
 								rows={2}
 								value={input}
@@ -577,7 +661,7 @@ export function AiChatSessionPane({
 								className="text-muted-foreground text-[11px]"
 								id="ai-prompt-hint"
 							>
-								Press Enter to send, Shift + Enter for a new line.
+								{t("inputHint")}
 							</p>
 						</div>
 
@@ -592,12 +676,15 @@ export function AiChatSessionPane({
 									variant="outline"
 								>
 									<Square aria-hidden="true" className="h-3.5 w-3.5" />
-									Stop
+									{t("stop")}
 								</Button>
 							) : (
 								<Button disabled={!canSubmit} size="md" type="submit">
-									<Send aria-hidden="true" className="h-4 w-4" />
-									Send
+									<Send
+										aria-hidden="true"
+										className="h-4 w-4 rtl:-scale-x-100"
+									/>
+									{t("send")}
 								</Button>
 							)}
 						</div>

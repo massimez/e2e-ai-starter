@@ -101,15 +101,30 @@ export function resolveWorkspaceCitations(
 	return { message: { ...message, parts }, sources };
 }
 
+export interface CitationLocationFormatters {
+	formatPage?: (page: number) => string;
+	formatPageRange?: (start: number, end: number) => string;
+}
+
+export interface WorkspaceCitationsLabels extends CitationLocationFormatters {
+	formatSummary?: (count: number) => string;
+}
+
 export function formatCitationLocation(
-	source: Pick<WorkspaceKnowledgeChunk, "headingPath" | "pageEnd" | "pageStart">
+	source: Pick<
+		WorkspaceKnowledgeChunk,
+		"headingPath" | "pageEnd" | "pageStart"
+	>,
+	formatters?: CitationLocationFormatters
 ): string {
 	const parts: string[] = [];
 	if (typeof source.pageStart === "number") {
 		const pageLabel =
 			typeof source.pageEnd === "number" && source.pageEnd > source.pageStart
-				? `pp. ${source.pageStart}–${source.pageEnd}`
-				: `p. ${source.pageStart}`;
+				? (formatters?.formatPageRange?.(source.pageStart, source.pageEnd) ??
+					`pp. ${source.pageStart}–${source.pageEnd}`)
+				: (formatters?.formatPage?.(source.pageStart) ??
+					`p. ${source.pageStart}`);
 		parts.push(pageLabel);
 	}
 	if (source.headingPath && source.headingPath.length > 0) {
@@ -119,20 +134,23 @@ export function formatCitationLocation(
 }
 
 export function WorkspaceCitations({
+	labels,
 	organizationId,
 	sources,
 }: {
+	labels?: WorkspaceCitationsLabels;
 	organizationId: string;
 	sources: WorkspaceKnowledgeChunk[];
 }) {
 	return (
 		<details className="border-border/70 mt-2 border-t">
 			<summary className="text-muted-foreground hover:text-foreground cursor-pointer rounded-sm py-2 text-xs font-medium pointer-coarse:py-3.5">
-				Document sources ({sources.length})
+				{labels?.formatSummary?.(sources.length) ??
+					`Document sources (${sources.length})`}
 			</summary>
 			<ol className="list-decimal space-y-2 ps-5 pb-1 text-xs">
 				{sources.map((source) => {
-					const location = formatCitationLocation(source);
+					const location = formatCitationLocation(source, labels);
 					return (
 						<li key={`${source.uploadId}:${source.chunkIndex}`}>
 							<div className="flex flex-wrap items-baseline gap-x-1.5">
