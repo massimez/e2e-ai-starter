@@ -268,14 +268,11 @@ describe("web push delivery and notification processor", () => {
 		await Promise.all(
 			blockedEndpoints.map((endpoint) =>
 				expect(
-					sendWebPush(
-						{
-							auth: "auth-key",
-							endpoint,
-							p256dh: "p256-key",
-						},
-						{ body: "hello", title: "alert" }
-					)
+					sendWebPush({
+						auth: "auth-key",
+						endpoint,
+						p256dh: "p256-key",
+					})
 				).rejects.toBeInstanceOf(PushDeliveryError)
 			)
 		);
@@ -285,28 +282,22 @@ describe("web push delivery and notification processor", () => {
 			{ address: "169.254.169.254", family: 4 },
 		]);
 		await expect(
-			sendWebPush(
-				{
-					auth: "auth-key",
-					endpoint: "https://rebind.example.com/push",
-					p256dh: "p256-key",
-				},
-				{ body: "hello", title: "alert" }
-			)
+			sendWebPush({
+				auth: "auth-key",
+				endpoint: "https://rebind.example.com/push",
+				p256dh: "p256-key",
+			})
 		).rejects.toThrow("restricted network address");
 
 		spyOn(pushTransport, "lookup").mockResolvedValueOnce([
 			{ address: "fd00::1", family: 6 },
 		]);
 		await expect(
-			sendWebPush(
-				{
-					auth: "auth-key",
-					endpoint: "https://ula.example.com/push",
-					p256dh: "p256-key",
-				},
-				{ body: "hello", title: "alert" }
-			)
+			sendWebPush({
+				auth: "auth-key",
+				endpoint: "https://ula.example.com/push",
+				p256dh: "p256-key",
+			})
 		).rejects.toThrow("restricted network address");
 	});
 
@@ -326,14 +317,11 @@ describe("web push delivery and notification processor", () => {
 			statusCode: 201,
 		});
 
-		const result = await sendWebPush(
-			{
-				auth: "auth-key",
-				endpoint: "https://push.example.com/v1/ok",
-				p256dh: "p256-key",
-			},
-			{ body: "hello", title: "alert" }
-		);
+		const result = await sendWebPush({
+			auth: "auth-key",
+			endpoint: "https://push.example.com/v1/ok",
+			p256dh: "p256-key",
+		});
 
 		expect(result).toEqual({ simulated: false, statusCode: 201 });
 		const requestOptions = sendSpy.mock.calls[0]?.[2];
@@ -718,6 +706,7 @@ describe("web push delivery and notification processor", () => {
 		});
 
 		expect(sendSpy).toHaveBeenCalledTimes(1);
+		expect(sendSpy.mock.calls[0]?.[1]).toBeNull();
 		expect(sendSpy.mock.calls[0]?.[0]).toEqual({
 			endpoint: "https://push.example.com/encrypted",
 			keys: {

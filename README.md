@@ -66,6 +66,8 @@ Example guard hook output when an agent tries to read secrets or cross a workspa
 
 Set `NEXT_PUBLIC_APP_URL` to the public HTTP(S) origin when building the web app. Pass it as a build argument for `Dockerfile.web`. The build prerenders `/sitemap.xml` with `next-sitemap`. Add public, indexable pages in [the sitemap route](apps/web/src/app/sitemap.xml/route.ts).
 
+The web container connects to `http://api:3001` by default. Set `INTERNAL_API_URL` on the running container if your API has a different internal address. The container health check calls `/api/health/live` through the web proxy.
+
 ---
 
 ## ⚡ Tech Stack
@@ -179,12 +181,14 @@ cp apps/web/.env.example apps/web/.env
 - **`apps/web/.env`** is isolated to web-only configuration (`INTERNAL_API_URL`, `NEXT_PUBLIC_*`) so server secrets are never bundled into Next.js standalone outputs.
 - Set an [AI provider key](#-ai-providers) in root `.env` to enable live chat in `/dashboard/ai` and Mastra Studio. Workspace summaries consume workspace credits purchased via `/dashboard/settings/billing` or granted by a platform admin in `/admin/organizations`.
 
-### 4. Push Schema & Start Development
+### 4. Apply Migrations & Start Development
 ```bash
-bun run db:push
+bun run db:migrate
 bun run db:seed
 bun run dev
 ```
+For a fresh database, migrations install the schema, audit trigger, and retention function. If an existing database was initialized with `db:push`, reconcile its schema with migration history before running migrations against it.
+
 - **Next.js Web**: `http://localhost:3000` (dev seed credentials: `admin@acme.example` / `Password123!`)
 - **Hono API**: `http://localhost:3001`
 - **BullMQ Worker Probes**: `http://localhost:3002/healthz` and `http://localhost:3002/readyz`
@@ -246,7 +250,7 @@ The Mastra workspace (`packages/ai-core`) uses Mastra's `provider/model` router 
    - Uses S3/R2/MinIO presigned PUT uploads (`If-None-Match: *`), `HeadObject` size/MIME verification on commit, row-locked per-organization storage quotas, and private file streaming / short-lived signed downloads.
    - Buckets remain private by default; SVG uploads (`image/svg+xml`) are rejected to prevent stored XSS.
 5. **Multi-Channel Notifications (`apps/api/src/modules/notification/` & `apps/worker`)**:
-   - Supports in-app, Resend HTML email (with console preview in `NODE_ENV=development` when `RESEND_API_KEY` is unset), and AES-256-GCM encrypted Web Push subscriptions via `web-push` (`apps/web/public/sw.js`). Set `QUEUE_DRIVER="inline"` in local dev to run without `apps/worker`.
+   - Supports in-app, Resend HTML email (with console preview in `NODE_ENV=development` when `RESEND_API_KEY` is unset), and generic browser alerts via `web-push` (`apps/web/public/sw.js`). Notification details are available in the signed-in app. Set `QUEUE_DRIVER="inline"` in local dev to run without `apps/worker`.
 6. **Web Routing & Next.js Proxy (`apps/web`)**:
    - `apps/web/src/proxy.ts` performs optimistic session cookie checks for `["/dashboard/:path*", "/onboarding"]`; Server Components verify sessions via `getServerSession()`.
    - `apps/web/src/app/api/[...path]/route.ts` streams all `/api/*` requests to runtime `getInternalApiUrl()` preserving multi-`Set-Cookie` headers and SSE streams with no 30s timeout.

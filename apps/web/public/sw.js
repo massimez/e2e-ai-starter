@@ -92,33 +92,10 @@ function getNotificationUrl(path) {
 }
 
 self.addEventListener("push", (event) => {
-	let payload = {
-		body: "You have a new workspace notification.",
-		data: { url: "/dashboard" },
-		title: "Notification",
-	};
-
-	if (event.data) {
-		try {
-			const parsed = event.data.json();
-			if (parsed && typeof parsed === "object") {
-				payload = {
-					body: typeof parsed.body === "string" ? parsed.body : payload.body,
-					data:
-						parsed.data && typeof parsed.data === "object" ? parsed.data : {},
-					title:
-						typeof parsed.title === "string" ? parsed.title : payload.title,
-				};
-			}
-		} catch {
-			payload.body = event.data.text() || payload.body;
-		}
-	}
-
 	event.waitUntil(
-		self.registration.showNotification(payload.title, {
-			body: payload.body,
-			data: payload.data,
+		self.registration.showNotification("Notification", {
+			body: "You have a new workspace notification.",
+			data: { url: "/dashboard" },
 		})
 	);
 });

@@ -42,6 +42,23 @@ export function createDrizzleNotificationRepository(database = db) {
 				);
 		},
 
+		async hasPushSubscription(
+			userId: string,
+			endpoint: string
+		): Promise<boolean> {
+			const [subscription] = await database
+				.select({ id: pushSubscription.id })
+				.from(pushSubscription)
+				.where(
+					and(
+						eq(pushSubscription.userId, userId),
+						eq(pushSubscription.endpoint, endpoint)
+					)
+				)
+				.limit(1);
+			return Boolean(subscription);
+		},
+
 		async findOrganizationMembersAndRoles(organizationId: string) {
 			const [members, customRoles] = await Promise.all([
 				database

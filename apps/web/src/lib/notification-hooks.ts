@@ -5,11 +5,16 @@ import type {
 	NotificationCategory,
 	NotificationChannel,
 } from "@workspace/shared/queues";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { publicWebEnv } from "@/env";
 import { client, parseApiResponse } from "./api-client";
-import { registerServiceWorker } from "./service-worker";
+import { useSession } from "./auth-client";
+import {
+	getRegisteredBrowserPushEndpoint,
+	subscribeBrowserPush,
+	unsubscribeBrowserPush,
+} from "./browser-push";
 
 export interface NotificationPreferenceRecord {
 	category: NotificationCategory;
@@ -26,73 +31,6 @@ export type PushSupportState =
 	| "ready";
 
 const NOTIFICATION_PREFS_QUERY_KEY = ["notifications", "preferences"] as const;
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-	const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-	const base64 = (base64String + padding)
-		.replaceAll("-", "+")
-		.replaceAll("_", "/");
-	const rawData = window.atob(base64);
-	const output = new Uint8Array(new ArrayBuffer(rawData.length));
-	for (const [index, char] of Array.from(rawData).entries()) {
-		output[index] = char.charCodeAt(0);
-	}
-	return output;
-}
-
-async function subscribeBrowserPush(
-	vapidPublicKey: string,
-	incompleteSubscriptionError = "Browser returned an incomplete push subscription"
-): Promise<string> {
-	await registerServiceWorker();
-	const registration = await navigator.serviceWorker.ready;
-
-	const existing = await registration.pushManager.getSubscription();
-	const subscription =
-		existing ??
-		(await registration.pushManager.subscribe({
-			applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-			userVisibleOnly: true,
-		}));
-
-	const subJson = subscription.toJSON();
-	if (!(subJson.endpoint && subJson.keys?.auth && subJson.keys?.p256dh)) {
-		throw new Error(incompleteSubscriptionError);
-	}
-
-	const res = await client.api.notifications.push.subscribe.$post({
-		json: {
-			endpoint: subJson.endpoint,
-			keys: {
-				auth: subJson.keys.auth,
-				p256dh: subJson.keys.p256dh,
-			},
-			userAgent: navigator.userAgent,
-		},
-	});
-	await parseApiResponse(res);
-
-	return subscription.endpoint;
-}
-
-async function unsubscribeBrowserPush(
-	fallbackEndpoint: string | null
-): Promise<void> {
-	const registration = await navigator.serviceWorker.getRegistration("/");
-	const subscription = await registration?.pushManager.getSubscription();
-	const endpoint = subscription?.endpoint ?? fallbackEndpoint;
-
-	if (endpoint) {
-		const res = await client.api.notifications.push.unsubscribe.$delete({
-			json: { endpoint },
-		});
-		await parseApiResponse(res);
-	}
-
-	if (subscription) {
-		await subscription.unsubscribe();
-	}
-}
 
 export interface NotificationPreferencesOptions {
 	messages?: {
@@ -222,44 +160,53 @@ export function usePushNotifications(options: PushNotificationsOptions = {}) {
 	const [pushSupport, setPushSupport] = useState<PushSupportState>("checking");
 	const [permission, setPermission] =
 		useState<NotificationPermission>("default");
-	const [activeEndpoint, setActiveEndpoint] = useState<string | null>(null);
+	const userId = useSession().data?.user.id;
+	const [registration, setRegistration] = useState<{
+		endpoint: string;
+		userId: string;
+	} | null>(null);
+	const activeEndpoint =
+		registration?.userId === userId ? (registration?.endpoint ?? null) : null;
 	const [isPushBusy, setIsPushBusy] = useState(false);
 
-	const refreshPushStatus = useCallback(async () => {
-		const supportsPush =
-			typeof window !== "undefined" &&
-			"serviceWorker" in navigator &&
-			"PushManager" in window &&
-			"Notification" in window;
-
-		if (!supportsPush) {
-			setPushSupport("unsupported");
-			return;
-		}
-
-		setPermission(Notification.permission);
-
-		if (!publicWebEnv.vapidPublicKey) {
-			setPushSupport("unconfigured");
-			return;
-		}
-
-		try {
-			const registration = await navigator.serviceWorker.getRegistration("/");
-			const subscription = registration
-				? await registration.pushManager.getSubscription()
-				: null;
-			setActiveEndpoint(subscription?.endpoint ?? null);
-		} catch {
-			setActiveEndpoint(null);
-		} finally {
-			setPushSupport("ready");
-		}
-	}, []);
-
 	useEffect(() => {
+		let cancelled = false;
+		const refreshPushStatus = async () => {
+			const supportsPush =
+				typeof window !== "undefined" &&
+				"serviceWorker" in navigator &&
+				"PushManager" in window &&
+				"Notification" in window;
+
+			if (!supportsPush) {
+				setPushSupport("unsupported");
+				return;
+			}
+
+			setPermission(Notification.permission);
+
+			if (!publicWebEnv.vapidPublicKey) {
+				setPushSupport("unconfigured");
+				return;
+			}
+
+			const endpoint = userId
+				? await getRegisteredBrowserPushEndpoint().catch(() => {
+						console.warn("Could not check browser push registration");
+						return null;
+					})
+				: null;
+			if (!cancelled) {
+				setRegistration(endpoint && userId ? { endpoint, userId } : null);
+				setPushSupport("ready");
+			}
+		};
+
 		void refreshPushStatus();
-	}, [refreshPushStatus]);
+		return () => {
+			cancelled = true;
+		};
+	}, [userId]);
 
 	const runPushAction = async (
 		action: () => Promise<void>,
@@ -280,6 +227,9 @@ export function usePushNotifications(options: PushNotificationsOptions = {}) {
 	};
 
 	const enablePush = async () => {
+		if (!userId) {
+			return;
+		}
 		const { vapidPublicKey } = publicWebEnv;
 		if (!vapidPublicKey) {
 			if (showToasts) {
@@ -312,7 +262,7 @@ export function usePushNotifications(options: PushNotificationsOptions = {}) {
 				vapidPublicKey,
 				messages?.incompleteSubscription
 			);
-			setActiveEndpoint(endpoint);
+			setRegistration({ endpoint, userId });
 			if (showToasts) {
 				toast.success(
 					messages?.enabled ??
@@ -325,7 +275,7 @@ export function usePushNotifications(options: PushNotificationsOptions = {}) {
 	const disablePush = async () => {
 		await runPushAction(async () => {
 			await unsubscribeBrowserPush(activeEndpoint);
-			setActiveEndpoint(null);
+			setRegistration(null);
 			if (showToasts) {
 				toast.success(
 					messages?.disabled ??

@@ -9,6 +9,7 @@ import {
 	twoFactorClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+import { unsubscribeBrowserPush } from "./browser-push";
 
 function getAuthBaseUrl(): string {
 	if (typeof window !== "undefined") {
@@ -62,4 +63,13 @@ export function getSessionImpersonatedBy(
 	return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-export const { signOut, useSession } = authClient;
+export const { useSession } = authClient;
+
+export async function signOut() {
+	try {
+		await unsubscribeBrowserPush();
+	} catch {
+		console.warn("Could not completely remove browser push during sign-out");
+	}
+	return authClient.signOut();
+}

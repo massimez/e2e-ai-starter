@@ -149,24 +149,13 @@ export async function handlePushNotification(
 		return;
 	}
 
-	const rawLink = data.data?.link;
-	const pushPayload = {
-		body: data.content,
-		data: data.data,
-		link: typeof rawLink === "string" ? rawLink : undefined,
-		title: data.title,
-	};
-
 	const results = await Promise.allSettled(
 		pendingSubs.map(async (sub) => {
-			await sendWebPush(
-				{
-					auth: decryptSecretValue(sub.keys.auth, env.ENCRYPTION_SECRET),
-					endpoint: sub.endpoint,
-					p256dh: decryptSecretValue(sub.keys.p256dh, env.ENCRYPTION_SECRET),
-				},
-				pushPayload
-			);
+			await sendWebPush({
+				auth: decryptSecretValue(sub.keys.auth, env.ENCRYPTION_SECRET),
+				endpoint: sub.endpoint,
+				p256dh: decryptSecretValue(sub.keys.p256dh, env.ENCRYPTION_SECRET),
+			});
 			return sub.id;
 		})
 	);

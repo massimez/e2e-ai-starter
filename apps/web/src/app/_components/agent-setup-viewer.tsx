@@ -78,7 +78,7 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 			"  (`halfvec` HNSW + `tsvector` GIN + RRF), and `mastra` memory.",
 			"",
 			"## Build, Test, and Development Commands",
-			"bun install && bun run db:push && bun run db:seed && bun run dev",
+			"bun install && bun run db:migrate && bun run db:seed && bun run dev",
 			"bun run fix && bun run check && bun run check-types && bun run test",
 		]),
 		path: "AGENTS.md",

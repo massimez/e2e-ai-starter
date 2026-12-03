@@ -9,6 +9,7 @@ import {
 const EMBED_BATCH_SIZE = 64;
 
 export type EmbedKnowledgeFn = (params: {
+	abortSignal?: AbortSignal;
 	embeddingDimension: number;
 	embeddingModel: string;
 	taskType: EmbeddingTaskType;
@@ -18,6 +19,7 @@ export type EmbedKnowledgeFn = (params: {
 const defaultEmbedKnowledgeValues: EmbedKnowledgeFn = async (params) => {
 	const model = new ModelRouterEmbeddingModel(params.embeddingModel);
 	const result = await model.doEmbed({
+		abortSignal: params.abortSignal,
 		providerOptions: buildEmbeddingProviderOptions(
 			params.embeddingModel,
 			params.embeddingDimension,
@@ -29,6 +31,7 @@ const defaultEmbedKnowledgeValues: EmbedKnowledgeFn = async (params) => {
 };
 
 export async function embedTexts(params: {
+	abortSignal?: AbortSignal;
 	embedFn?: EmbedKnowledgeFn;
 	embeddingDimension?: number;
 	embeddingModel?: string;
@@ -46,9 +49,11 @@ export async function embedTexts(params: {
 
 	const output: number[][] = [];
 	for (let i = 0; i < params.values.length; i += EMBED_BATCH_SIZE) {
+		params.abortSignal?.throwIfAborted();
 		const slice = params.values.slice(i, i + EMBED_BATCH_SIZE);
 		// biome-ignore lint/performance/noAwaitInLoops: bounded sequential batching respects provider rate limits
 		const vectors = await embedFn({
+			abortSignal: params.abortSignal,
 			embeddingDimension,
 			embeddingModel,
 			taskType: params.taskType,

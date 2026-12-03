@@ -25,6 +25,10 @@ type KnowledgeIndexStatus = KnowledgeDocument["status"];
 type KnowledgeErrorCode = NonNullable<KnowledgeDocument["errorCode"]>;
 
 const INDEX_LEASE_MS = 5 * 60 * 1000;
+const INDEX_LEASE_RENEWAL_MS = INDEX_LEASE_MS / 3;
+const INDEX_ATTEMPT_TIMEOUT_MS = 15 * 60 * 1000;
+const INDEX_TIMEOUT_MESSAGE =
+	"Indexing timed out. Retry indexing from the file list.";
 
 export interface KnowledgeIndexConfig {
 	chunkTokens?: number;
@@ -59,6 +63,9 @@ function classifyIndexError(error: unknown): {
 	message: string;
 } {
 	const text = error instanceof Error ? error.message : String(error);
+	if (text === INDEX_TIMEOUT_MESSAGE) {
+		return { code: "unknown", message: INDEX_TIMEOUT_MESSAGE };
+	}
 	const lower = text.toLowerCase();
 	if (
 		lower.includes("embed") ||
@@ -123,11 +130,8 @@ export async function processKnowledgeDocumentIndex(params: {
 			contentHash: knowledgeDocuments.contentHash,
 			embeddingDimensions: knowledgeDocuments.embeddingDimensions,
 			embeddingModel: knowledgeDocuments.embeddingModel,
-			extractedText: knowledgeDocuments.extractedText,
 			id: knowledgeDocuments.id,
 			status: knowledgeDocuments.status,
-			truncated: knowledgeDocuments.truncated,
-			uploadId: knowledgeDocuments.uploadId,
 		})
 		.from(knowledgeDocuments)
 		.innerJoin(uploads, eq(uploads.id, knowledgeDocuments.uploadId))
@@ -215,9 +219,43 @@ export async function processKnowledgeDocumentIndex(params: {
 
 	const ownsClaim = and(
 		eq(knowledgeDocuments.id, claimed.id),
+		eq(knowledgeDocuments.attempts, claimed.attempts),
 		eq(knowledgeDocuments.status, "processing"),
-		eq(knowledgeDocuments.leaseExpiresAt, leaseExpiresAt)
+		eq(knowledgeDocuments.updatedAt, claimed.updatedAt)
 	);
+	const abortController = new AbortController();
+	const { signal } = abortController;
+	const deadline = Date.now() + INDEX_ATTEMPT_TIMEOUT_MS;
+	const { promise: timedOut, reject } = Promise.withResolvers<never>();
+	const timeout = setTimeout(() => {
+		const error = new Error(INDEX_TIMEOUT_MESSAGE);
+		reject(error);
+		abortController.abort(error);
+	}, INDEX_ATTEMPT_TIMEOUT_MS);
+	let renewingLease = false;
+	const heartbeat = setInterval(async () => {
+		if (renewingLease || signal.aborted) {
+			return;
+		}
+		renewingLease = true;
+		try {
+			await database
+				.update(knowledgeDocuments)
+				.set({
+					leaseExpiresAt: new Date(
+						Math.min(Date.now() + INDEX_LEASE_MS, deadline)
+					),
+					// Keep the claim timestamp stable across renewals.
+					updatedAt: claimed.updatedAt,
+				})
+				.where(ownsClaim);
+		} catch {
+			console.warn("Could not renew knowledge indexing lease", claimed.id);
+		} finally {
+			renewingLease = false;
+		}
+	}, INDEX_LEASE_RENEWAL_MS);
+	heartbeat.unref();
 	const superseded = {
 		chunkCount: existing.chunkCount,
 		documentId: claimed.id,
@@ -231,29 +269,33 @@ export async function processKnowledgeDocumentIndex(params: {
 		}
 
 		const extractedDoc = deserializeExtractedDocument(claimed.extractedText);
-		const chunks = await chunkExtractedDocument(extractedDoc, {
-			contextModel,
-			contextualChunks,
-			targetTokens: chunkTokens,
-		});
-
-		const valuesToEmbed = chunks.map((chunk) => {
-			const headingPrefix =
-				chunk.headingPath.length > 0
-					? `${chunk.headingPath.join(" > ")}\n`
-					: "";
-			return chunk.context
-				? `${chunk.context}\n\n${headingPrefix}${chunk.text}`
-				: `${headingPrefix}${chunk.text}`;
-		});
-
-		const vectors = await embedTexts({
-			embedFn: params.embedFn,
-			embeddingDimension,
-			embeddingModel,
-			taskType: "document",
-			values: valuesToEmbed,
-		});
+		const prepareIndex = async () => {
+			const chunks = await chunkExtractedDocument(extractedDoc, {
+				contextModel,
+				contextualChunks,
+				targetTokens: chunkTokens,
+			});
+			signal.throwIfAborted();
+			const valuesToEmbed = chunks.map((chunk) => {
+				const headingPrefix =
+					chunk.headingPath.length > 0
+						? `${chunk.headingPath.join(" > ")}\n`
+						: "";
+				return chunk.context
+					? `${chunk.context}\n\n${headingPrefix}${chunk.text}`
+					: `${headingPrefix}${chunk.text}`;
+			});
+			const vectors = await embedTexts({
+				abortSignal: signal,
+				embedFn: params.embedFn,
+				embeddingDimension,
+				embeddingModel,
+				taskType: "document",
+				values: valuesToEmbed,
+			});
+			return { chunks, vectors };
+		};
+		const { chunks, vectors } = await Promise.race([prepareIndex(), timedOut]);
 
 		const finalStatus = indexedStatus(chunks.length, claimed.truncated);
 		const partial = finalStatus === "partial";
@@ -344,5 +386,8 @@ export async function processKnowledgeDocumentIndex(params: {
 			.catch(() => undefined);
 		// biome-ignore lint/style/useErrorCause: the original error can contain private document content
 		throw new Error(classified.message);
+	} finally {
+		clearTimeout(timeout);
+		clearInterval(heartbeat);
 	}
 }

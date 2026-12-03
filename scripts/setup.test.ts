@@ -1,4 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import apiPackage from "../apps/api/package.json";
+import workerPackage from "../apps/worker/package.json";
 import {
 	buildAppConfigSource,
 	deriveTemplateTargets,
@@ -7,6 +12,34 @@ import {
 	renderTemplateEnv,
 	toProjectSlug,
 } from "./setup";
+
+test.each([
+	["api", apiPackage.scripts.dev],
+	["worker", workerPackage.scripts.dev],
+])("%s dev loads the root environment in a fresh checkout", (app, dev) => {
+	const root = mkdtempSync(join(tmpdir(), "starter-env-"));
+	try {
+		const cwd = join(root, "apps", app);
+		mkdirSync(join(cwd, "src"), { recursive: true });
+		const sentinel = crypto.randomUUID();
+		writeFileSync(join(root, ".env"), `STARTER_SMOKE_VALUE=${sentinel}\n`);
+		writeFileSync(
+			join(cwd, "package.json"),
+			JSON.stringify({ scripts: { dev } })
+		);
+		writeFileSync(
+			join(cwd, "src/index.ts"),
+			`process.exit(process.env.STARTER_SMOKE_VALUE === ${JSON.stringify(sentinel)} ? 0 : 1);`
+		);
+		const result = Bun.spawnSync([process.execPath, "run", "dev"], {
+			cwd,
+			timeout: 3000,
+		});
+		expect(result.exitCode).toBe(0);
+	} finally {
+		rmSync(root, { recursive: true });
+	}
+});
 
 describe("template setup helpers", () => {
 	test("toProjectSlug normalizes display names into valid package/infra slugs", () => {

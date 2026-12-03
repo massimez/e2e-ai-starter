@@ -74,6 +74,10 @@ export function createNotificationService(
 			return { success: true };
 		},
 
+		async hasPushSubscription(userId: string, endpoint: string) {
+			return await repository.hasPushSubscription(userId, endpoint);
+		},
+
 		async getPreferences(userId: string) {
 			const existing = await repository.findPreferences(userId);
 			if (existing.length >= EXPECTED_PREFERENCE_COUNT) {

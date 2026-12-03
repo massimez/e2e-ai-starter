@@ -36,18 +36,18 @@ function createQueryChain<T>(result: T) {
 	return chain;
 }
 
-function createNotificationTestApp() {
+function createNotificationTestApp(userId = "user_owner") {
 	return new Hono<AppEnv>()
 		.use("*", async (c, next) => {
 			c.set("user", {
 				email: "owner@example.com",
-				id: "user_owner",
+				id: userId,
 				name: "Owner",
 			} as never);
 			c.set("session", {
 				activeOrganizationId: "org_1",
 				id: "sess_1",
-				userId: "user_owner",
+				userId,
 			} as never);
 			await next();
 		})
@@ -169,6 +169,35 @@ describe("organization ownership transfer service", () => {
 describe("notification routes and fan-out controls", () => {
 	afterEach(() => {
 		mock.restore();
+	});
+
+	test("reports push registration only for the current account", async () => {
+		const endpoint = "https://fcm.googleapis.com/fcm/send/test";
+		const lookup = spyOn(
+			drizzleNotificationRepository,
+			"hasPushSubscription"
+		).mockImplementation((userId) => Promise.resolve(userId === "user_owner"));
+		const request = {
+			body: JSON.stringify({ endpoint }),
+			headers: { "content-type": "application/json" },
+			method: "POST",
+		};
+		const owner = await createNotificationTestApp().request(
+			"/notifications/push/status",
+			request
+		);
+		const nextUser = await createNotificationTestApp("user_next").request(
+			"/notifications/push/status",
+			request
+		);
+		expect(await owner.json()).toMatchObject({ data: { subscribed: true } });
+		expect(await nextUser.json()).toMatchObject({
+			data: { subscribed: false },
+		});
+		expect(lookup.mock.calls).toEqual([
+			["user_owner", endpoint],
+			["user_next", endpoint],
+		]);
 	});
 
 	test("rejects non-UUID notification ID before invoking service", async () => {

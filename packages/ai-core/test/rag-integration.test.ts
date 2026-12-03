@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { createDbConnection } from "@workspace/db";
 import {
@@ -260,6 +260,54 @@ describe.skipIf(!databaseUrl)("Enterprise RAG PostgreSQL integration", () => {
 		await conn.close();
 	});
 
+	test("renews the claim during embedding and publishes with the renewed lease", async () => {
+		const documentId = docIdByKey.get("acme_handbook");
+		if (!(conn && documentId)) {
+			throw new Error("Missing seeded knowledge document");
+		}
+		const { db } = conn;
+		const timers = spyOn(globalThis, "setInterval");
+		const readLease = async () => {
+			const [row] = await db
+				.select({ expiry: knowledgeDocuments.leaseExpiresAt })
+				.from(knowledgeDocuments)
+				.where(eq(knowledgeDocuments.id, documentId));
+			return row?.expiry?.getTime() ?? 0;
+		};
+		try {
+			let extended = false;
+			const indexed = await processKnowledgeDocumentIndex({
+				database: db,
+				documentId,
+				embedFn: async (params) => {
+					const [renew] =
+						timers.mock.calls.find(([, delay]) => delay === 100_000) ?? [];
+					if (!extended && typeof renew === "function") {
+						const initialExpiry = await readLease();
+						const clock = spyOn(Date, "now").mockReturnValueOnce(
+							initialExpiry - 1000
+						);
+						try {
+							await renew();
+						} finally {
+							clock.mockRestore();
+						}
+						extended = (await readLease()) > initialExpiry;
+					}
+					return deterministicEmbedFn(params);
+				},
+				force: true,
+				organizationId: orgAcmeId,
+			});
+			expect(extended).toBe(true);
+			expect(indexed.status).toBe("ready");
+			expect(indexed.skipped).toBe(false);
+			expect(await readLease()).toBe(0);
+		} finally {
+			timers.mockRestore();
+		}
+	});
+
 	test("retrieves exact identifiers via lexical leg, enforces tenant isolation, and passes Recall@5/MRR", async () => {
 		if (!conn) {
 			return;
@@ -454,5 +502,57 @@ describe.skipIf(!databaseUrl)("Enterprise RAG PostgreSQL integration", () => {
 			.from(knowledgeChunks)
 			.where(eq(knowledgeChunks.uploadId, catalogUploadId));
 		expect(remainingChunks).toHaveLength(0);
+	});
+
+	test("a stalled embedder is aborted and its claim can be retried", async () => {
+		const documentId = docIdByKey.get("acme_handbook");
+		if (!(conn && documentId)) {
+			throw new Error("Missing seeded knowledge document");
+		}
+		const { db } = conn;
+		const timers = spyOn(globalThis, "setTimeout");
+		let signal: AbortSignal | undefined;
+		try {
+			await expect(
+				processKnowledgeDocumentIndex({
+					database: db,
+					documentId,
+					embedFn: ({ abortSignal }) => {
+						signal = abortSignal;
+						const [expire] =
+							timers.mock.calls.find(([, delay]) => delay === 15 * 60 * 1000) ??
+							[];
+						if (typeof expire !== "function") {
+							throw new Error("Missing indexing attempt timer");
+						}
+						expire();
+						return new Promise<never>(() => undefined);
+					},
+					force: true,
+					organizationId: orgAcmeId,
+				})
+			).rejects.toThrow("Indexing timed out");
+		} finally {
+			timers.mockRestore();
+		}
+
+		expect(signal?.aborted).toBe(true);
+		const [row] = await db
+			.select({
+				lease: knowledgeDocuments.leaseExpiresAt,
+				status: knowledgeDocuments.status,
+			})
+			.from(knowledgeDocuments)
+			.where(eq(knowledgeDocuments.id, documentId));
+		expect(row).toEqual({ lease: null, status: "failed" });
+
+		const retry = await processKnowledgeDocumentIndex({
+			database: db,
+			documentId,
+			embedFn: deterministicEmbedFn,
+			organizationId: orgAcmeId,
+		});
+		expect(retry.status).toBe("ready");
+		expect(retry.skipped).toBe(false);
 	});
 });

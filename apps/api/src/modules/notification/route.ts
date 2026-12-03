@@ -12,9 +12,9 @@ import {
 import { authMiddleware } from "../../middleware/auth";
 import { rateLimiter } from "../../middleware/rate-limiter";
 import {
-	deletePushSubscriptionSchema,
 	listNotificationsQuerySchema,
 	notificationIdParamSchema,
+	pushSubscriptionEndpointSchema,
 	pushSubscriptionSchema,
 	updatePreferenceSchema,
 } from "./schema";
@@ -22,7 +22,7 @@ import { notificationService } from "./service";
 
 async function handlePushUnsubscribe(c: Context<AppEnv>) {
 	const user = requireUser(c);
-	const input = deletePushSubscriptionSchema.parse(
+	const input = pushSubscriptionEndpointSchema.parse(
 		(c.req as { valid: (target: "json") => unknown }).valid("json")
 	);
 	const result = await notificationService.deletePushSubscription(
@@ -100,15 +100,28 @@ export const notificationRoutes = createRouter()
 			201
 		);
 	})
+	.post(
+		"/push/status",
+		jsonValidator(pushSubscriptionEndpointSchema),
+		async (c) => {
+			const user = requireUser(c);
+			const { endpoint } = c.req.valid("json");
+			const subscribed = await notificationService.hasPushSubscription(
+				user.id,
+				endpoint
+			);
+			return c.json(createSuccessResponse({ subscribed }));
+		}
+	)
 
 	// 8. Unsubscribe device from Web Push (DELETE and POST supported for client ergonomics)
 	.delete(
 		"/push/unsubscribe",
-		jsonValidator(deletePushSubscriptionSchema),
+		jsonValidator(pushSubscriptionEndpointSchema),
 		handlePushUnsubscribe
 	)
 	.post(
 		"/push/unsubscribe",
-		jsonValidator(deletePushSubscriptionSchema),
+		jsonValidator(pushSubscriptionEndpointSchema),
 		handlePushUnsubscribe
 	);

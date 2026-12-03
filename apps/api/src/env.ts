@@ -148,14 +148,19 @@ function validateProductionEnv(
 		"DATABASE_URL",
 		"BETTER_AUTH_URL",
 		"CORS_ORIGIN",
+		"REDIS_URL",
 	];
 
 	if (!data.S3_USE_IAM_ROLE) {
 		requiredInProd.push("S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY");
 	}
 
-	if (data.QUEUE_DRIVER === "redis") {
-		requiredInProd.push("REDIS_URL");
+	if (data.QUEUE_DRIVER === "inline") {
+		ctx.addIssue({
+			code: "custom",
+			message: "QUEUE_DRIVER must be redis in production.",
+			path: ["QUEUE_DRIVER"],
+		});
 	}
 
 	for (const key of requiredInProd) {
