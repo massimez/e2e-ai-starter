@@ -118,6 +118,7 @@ export function proxy(request: NextRequest) {
 		signInUrl.searchParams.set("callbackUrl", targetPath);
 		const response = NextResponse.redirect(signInUrl);
 		response.headers.set("Content-Security-Policy", cspHeader);
+		response.headers.set("X-Robots-Tag", "noindex, nofollow");
 		return response;
 	}
 
@@ -142,7 +143,7 @@ export const config = {
 				{ key: "purpose", type: "header", value: "prefetch" },
 			],
 			source:
-				"/((?!api|_next/static|_next/image|favicon.ico|(?:sw\\.js|offline\\.html|manifest\\.webmanifest)$|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
+				"/((?!api|_next/static|_next/image|(?:sw\\.js|offline\\.html|manifest\\.webmanifest|opengraph-image)$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
 		},
 	],
 };

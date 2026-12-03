@@ -75,6 +75,7 @@ describe("proxy onboarding gate protection and CSP", () => {
 		const publicResponse = proxy(new NextRequest("http://localhost:3000/"));
 		expect(publicResponse.status).toBe(200);
 		expect(publicResponse.headers.get("Content-Security-Policy")).toBeTruthy();
+		expect(publicResponse.headers.get("X-Robots-Tag")).toBeNull();
 	});
 });
 
@@ -84,6 +85,10 @@ test.each([
 	"/manifest.webmanifest",
 	"/pwa/icon-192.png",
 	"/apple-icon.png",
+	"/favicon.ico",
+	"/opengraph-image",
+	"/robots.txt",
+	"/sitemap.xml",
 ])("serves the public PWA asset %s without the page proxy", (url) => {
 	const [matcher] = proxyConfig.matcher;
 	expect(matcher?.source).toBeDefined();
@@ -100,6 +105,9 @@ test.each([
 	"/sw.js/foo",
 	"/offline.html/bar",
 	"/manifest.webmanifest/extra",
+	"/opengraph-image/extra",
+	"/robots-txt",
+	"/sitemap-xml",
 ])("matches %s with the page proxy for CSP and route guards", (url) => {
 	const [matcher] = proxyConfig.matcher;
 	expect(matcher?.source).toBeDefined();
@@ -116,6 +124,7 @@ test.each([
 ])("preserves the destination when signing in to %s", (path) => {
 	const response = proxy(new NextRequest(`http://localhost:3000${path}`));
 	expect(response.status).toBe(307);
+	expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
 	expect(response.headers.get("location")).toBe(
 		`http://localhost:3000/?auth=signin&callbackUrl=${encodeURIComponent(path)}`
 	);

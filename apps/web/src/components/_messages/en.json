@@ -1,4 +1,5 @@
 {
+  "authLoading": "Loading account form…",
   "createAccount": "Create Account",
   "language": "Language",
   "languageError": "Could not change the display language. Try again.",
@@ -8,7 +9,6 @@
     "tagline": "A multi-tenant AI monorepo your coding agent already knows. MIT licensed, built for production workspaces.",
     "navLabel": "Footer navigation",
     "colophon": "Ship what you build. MIT open source.",
-    "healthCheck": "System health status",
     "githubLabel": "GitHub (opens in a new tab)",
     "columns": {
       "workspace": "Workspace",

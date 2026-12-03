@@ -1,6 +1,7 @@
 import { expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { PHASE_TEST } from "next/constants";
 import nextConfig from "../next.config";
 import manifest from "../src/app/manifest";
 import { registerServiceWorker } from "../src/lib/service-worker";
@@ -146,7 +147,7 @@ test("offline fallback is pure HTML with retry and workspace actions", () => {
 });
 
 test("next.config sets strict caching and CSP headers for /sw.js and /offline.html", async () => {
-	const rules = (await nextConfig.headers?.()) ?? [];
+	const rules = (await nextConfig(PHASE_TEST).headers?.()) ?? [];
 	const swRule = rules.find((rule) => rule.source === "/sw.js");
 	const offlineRule = rules.find((rule) => rule.source === "/offline.html");
 
@@ -164,6 +165,7 @@ test("next.config sets strict caching and CSP headers for /sw.js and /offline.ht
 				key: "Content-Security-Policy",
 				value: "default-src 'none'; connect-src 'self'; script-src 'self'",
 			},
+			{ key: "X-Robots-Tag", value: "noindex, nofollow" },
 		])
 	);
 	expect(offlineRule?.headers).toEqual(

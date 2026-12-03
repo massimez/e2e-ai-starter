@@ -1,4 +1,5 @@
 {
+  "authLoading": "Chargement du formulaire…",
   "createAccount": "Créer un compte",
   "language": "Langue",
   "languageError": "Impossible de changer la langue d’affichage. Réessayez.",
@@ -8,7 +9,6 @@
     "tagline": "Un monorepo IA multi-locataire que votre agent de code connaît déjà. Sous licence MIT, conçu pour des espaces de travail en production.",
     "navLabel": "Navigation du pied de page",
     "colophon": "Livrez ce que vous construisez. Open source sous licence MIT.",
-    "healthCheck": "État de santé du système",
     "githubLabel": "GitHub (s’ouvre dans un nouvel onglet)",
     "columns": {
       "workspace": "Espace de travail",

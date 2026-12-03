@@ -1,7 +1,7 @@
 {
   "metadata": {
-    "title": "{appName} : Monorepo SaaS IA multi-locataire prêt pour la production",
-    "description": "API Hono dédiée sur Bun, workers BullMQ, RAG hybride Postgres avec évaluations, facturation Stripe par grand livre de crédits, RBAC dynamique et contrôles d’audit alignés ISO 27001, livrés avec les règles et hooks d’agents de code."
+    "title": "{appName} | Monorepo SaaS IA multi-locataire",
+    "description": "Créez un SaaS IA multi-locataire avec Hono sur Bun, des workers BullMQ, du RAG hybride sur Postgres, des crédits Stripe et des règles pour agents de code."
   },
   "hero": {
     "headingMuted": "SaaS IA de production.",
@@ -13,7 +13,7 @@
   "agentSetup": {
     "headingMuted": "Votre configuration IA,",
     "headingMain": "déjà écrite.",
-    "description": "Voici les vrais fichiers que votre agent de code lit avant d’écrire du code. Cliquez sur l’un d’eux pour le parcourir.",
+    "description": "Parcourez des extraits des règles, compétences, hooks et fichiers de configuration fournis avec le modèle.",
     "stats": {
       "rules": "Règles ciblées",
       "skills": "Compétences sélectionnées",
@@ -23,7 +23,6 @@
     },
     "viewer": {
       "tablistLabel": "Fichiers de configuration des agents du dépôt",
-      "showingLines": "Affichage des lignes {start}–{end} sur {total} dans {path}.",
       "subtitles": {
         "agents-md": "Le fichier que chaque agent lit en premier",
         "api-rules": "Règles pour apps/api. Chargées uniquement là",

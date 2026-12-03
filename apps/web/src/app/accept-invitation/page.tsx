@@ -1,10 +1,16 @@
 import { Loader2 } from "lucide-react";
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { IntlScope } from "@/i18n/intl-scope";
 import { getScopedTranslations } from "@/i18n/server";
 import { AcceptInvitationContent } from "./invitation-content";
+
+export async function generateMetadata(): Promise<Metadata> {
+	const t = await getScopedTranslations("Invitation");
+	return { robots: { follow: false, index: false }, title: t("title") };
+}
 
 export default async function AcceptInvitationPage() {
 	const t = await getScopedTranslations("Invitation");

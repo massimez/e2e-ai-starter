@@ -1,7 +1,7 @@
 {
   "metadata": {
     "title": "{appName}: Production Multi-Tenant AI SaaS Monorepo",
-    "description": "Dedicated Hono API on Bun, BullMQ workers, hybrid Postgres RAG with evals, credit-ledger Stripe billing, dynamic RBAC, and ISO 27001-aligned audit controls, shipped with coding-agent rules and boundary hooks."
+    "description": "Build a multi-tenant AI SaaS with a Hono API on Bun, BullMQ workers, hybrid Postgres RAG, Stripe credit billing, and rules and hooks for coding agents."
   },
   "hero": {
     "headingMuted": "Production AI SaaS.",
@@ -13,7 +13,7 @@
   "agentSetup": {
     "headingMuted": "Your AI setup,",
     "headingMain": "already written.",
-    "description": "These are the real files your coding agent reads before it writes code. Click one to read it.",
+    "description": "Browse excerpts from the rules, skills, hooks, and configuration shipped with the starter.",
     "stats": {
       "rules": "Path-scoped rules",
       "skills": "Curated skills",
@@ -23,7 +23,6 @@
     },
     "viewer": {
       "tablistLabel": "Repository agent configuration files",
-      "showingLines": "Showing lines {start}–{end} of {total} from {path}.",
       "subtitles": {
         "agents-md": "The file every agent reads first",
         "api-rules": "Rules for apps/api. Loaded only there",

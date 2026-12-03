@@ -34,12 +34,29 @@ const serverWebEnvSchema = z.object({
 
 export type ServerWebEnv = z.infer<typeof serverWebEnvSchema>;
 
+export function parsePublicAppOrigin(value: string | undefined): string {
+	const url = value ? URL.parse(value) : null;
+	if (
+		!url ||
+		(url.protocol !== "http:" && url.protocol !== "https:") ||
+		url.pathname !== "/" ||
+		url.search ||
+		url.hash ||
+		url.username ||
+		url.password
+	) {
+		throw new Error("NEXT_PUBLIC_APP_URL must be an absolute HTTP(S) origin");
+	}
+	return url.origin;
+}
+
 /**
  * Browser-safe environment values inlined via static `process.env.NEXT_PUBLIC_*` reads.
  */
 export const publicWebEnv = {
 	apiUrl: process.env.NEXT_PUBLIC_API_URL || "",
-	appUrl: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+	appUrl: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000")
+		.origin,
 	googleAuthEnabled: process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true",
 	turnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "",
 	vapidPublicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || "",

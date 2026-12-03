@@ -67,15 +67,6 @@ export function HeaderAuth() {
 	const { openSignIn, openSignUp } = useAuthModal();
 	const user = session?.user;
 
-	if (isPending) {
-		return (
-			<div className="flex shrink-0 items-center gap-2">
-				<ThemeToggle />
-				<div className="bg-muted h-9 w-24 animate-pulse rounded-md" />
-			</div>
-		);
-	}
-
 	if (user) {
 		return <SignedInHeaderControls user={user} />;
 	}
@@ -85,6 +76,7 @@ export function HeaderAuth() {
 			<ThemeToggle />
 			<Button
 				className="gap-1.5"
+				disabled={isPending}
 				onClick={() => openSignIn()}
 				size="sm"
 				type="button"
@@ -95,6 +87,7 @@ export function HeaderAuth() {
 			</Button>
 			<Button
 				className="hidden sm:inline-flex"
+				disabled={isPending}
 				onClick={() => openSignUp()}
 				size="sm"
 				type="button"

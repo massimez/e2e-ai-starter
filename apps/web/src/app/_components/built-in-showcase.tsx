@@ -1,6 +1,12 @@
 "use client";
 
 import {
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from "@workspace/ui/components/tabs";
+import {
 	ArrowUpRight,
 	Bot,
 	Check,
@@ -10,8 +16,9 @@ import {
 	ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
+import { getLocaleDirection } from "@/i18n/locales";
 
 type ShowcaseId = "ai" | "auth" | "billing" | "admin" | "storage";
 
@@ -19,7 +26,6 @@ interface ShowcaseItem {
 	href: string;
 	icon: typeof Bot;
 	id: ShowcaseId;
-	url: string;
 }
 
 const SHOWCASE_ITEMS: readonly ShowcaseItem[] = [
@@ -27,31 +33,26 @@ const SHOWCASE_ITEMS: readonly ShowcaseItem[] = [
 		href: "/dashboard/ai",
 		icon: Bot,
 		id: "ai",
-		url: "localhost:3000/dashboard/ai",
 	},
 	{
-		href: "/dashboard/settings/members",
+		href: "/settings/workspace/members",
 		icon: KeyRound,
 		id: "auth",
-		url: "localhost:3000/dashboard/settings/members",
 	},
 	{
-		href: "/dashboard/settings/billing",
+		href: "/settings/workspace/billing",
 		icon: CreditCard,
 		id: "billing",
-		url: "localhost:3000/dashboard/settings/billing",
 	},
 	{
 		href: "/admin",
 		icon: ShieldCheck,
 		id: "admin",
-		url: "localhost:3000/admin",
 	},
 	{
 		href: "/dashboard/files",
 		icon: HardDrive,
 		id: "storage",
-		url: "localhost:3000/dashboard/files",
 	},
 ];
 
@@ -349,124 +350,98 @@ function ShowcasePreviewCanvas({ id }: { id: ShowcaseId }) {
 
 export function BuiltInShowcase() {
 	const t = useTranslations("Home");
-	const [activeId, setActiveId] = useState<ShowcaseId>("ai");
-
-	const activeItem =
-		SHOWCASE_ITEMS.find((item) => item.id === activeId) ?? SHOWCASE_ITEMS[0];
-
-	if (!activeItem) {
-		return null;
-	}
+	const dir = getLocaleDirection(useLocale());
+	const [activeId, setActiveId] = useState("ai");
 
 	return (
-		<div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.42fr)_minmax(0,1fr)] lg:gap-12">
-			<div
+		<Tabs
+			className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.42fr)_minmax(0,1fr)] lg:gap-12"
+			dir={dir}
+			onValueChange={setActiveId}
+			orientation="vertical"
+			value={activeId}
+		>
+			<TabsList
 				aria-label={t("showcase.tablistLabel")}
-				className="flex flex-col"
-				role="tablist"
+				className="flex h-auto w-full flex-col items-stretch rounded-none bg-transparent p-0"
 			>
-				{SHOWCASE_ITEMS.map((item) => {
-					const Icon = item.icon;
-					const isActive = item.id === activeItem.id;
-					return (
-						<div
-							className={`border-s-2 py-3.5 ps-5 transition-colors ${
-								isActive ? "border-foreground" : "border-border/60"
-							}`}
-							key={item.id}
-						>
-							<button
-								aria-controls={`showcase-panel-${item.id}`}
-								aria-selected={isActive}
-								className={`focus-visible:ring-ring flex w-full items-center gap-3 rounded-sm text-start text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${
-									isActive
-										? "text-foreground"
-										: "text-muted-foreground hover:text-foreground"
-								}`}
-								id={`showcase-tab-${item.id}`}
-								onClick={() => setActiveId(item.id)}
-								role="tab"
-								type="button"
-							>
-								<Icon
+				{SHOWCASE_ITEMS.map(({ id, icon: Icon }) => (
+					<TabsTrigger
+						className="border-border/60 hover:text-foreground data-[state=active]:border-foreground flex w-full justify-start gap-3 rounded-none border-s-2 py-3.5 ps-5 text-start whitespace-normal data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+						key={id}
+						value={id}
+					>
+						<Icon aria-hidden="true" className="size-4 shrink-0" />
+						<span>{t(`showcase.tabs.${id}.label`)}</span>
+					</TabsTrigger>
+				))}
+			</TabsList>
+
+			{SHOWCASE_ITEMS.map((item) => (
+				<TabsContent
+					className="space-y-3"
+					forceMount
+					hidden={item.id !== activeId}
+					key={item.id}
+					value={item.id}
+				>
+					<ul className="text-muted-foreground space-y-2 text-xs leading-relaxed">
+						{BULLET_KEYS.map((bulletKey) => (
+							<li className="flex items-start gap-2" key={bulletKey}>
+								<Check
 									aria-hidden="true"
-									className={`size-4 shrink-0 ${
-										isActive ? "text-foreground" : "text-muted-foreground"
-									}`}
+									className="text-foreground mt-0.5 size-3.5 shrink-0"
 								/>
-								<span>{t(`showcase.tabs.${item.id}.label`)}</span>
-							</button>
+								<span>{t(`showcase.tabs.${item.id}.${bulletKey}`)}</span>
+							</li>
+						))}
+					</ul>
 
-							{isActive ? (
-								<ul className="text-muted-foreground mt-3 space-y-2 ps-7 text-xs leading-relaxed">
-									{BULLET_KEYS.map((bulletKey) => (
-										<li className="flex items-start gap-2" key={bulletKey}>
-											<Check
-												aria-hidden="true"
-												className="text-foreground mt-0.5 size-3.5 shrink-0"
-											/>
-											<span>{t(`showcase.tabs.${item.id}.${bulletKey}`)}</span>
-										</li>
-									))}
-								</ul>
-							) : null}
-						</div>
-					);
-				})}
-			</div>
-
-			<div
-				aria-labelledby={`showcase-tab-${activeItem.id}`}
-				className="space-y-3"
-				id={`showcase-panel-${activeItem.id}`}
-				role="tabpanel"
-			>
-				<div className="border-border/80 bg-muted/40 rounded-2xl border p-1.5 shadow-xs">
-					<div className="overflow-hidden rounded-xl border border-white/10 bg-zinc-950 shadow-sm">
-						<div className="flex items-center justify-between gap-2 border-b border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:gap-3 sm:px-4">
-							<div
-								aria-hidden="true"
-								className="flex shrink-0 items-center gap-1.5"
-							>
-								<span className="size-2.5 rounded-full bg-zinc-700" />
-								<span className="size-2.5 rounded-full bg-zinc-700" />
-								<span className="size-2.5 rounded-full bg-zinc-700" />
+					{item.id === activeId && (
+						<div className="border-border/80 bg-muted/40 rounded-2xl border p-1.5 shadow-xs">
+							<div className="overflow-hidden rounded-xl border border-white/10 bg-zinc-950 shadow-sm">
+								<div className="flex items-center justify-between gap-2 border-b border-white/10 bg-zinc-900/80 px-3 py-2.5 sm:gap-3 sm:px-4">
+									<div
+										aria-hidden="true"
+										className="flex shrink-0 items-center gap-1.5"
+									>
+										<span className="size-2.5 rounded-full bg-zinc-700" />
+										<span className="size-2.5 rounded-full bg-zinc-700" />
+										<span className="size-2.5 rounded-full bg-zinc-700" />
+									</div>
+									<Link
+										className="focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-md bg-zinc-950/90 px-2.5 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:ring-2 focus-visible:outline-none sm:px-3"
+										href={item.href}
+									>
+										<span className="truncate" dir="ltr">
+											{item.href}
+										</span>
+										<ArrowUpRight
+											aria-hidden="true"
+											className="size-3 shrink-0 rtl:-scale-x-100"
+										/>
+									</Link>
+									<div className="hidden sm:block sm:w-10" />
+								</div>
+								<div className="dark-scrollbar h-[320px] overflow-y-auto">
+									<ShowcasePreviewCanvas id={item.id} />
+								</div>
 							</div>
-							<Link
-								className="focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-md bg-zinc-950/90 px-2.5 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:ring-2 focus-visible:outline-none sm:px-3"
-								href={activeItem.href}
-							>
-								<span className="truncate" dir="ltr">
-									{activeItem.url}
-								</span>
-								<ArrowUpRight
-									aria-hidden="true"
-									className="size-3 shrink-0 rtl:-scale-x-100"
-								/>
-							</Link>
-							<div className="hidden sm:block sm:w-10" />
 						</div>
+					)}
 
-						<div
-							className="dark-scrollbar h-[320px] overflow-y-auto"
-							key={activeItem.id}
-						>
-							<ShowcasePreviewCanvas id={activeItem.id} />
-						</div>
-					</div>
-				</div>
-
-				<p className="text-muted-foreground text-center text-xs">
-					{t.rich("showcase.liveRoutesNote", {
-						code: (chunks) => (
-							<code className="text-foreground font-mono" dir="ltr">
-								{chunks}
-							</code>
-						),
-						href: activeItem.href,
-					})}
-				</p>
-			</div>
-		</div>
+					<p className="text-muted-foreground text-center text-xs">
+						{t.rich("showcase.liveRoutesNote", {
+							code: (chunks) => (
+								<code className="text-foreground font-mono" dir="ltr">
+									{chunks}
+								</code>
+							),
+							href: item.href,
+						})}
+					</p>
+				</TabsContent>
+			))}
+		</Tabs>
 	);
 }

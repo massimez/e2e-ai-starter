@@ -35,5 +35,6 @@ export const APP_CONFIG = {
 		"typescript",
 	],
 	name: "E2E AI Starter",
+	repositoryUrl: "" as string,
 	tagline: "Production Multi-Tenant AI SaaS Monorepo",
 } as const;

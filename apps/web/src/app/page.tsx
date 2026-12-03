@@ -1,12 +1,14 @@
 import { APP_CONFIG } from "@workspace/shared/config";
 import { ArrowRight, Plus } from "lucide-react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { AgentSetupViewer } from "@/app/_components/agent-setup-viewer";
 import { BuiltInShowcase } from "@/app/_components/built-in-showcase";
 import { HeroPillCta } from "@/app/_components/hero-pill-cta";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { publicWebEnv } from "@/env";
 import { IntlScope } from "@/i18n/intl-scope";
 import { getScopedTranslations } from "@/i18n/server";
 
@@ -20,9 +22,9 @@ export async function generateMetadata(): Promise<Metadata> {
 			canonical: "/",
 		},
 		description,
-		keywords: [...APP_CONFIG.keywords],
 		openGraph: {
 			description,
+			siteName: APP_CONFIG.name,
 			title,
 			type: "website",
 			url: "/",
@@ -59,14 +61,31 @@ const FAQ_ITEM_KEYS = [
 ] as const;
 
 export default async function HomePage() {
-	const t = await getScopedTranslations("Home");
+	const [t, requestHeaders] = await Promise.all([
+		getScopedTranslations("Home"),
+		headers(),
+	]);
+	const website = {
+		"@context": "https://schema.org",
+		"@type": "WebSite",
+		name: APP_CONFIG.name,
+		url: new URL("/", publicWebEnv.appUrl).href,
+	};
 
 	return (
 		<div className="bg-background flex min-h-screen flex-col">
+			<script
+				// biome-ignore lint/security/noDangerouslySetInnerHtml: Escape < in JSON-LD before embedding it in HTML.
+				dangerouslySetInnerHTML={{
+					__html: JSON.stringify(website).replace(/</gu, "\\u003c"),
+				}}
+				nonce={requestHeaders.get("x-nonce") ?? undefined}
+				type="application/ld+json"
+			/>
 			<SiteHeader />
 
 			<IntlScope namespaces={["Home"]}>
-				<main className="w-full flex-1" id="main-content">
+				<main className="w-full flex-1" id="main-content" tabIndex={-1}>
 					{/* Centered Editorial Hero */}
 					<section className="relative overflow-hidden px-4 py-16 text-center sm:px-6 sm:py-32">
 						<div

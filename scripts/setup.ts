@@ -134,6 +134,7 @@ export const APP_CONFIG = {
 		"typescript",
 	],
 	name: ${serializedName},
+	repositoryUrl: "" as string,
 	tagline: "Production Multi-Tenant AI SaaS Monorepo",
 } as const;
 `;

@@ -12,7 +12,7 @@ const FOOTER_COLUMNS = [
 			{ href: "/dashboard/ai", labelKey: "footer.links.aiRag" },
 			{ href: "/dashboard/files", labelKey: "footer.links.privateStorage" },
 			{
-				href: "/dashboard/settings/billing",
+				href: "/settings/workspace/billing",
 				labelKey: "footer.links.creditBilling",
 			},
 		],
@@ -21,7 +21,7 @@ const FOOTER_COLUMNS = [
 		headingKey: "footer.columns.platform",
 		links: [
 			{
-				href: "/dashboard/settings/members",
+				href: "/settings/workspace/members",
 				labelKey: "footer.links.membersRbac",
 			},
 			{ href: "/admin", labelKey: "footer.links.adminConsole" },
@@ -90,28 +90,17 @@ export async function SiteFooter() {
 						{t("footer.colophon")}
 					</p>
 
-					<div className="flex items-center gap-4">
-						<a
-							aria-label={t("footer.healthCheck")}
-							className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-sm font-mono text-[11px] transition-colors focus-visible:ring-2 focus-visible:outline-none"
-							href="/api/health/ready"
-						>
-							<span
-								aria-hidden="true"
-								className="size-1.5 rounded-full bg-emerald-500"
-							/>
-							<span className="sr-only">{t("footer.healthCheck")}</span>
-						</a>
+					{APP_CONFIG.repositoryUrl ? (
 						<a
 							aria-label={t("footer.githubLabel")}
 							className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
-							href="https://github.com"
+							href={APP_CONFIG.repositoryUrl}
 							rel="noopener noreferrer"
 							target="_blank"
 						>
 							<GitHubIcon aria-hidden="true" className="size-4" />
 						</a>
-					</div>
+					) : null}
 				</div>
 			</div>
 		</footer>

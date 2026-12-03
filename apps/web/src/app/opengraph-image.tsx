@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "@workspace/shared/config";
 import { ImageResponse } from "next/og";
 
-export const alt = `${APP_CONFIG.name}: Production multi-tenant AI SaaS monorepo built for AI agents and coding agents`;
+export const alt = `${APP_CONFIG.name} | ${APP_CONFIG.tagline}`;
 
 export const size = {
 	height: 630,
@@ -104,8 +104,7 @@ export default function OpenGraphImage() {
 						lineHeight: 1.12,
 					}}
 				>
-					Production multi-tenant AI SaaS, built for AI agents and coding
-					agents.
+					{APP_CONFIG.tagline}
 				</div>
 				<div
 					style={{
@@ -115,9 +114,7 @@ export default function OpenGraphImage() {
 						lineHeight: 1.45,
 					}}
 				>
-					Hono API, BullMQ workers, hybrid Postgres RAG with evals, Stripe
-					credit ledger, dynamic RBAC, immutable audit triggers, and executable
-					agent hooks.
+					{APP_CONFIG.description}
 				</div>
 			</div>
 

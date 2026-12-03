@@ -1,9 +1,27 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { useState } from "react";
+import {
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from "@workspace/ui/components/tabs";
+import { useLocale, useTranslations } from "next-intl";
+import { useSyncExternalStore } from "react";
+import { getLocaleDirection } from "@/i18n/locales";
 
 const DOLLAR = "$";
+const DESKTOP_TABS_QUERY = "(min-width: 48rem)";
+
+function subscribeToDesktopTabs(onChange: () => void) {
+	const query = window.matchMedia(DESKTOP_TABS_QUERY);
+	query.addEventListener("change", onChange);
+	return () => query.removeEventListener("change", onChange);
+}
+
+function getDesktopTabsSnapshot() {
+	return window.matchMedia(DESKTOP_TABS_QUERY).matches;
+}
 
 type RepoFileId =
 	| "agents-md"
@@ -23,8 +41,6 @@ interface RepoFileEntry {
 	label: string;
 	lines: readonly NumberedLine[];
 	path: string;
-	startLine: number;
-	totalLines: number;
 }
 
 function toNumberedLines(
@@ -66,8 +82,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 			"bun run fix && bun run check && bun run check-types && bun run test",
 		]),
 		path: "AGENTS.md",
-		startLine: 1,
-		totalLines: 52,
 	},
 	{
 		id: "api-rules",
@@ -93,8 +107,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 			"- Scope queries with `scopedWhere(table, orgId)` or `withOrg(...)`.",
 		]),
 		path: ".agents/rules/api-security-and-tenancy.md",
-		startLine: 1,
-		totalLines: 28,
 	},
 	{
 		id: "rag-solution",
@@ -114,8 +126,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 			"  - Run `bun run eval:rag` after any RAG pipeline change.",
 		]),
 		path: "docs/solutions/mastra-schema-vs-drizzle-rag.md",
-		startLine: 1,
-		totalLines: 12,
 	},
 	{
 		id: "pre-tool-guard",
@@ -144,8 +154,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 			"}",
 		]),
 		path: "scripts/agent-hooks/pre-tool-guard.ts",
-		startLine: 16,
-		totalLines: 154,
 	},
 	{
 		id: "boundary-guard",
@@ -177,8 +185,6 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 			"}",
 		]),
 		path: "scripts/agent-hooks/post-edit-boundary-guard.ts",
-		startLine: 82,
-		totalLines: 209,
 	},
 	{
 		id: "mcp-json",
@@ -198,115 +204,91 @@ const REPO_FILES: readonly RepoFileEntry[] = [
 			"}",
 		]),
 		path: ".mcp.json",
-		startLine: 1,
-		totalLines: 12,
 	},
 ];
 
 export function AgentSetupViewer() {
 	const t = useTranslations("Home");
-	const [selectedId, setSelectedId] = useState<RepoFileId>(
-		REPO_FILES[0]?.id ?? "agents-md"
+	const dir = getLocaleDirection(useLocale());
+	const isDesktop = useSyncExternalStore(
+		subscribeToDesktopTabs,
+		getDesktopTabsSnapshot,
+		() => false
 	);
-
-	const activeFile =
-		REPO_FILES.find((file) => file.id === selectedId) ?? REPO_FILES[0];
-
-	if (!activeFile) {
-		return null;
-	}
-
-	const activeSubtitle = t(`agentSetup.viewer.subtitles.${activeFile.id}`);
 
 	return (
 		<div className="border-border/80 bg-muted/40 rounded-2xl border p-1.5 shadow-xs">
-			<div className="border-border/70 bg-card grid overflow-hidden rounded-xl border md:h-[480px] md:grid-cols-[270px_minmax(0,1fr)]">
-				<div
+			<Tabs
+				className="border-border/70 bg-card grid gap-0 overflow-hidden rounded-xl border md:h-[480px] md:grid-cols-[270px_minmax(0,1fr)]"
+				defaultValue="agents-md"
+				dir={dir}
+				orientation={isDesktop ? "vertical" : "horizontal"}
+			>
+				<TabsList
 					aria-label={t("agentSetup.viewer.tablistLabel")}
-					className="border-border/70 bg-muted/20 flex flex-row gap-1.5 overflow-x-auto border-b p-2.5 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-e md:border-b-0 md:p-3"
-					role="tablist"
+					className="border-border/70 bg-muted/20 flex h-auto w-auto items-stretch justify-start gap-1.5 overflow-x-auto rounded-none border-b p-2.5 md:flex-col md:gap-1 md:overflow-x-visible md:overflow-y-auto md:border-e md:border-b-0 md:p-3"
 				>
-					{REPO_FILES.map((file) => {
-						const isActive = file.id === activeFile.id;
-						return (
-							<button
-								aria-controls={`repo-file-panel-${file.id}`}
-								aria-selected={isActive}
-								className={`focus-visible:ring-ring flex shrink-0 flex-col gap-0.5 rounded-lg px-3 py-2 text-start transition-colors focus-visible:ring-2 focus-visible:outline-none md:w-full md:shrink md:py-2.5 ${
-									isActive
-										? "bg-muted/80 text-foreground"
-										: "text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-								}`}
-								id={`repo-file-tab-${file.id}`}
-								key={file.id}
-								onClick={() => setSelectedId(file.id)}
-								role="tab"
-								type="button"
-							>
-								<span className="flex items-center gap-2 font-mono text-xs font-medium">
-									<span
-										aria-hidden="true"
-										className={`size-1.5 shrink-0 rounded-full ${
-											isActive ? "bg-foreground" : "bg-muted-foreground/40"
-										}`}
-									/>
-									<span className="whitespace-nowrap md:truncate" dir="ltr">
-										{file.label}
-									</span>
+					{REPO_FILES.map((file) => (
+						<TabsTrigger
+							className="data-[state=active]:bg-muted/80 hover:bg-muted/40 hover:text-foreground flex shrink-0 flex-col items-start gap-0.5 rounded-lg px-3 py-2 text-start whitespace-normal data-[state=active]:shadow-none md:w-full md:shrink md:py-2.5"
+							key={file.id}
+							value={file.id}
+						>
+							<span className="flex items-center gap-2 font-mono text-xs font-medium">
+								<span
+									aria-hidden="true"
+									className="size-1.5 shrink-0 rounded-full bg-current"
+								/>
+								<span className="whitespace-nowrap md:truncate" dir="ltr">
+									{file.label}
 								</span>
-								<span className="text-muted-foreground hidden ps-3.5 text-[11px] leading-snug md:block">
-									{t(`agentSetup.viewer.subtitles.${file.id}`)}
-								</span>
-							</button>
-						);
-					})}
-				</div>
+							</span>
+							<span className="text-muted-foreground hidden ps-3.5 text-[11px] leading-snug md:block">
+								{t(`agentSetup.viewer.subtitles.${file.id}`)}
+							</span>
+						</TabsTrigger>
+					))}
+				</TabsList>
 
-				<div
-					aria-labelledby={`repo-file-tab-${activeFile.id}`}
-					className="flex min-h-0 min-w-0 flex-col bg-zinc-950 text-zinc-100"
-					id={`repo-file-panel-${activeFile.id}`}
-					role="tabpanel"
-				>
-					<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
-						<code className="font-mono text-xs text-zinc-200" dir="ltr">
-							{activeFile.path}
-						</code>
-						<span className="text-xs text-zinc-400">{activeSubtitle}</span>
-					</div>
-
-					<div
-						className="dark-scrollbar h-[360px] min-h-0 flex-1 overflow-auto p-4 font-mono text-xs leading-6 md:h-auto"
-						dir="ltr"
-						key={activeFile.id}
+				{REPO_FILES.map((file) => (
+					<TabsContent
+						className="flex min-h-0 min-w-0 flex-col bg-zinc-950 text-zinc-100 focus-visible:ring-inset data-[state=inactive]:hidden"
+						forceMount
+						key={file.id}
+						value={file.id}
 					>
-						<pre className="m-0">
-							<code>
-								{activeFile.lines.map((entry) => (
-									<div
-										className="flex gap-4 whitespace-pre"
-										key={`${activeFile.id}-${entry.num}`}
-									>
-										<span className="w-6 shrink-0 text-right text-zinc-600 select-none">
-											{entry.num}
-										</span>
-										<span className="text-zinc-200">{entry.text || " "}</span>
-									</div>
-								))}
+						<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+							<code className="font-mono text-xs text-zinc-200" dir="ltr">
+								{file.path}
 							</code>
-						</pre>
-					</div>
+							<span className="text-xs text-zinc-400">
+								{t(`agentSetup.viewer.subtitles.${file.id}`)}
+							</span>
+						</div>
 
-					<div className="shrink-0 border-t border-white/10 px-4 py-2 text-[11px] text-zinc-500">
-						{t("agentSetup.viewer.showingLines", {
-							end: activeFile.startLine + activeFile.lines.length - 1,
-							path: activeFile.path,
-							start: activeFile.startLine,
-							total: activeFile.totalLines,
-						})}
-					</div>
-				</div>
-			</div>
+						<div
+							className="dark-scrollbar h-[360px] min-h-0 flex-1 overflow-auto p-4 font-mono text-xs leading-6 md:h-auto"
+							dir="ltr"
+						>
+							<pre className="m-0">
+								<code>
+									{file.lines.map((entry) => (
+										<span className="flex gap-4 whitespace-pre" key={entry.num}>
+											<span
+												aria-hidden="true"
+												className="w-6 shrink-0 text-right text-zinc-600 select-none"
+											>
+												{entry.num}
+											</span>
+											<span className="text-zinc-200">{entry.text || " "}</span>
+										</span>
+									))}
+								</code>
+							</pre>
+						</div>
+					</TabsContent>
+				))}
+			</Tabs>
 		</div>
 	);
 }
