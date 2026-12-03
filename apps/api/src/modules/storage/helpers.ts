@@ -56,7 +56,7 @@ export function assertQuotaFits(params: {
 	) {
 		throw new ValidationError(
 			`Storage quota exceeded. Used ${formatBytes(currentUsage)} (plus ${formatBytes(params.pendingReservedBytes)} pending) of ${formatBytes(storageLimit)}.`,
-			"size"
+			{ code: "STORAGE_QUOTA_EXCEEDED", field: "size" }
 		);
 	}
 }

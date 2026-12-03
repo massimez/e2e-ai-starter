@@ -347,6 +347,7 @@ export function createDrizzleStorageRepository(database = db) {
 				if (isPgErrorCode(error, "23505")) {
 					throw new ConflictError("A folder with this name already exists", {
 						cause: error,
+						code: "STORAGE_FOLDER_NAME_TAKEN",
 						field: "name",
 					});
 				}
@@ -578,6 +579,7 @@ export function createDrizzleStorageRepository(database = db) {
 				if (isPgErrorCode(error, "23505")) {
 					throw new ConflictError("A folder with this name already exists", {
 						cause: error,
+						code: "STORAGE_FOLDER_NAME_TAKEN",
 						field: "name",
 					});
 				}

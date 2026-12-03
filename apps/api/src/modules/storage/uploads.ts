@@ -91,6 +91,7 @@ async function verifyUploadedObject(uploadRow: UploadRow): Promise<number> {
 		logError("commitUploads:HeadObject", error, { fileKey: uploadRow.fileKey });
 		throw new AppError("Failed to verify uploaded object", {
 			cause: error,
+			code: "STORAGE_UNAVAILABLE",
 			statusCode: 502,
 		});
 	}
@@ -136,6 +137,7 @@ export function createUploadService(repository: StorageRepository) {
 			logError("getUploadFileStream", error, { fileKey: record.fileKey });
 			throw new AppError("Failed to retrieve file from storage", {
 				cause: error,
+				code: "STORAGE_UNAVAILABLE",
 				statusCode: 502,
 			});
 		}
@@ -198,7 +200,7 @@ export function createUploadService(repository: StorageRepository) {
 				if (currentUsage + totalVerifiedBytes > storageLimit) {
 					throw new ValidationError(
 						`Storage quota exceeded. Used ${formatBytes(currentUsage)} of ${formatBytes(storageLimit)}.`,
-						"size"
+						{ code: "STORAGE_QUOTA_EXCEEDED", field: "size" }
 					);
 				}
 

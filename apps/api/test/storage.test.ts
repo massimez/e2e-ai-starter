@@ -3,6 +3,8 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { db } from "@workspace/db";
 import { STORAGE_CONFIG } from "@workspace/shared/storage";
 import { env } from "../src/env";
+import { createApp } from "../src/lib/create-hono-app";
+import { AppError } from "../src/lib/errors";
 import { generateStorageKey, sanitizeFileName } from "../src/lib/storage";
 import * as aiRuntime from "../src/modules/ai/runtime";
 import * as knowledgeExtract from "../src/modules/knowledge/extract";
@@ -51,6 +53,52 @@ const TENANT_STORAGE_KEY_REGEX =
 	/^org_org_123_+evil\/uploads\/42_+bad\/[a-f0-9]{8}-invoice_final\.pdf$/u;
 
 describe("storage utilities and schemas", () => {
+	test("serializes storage codes independently of validation paths", async () => {
+		const app = createApp()
+			.get("/api/example", () => {
+				throw new AppError("Storage provider error", {
+					code: "STORAGE_UNAVAILABLE",
+					statusCode: 503,
+				});
+			})
+			.get("/api/internal-with-path", () => {
+				throw new AppError("Sensitive internal database detail", {
+					code: "STORAGE_UNAVAILABLE",
+					path: ["fileKeys"],
+					statusCode: 502,
+				});
+			});
+		const response = await app.request("/api/example");
+		expect(response.status).toBe(503);
+		expect(await response.json()).toEqual({
+			error: {
+				code: "STORAGE_UNAVAILABLE",
+				issues: [],
+				message: "Service unavailable",
+				name: "AppError",
+			},
+			success: false,
+		});
+
+		const sanitizedResponse = await app.request("/api/internal-with-path");
+		expect(sanitizedResponse.status).toBe(502);
+		expect(await sanitizedResponse.json()).toEqual({
+			error: {
+				code: "STORAGE_UNAVAILABLE",
+				issues: [
+					{
+						code: "STORAGE_UNAVAILABLE",
+						message: "Internal server error",
+						path: ["fileKeys"],
+					},
+				],
+				message: "Internal server error",
+				name: "AppError",
+			},
+			success: false,
+		});
+	});
+
 	test("sanitizeFileName and generateStorageKey strip traversal and isolate tenant keys", () => {
 		expect(sanitizeFileName("../../etc/passwd")).toBe("passwd");
 		expect(sanitizeFileName("..hidden..file Name!!.png")).toBe(
