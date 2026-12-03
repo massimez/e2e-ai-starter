@@ -15,6 +15,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { publicWebEnv } from "@/env";
+import type { AppLocale } from "@/i18n/locales";
 import { authClient, useSession } from "@/lib/auth-client";
 
 interface AuthOpenOptions {
@@ -98,9 +99,11 @@ function AuthSearchParamsSync({
 
 export function AuthProvider({
 	children,
+	locale,
 	nonce,
 }: {
 	children: React.ReactNode;
+	locale: AppLocale;
 	nonce?: string;
 }) {
 	const [isOpen, setIsOpen] = useState(false);
@@ -150,9 +153,8 @@ export function AuthProvider({
 		}
 		if (redirectTo) {
 			router.push(redirectTo);
-		} else {
-			router.refresh();
 		}
+		router.refresh();
 	}, [redirectTo, router, successHandler]);
 
 	const value = useMemo(
@@ -175,6 +177,7 @@ export function AuthProvider({
 				cspNonce={nonce}
 				defaultView={view}
 				googleAuthEnabled={publicWebEnv.googleAuthEnabled}
+				locale={locale}
 				onOpenChange={setIsOpen}
 				onSignInSuccess={handleSuccess}
 				onSignUpSuccess={handleSuccess}

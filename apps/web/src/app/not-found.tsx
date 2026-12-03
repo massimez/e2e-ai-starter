@@ -1,10 +1,13 @@
 import { Button } from "@workspace/ui/components/button";
 import { FileQuestion, Home } from "lucide-react";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
-export default function NotFoundPage() {
+export default async function NotFoundPage() {
+	const t = await getTranslations("Shell");
+
 	return (
 		<div className="bg-background text-foreground flex min-h-screen flex-col">
 			<SiteHeader />
@@ -17,19 +20,18 @@ export default function NotFoundPage() {
 					<FileQuestion aria-hidden="true" className="text-primary h-9 w-9" />
 				</div>
 				<span className="text-muted-foreground text-sm font-bold tracking-widest uppercase">
-					404 Error
+					{t("notFound.eyebrow")}
 				</span>
 				<h1 className="mt-2 mb-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-					Page Not Found
+					{t("notFound.title")}
 				</h1>
 				<p className="text-muted-foreground mb-8 max-w-md text-sm sm:text-base">
-					Sorry, we couldn&apos;t find the page you were looking for. It might
-					have been moved or deleted.
+					{t("notFound.description")}
 				</p>
 				<Button asChild className="gap-2" size="lg">
 					<Link href="/">
 						<Home aria-hidden="true" className="h-4 w-4" />
-						Return Home
+						{t("notFound.returnHome")}
 					</Link>
 				</Button>
 			</main>

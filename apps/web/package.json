@@ -29,6 +29,7 @@
     "hono": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
+    "next-intl": "4.16.2",
     "next-themes": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",

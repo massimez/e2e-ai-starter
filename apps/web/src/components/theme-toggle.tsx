@@ -11,8 +11,10 @@ import {
 	DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu";
 import { Laptop, Moon, Sun } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useState } from "react";
+import { getLocaleDirection } from "@/i18n/locales";
 import {
 	getThemePalette,
 	THEME_PALETTE_COOKIE,
@@ -21,12 +23,14 @@ import {
 } from "@/lib/theme-palettes";
 
 const colorModes = [
-	{ value: "light", label: "Light", Icon: Sun },
-	{ value: "dark", label: "Dark", Icon: Moon },
-	{ value: "system", label: "System", Icon: Laptop },
-];
+	{ Icon: Sun, labelKey: "theme.light", value: "light" },
+	{ Icon: Moon, labelKey: "theme.dark", value: "dark" },
+	{ Icon: Laptop, labelKey: "theme.system", value: "system" },
+] as const;
 
 export function ThemeToggle() {
+	const locale = useLocale();
+	const t = useTranslations("Shell");
 	const { theme, setTheme } = useTheme();
 	const [palette, setPalette] = useState<ThemePalette>();
 
@@ -46,10 +50,13 @@ export function ThemeToggle() {
 	}
 
 	return (
-		<DropdownMenu onOpenChange={handleOpenChange}>
+		<DropdownMenu
+			dir={getLocaleDirection(locale)}
+			onOpenChange={handleOpenChange}
+		>
 			<DropdownMenuTrigger asChild>
 				<Button
-					aria-label="Appearance"
+					aria-label={t("theme.appearance")}
 					className="relative h-9 w-9 rounded-lg"
 					size="icon"
 					type="button"
@@ -61,40 +68,40 @@ export function ThemeToggle() {
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-44 rounded-xl">
 				<DropdownMenuLabel className="text-muted-foreground text-xs">
-					Mode
+					{t("theme.mode")}
 				</DropdownMenuLabel>
 				<DropdownMenuRadioGroup
-					aria-label="Color mode"
+					aria-label={t("theme.colorMode")}
 					onValueChange={setTheme}
 					value={theme}
 				>
-					{colorModes.map(({ value, label, Icon }) => (
+					{colorModes.map(({ value, labelKey, Icon }) => (
 						<DropdownMenuRadioItem key={value} value={value}>
 							<Icon
 								aria-hidden="true"
 								className="text-muted-foreground size-4"
 							/>
-							{label}
+							{t(labelKey)}
 						</DropdownMenuRadioItem>
 					))}
 				</DropdownMenuRadioGroup>
 				<DropdownMenuSeparator />
 				<DropdownMenuLabel className="text-muted-foreground text-xs">
-					Palette
+					{t("theme.palette")}
 				</DropdownMenuLabel>
 				<DropdownMenuRadioGroup
-					aria-label="Color palette"
+					aria-label={t("theme.colorPalette")}
 					onValueChange={selectPalette}
 					value={palette}
 				>
-					{THEME_PALETTES.map(({ value, label }) => (
+					{THEME_PALETTES.map(({ value }) => (
 						<DropdownMenuRadioItem key={value} value={value}>
 							<span
 								aria-hidden="true"
 								className="bg-primary size-3 shrink-0 rounded-full ring-1 ring-current/20 data-[palette=default]:bg-neutral-900 dark:data-[palette=default]:bg-neutral-100"
 								data-palette={value}
 							/>
-							{label}
+							{t(`theme.palettes.${value}`)}
 						</DropdownMenuRadioItem>
 					))}
 				</DropdownMenuRadioGroup>

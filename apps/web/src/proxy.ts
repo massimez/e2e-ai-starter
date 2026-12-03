@@ -1,10 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-
-const SESSION_COOKIE_NAMES = [
-	"better-auth.session_token",
-	"__Secure-better-auth.session_token",
-];
+import { SESSION_COOKIE_NAMES } from "./lib/session-cookie";
 
 function extractOrigin(rawUrl: string | undefined): string | null {
 	if (!rawUrl) {

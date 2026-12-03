@@ -53,7 +53,11 @@ export default async function AdminBackofficeLayout({
 	}
 
 	return (
-		<div className="bg-background flex min-h-screen flex-col">
+		<div
+			className="bg-background flex min-h-screen flex-col"
+			dir="ltr"
+			lang="en"
+		>
 			<AppHeader
 				actions={
 					<div className="flex items-center gap-2">

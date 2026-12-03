@@ -16,59 +16,96 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 const workspaceNav = [
 	{
 		href: "/settings/workspace",
 		icon: LayoutGrid,
-		label: "Overview",
+		labelKey: "settingsNav.workspace.overview",
 	},
 	{
 		href: "/settings/workspace/general",
 		icon: Building,
-		label: "General Profile",
+		labelKey: "settingsNav.workspace.general",
 	},
 	{
 		href: "/settings/workspace/members",
 		icon: Users,
-		label: "Members & Team",
+		labelKey: "settingsNav.workspace.members",
 	},
 	{
 		href: "/settings/workspace/roles",
 		icon: ShieldCheck,
-		label: "Roles Matrix",
+		labelKey: "settingsNav.workspace.roles",
 	},
 	{
 		href: "/settings/workspace/notifications",
 		icon: Bell,
-		label: "Notifications",
+		labelKey: "settingsNav.workspace.notifications",
 	},
 	{
 		href: "/settings/workspace/billing",
 		icon: CreditCard,
-		label: "Billing",
+		labelKey: "settingsNav.workspace.billing",
 	},
 	{
 		href: "/settings/workspace/advanced",
 		icon: AlertTriangle,
-		label: "Danger Zone",
+		labelKey: "settingsNav.workspace.advanced",
 	},
-];
+] as const;
 
 const accountNav = [
-	{ href: "/settings/account", icon: LayoutGrid, label: "Overview" },
-	{ href: "/settings/account/profile", icon: UserRound, label: "Profile" },
-	{ href: "/settings/account/security", icon: ShieldCheck, label: "Security" },
-];
+	{
+		href: "/settings/account",
+		icon: LayoutGrid,
+		labelKey: "settingsNav.account.overview",
+	},
+	{
+		href: "/settings/account/profile",
+		icon: UserRound,
+		labelKey: "settingsNav.account.profile",
+	},
+	{
+		href: "/settings/account/security",
+		icon: ShieldCheck,
+		labelKey: "settingsNav.account.security",
+	},
+] as const;
 
 const adminNav = [
-	{ href: "/admin", icon: LayoutGrid, label: "Overview" },
-	{ href: "/admin/users", icon: Users, label: "Users" },
-	{ href: "/admin/organizations", icon: Building2, label: "Organizations" },
-	{ href: "/admin/billing", icon: CreditCard, label: "Billing" },
-	{ href: "/admin/audit", icon: ScrollText, label: "Audit Logs" },
-	{ href: "/admin/system", icon: Activity, label: "System" },
-];
+	{
+		href: "/admin",
+		icon: LayoutGrid,
+		labelKey: "settingsNav.admin.overview",
+	},
+	{
+		href: "/admin/users",
+		icon: Users,
+		labelKey: "settingsNav.admin.users",
+	},
+	{
+		href: "/admin/organizations",
+		icon: Building2,
+		labelKey: "settingsNav.admin.organizations",
+	},
+	{
+		href: "/admin/billing",
+		icon: CreditCard,
+		labelKey: "settingsNav.admin.billing",
+	},
+	{
+		href: "/admin/audit",
+		icon: ScrollText,
+		labelKey: "settingsNav.admin.audit",
+	},
+	{
+		href: "/admin/system",
+		icon: Activity,
+		labelKey: "settingsNav.admin.system",
+	},
+] as const;
 
 const ROOT_SCOPE_HREFS = new Set([
 	"/admin",
@@ -77,9 +114,9 @@ const ROOT_SCOPE_HREFS = new Set([
 ]);
 
 const NAV_CONFIG = {
-	account: { items: accountNav, label: "Account settings" },
-	admin: { items: adminNav, label: "Platform backoffice navigation" },
-	workspace: { items: workspaceNav, label: "Workspace settings" },
+	account: { items: accountNav, labelKey: "settingsNav.labels.account" },
+	admin: { items: adminNav, labelKey: "settingsNav.labels.admin" },
+	workspace: { items: workspaceNav, labelKey: "settingsNav.labels.workspace" },
 } as const;
 
 export function SettingsNav({
@@ -87,14 +124,15 @@ export function SettingsNav({
 }: {
 	scope: "workspace" | "account" | "admin";
 }) {
-	const { items: navItems, label } = NAV_CONFIG[scope];
+	const t = useTranslations("Shell");
+	const { items: navItems, labelKey } = NAV_CONFIG[scope];
 	const pathname = usePathname();
 
 	return (
 		<div className="border-border/50 flex border-b pb-1">
 			<nav
-				aria-label={label}
-				className="-mb-px flex space-x-1.5 overflow-x-auto sm:space-x-2"
+				aria-label={t(labelKey)}
+				className="-mb-px flex gap-1.5 overflow-x-auto sm:gap-2"
 			>
 				{navItems.map((item) => {
 					const Icon = item.icon;
@@ -121,7 +159,7 @@ export function SettingsNav({
 									isActive ? "text-primary" : "text-muted-foreground"
 								)}
 							/>
-							{item.label}
+							{t(item.labelKey)}
 						</Link>
 					);
 				})}

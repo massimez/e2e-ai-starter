@@ -1,0 +1,170 @@
+{
+  "createAccount": "Create Account",
+  "language": "Language",
+  "languageError": "Could not change the display language. Try again.",
+  "signIn": "Sign In",
+  "skipToMainContent": "Skip to main content",
+  "footer": {
+    "tagline": "A multi-tenant AI monorepo your coding agent already knows. MIT licensed, built for production workspaces.",
+    "navLabel": "Footer navigation",
+    "colophon": "Ship what you build. MIT open source.",
+    "healthCheck": "System health status",
+    "githubLabel": "GitHub (opens in a new tab)",
+    "columns": {
+      "workspace": "Workspace",
+      "platform": "Platform",
+      "resources": "Resources"
+    },
+    "links": {
+      "dashboard": "Dashboard",
+      "aiRag": "AI & hybrid RAG",
+      "privateStorage": "Private storage",
+      "creditBilling": "Credit billing",
+      "membersRbac": "Members & RBAC",
+      "adminConsole": "Admin console",
+      "auditLog": "Audit log",
+      "onboarding": "Onboarding",
+      "aiSetup": "AI setup",
+      "faq": "FAQ",
+      "accountSettings": "Account settings"
+    }
+  },
+  "accountMenu": {
+    "triggerLabel": "Account menu",
+    "avatarAlt": "User avatar",
+    "defaultUserName": "User Account",
+    "dashboard": "Dashboard",
+    "filesKnowledge": "Files & Knowledge",
+    "aiAssistant": "AI Assistant",
+    "workspaceSettings": "Workspace Settings",
+    "accountSettings": "Account Settings",
+    "platformBackoffice": "Platform Backoffice",
+    "signOut": "Sign out",
+    "signOutError": "Failed to sign out"
+  },
+  "theme": {
+    "appearance": "Appearance",
+    "mode": "Mode",
+    "colorMode": "Color mode",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "palette": "Palette",
+    "colorPalette": "Color palette",
+    "palettes": {
+      "default": "Default",
+      "ocean-breeze": "Ocean Breeze",
+      "amethyst-haze": "Amethyst Haze",
+      "amber-minimal": "Amber Minimal"
+    }
+  },
+  "impersonation": {
+    "banner": "Impersonating <name>{userName}</name> <email>({userEmail})</email>. All actions are recorded in the audit log.",
+    "stop": "Stop Impersonating",
+    "restoring": "Restoring…",
+    "stopError": "Failed to stop impersonation",
+    "stoppedSuccess": "Returned to your platform administrator session"
+  },
+  "copy": {
+    "defaultLabel": "Copy command",
+    "copiedLabel": "Copied to clipboard",
+    "copy": "Copy",
+    "copied": "Copied",
+    "unavailable": "Clipboard API unavailable",
+    "failed": "Unable to copy to clipboard"
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "member": "Member",
+    "viewer": "Viewer"
+  },
+  "settingsNav": {
+    "labels": {
+      "account": "Account settings",
+      "admin": "Platform backoffice navigation",
+      "workspace": "Workspace settings"
+    },
+    "workspace": {
+      "overview": "Overview",
+      "general": "General Profile",
+      "members": "Members & Team",
+      "roles": "Roles Matrix",
+      "notifications": "Notifications",
+      "billing": "Billing",
+      "advanced": "Danger Zone"
+    },
+    "account": {
+      "overview": "Overview",
+      "profile": "Profile",
+      "security": "Security"
+    },
+    "admin": {
+      "overview": "Overview",
+      "users": "Users",
+      "organizations": "Organizations",
+      "billing": "Billing",
+      "audit": "Audit Logs",
+      "system": "System"
+    }
+  },
+  "heroWorkspaceCta": {
+    "openWorkspace": "Open Workspace"
+  },
+  "errorPage": {
+    "title": "Something went wrong",
+    "description": "An unexpected runtime error occurred. Please try again or return to the home page.",
+    "tryAgain": "Try Again",
+    "returnHome": "Return Home"
+  },
+  "notFound": {
+    "eyebrow": "404 Error",
+    "title": "Page Not Found",
+    "description": "Sorry, we couldn’t find the page you were looking for. It might have been moved or deleted.",
+    "returnHome": "Return Home"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "markAllRead": "Mark all as read",
+    "viewSettings": "View notification settings",
+    "openNotifications": "Open notifications",
+    "loading": "Loading notifications…",
+    "retry": "Retry",
+    "allCaughtUp": "All caught up!",
+    "empty": "No notifications to display",
+    "viewDetails": "View details",
+    "markAsRead": "Mark as read",
+    "loadError": "Unable to load notifications.",
+    "markReadError": "Failed to mark notification as read.",
+    "markAllReadError": "Failed to mark all notifications as read.",
+    "categories": {
+      "billing": "Billing",
+      "project": "Project",
+      "security": "Security",
+      "system": "System",
+      "team": "Team"
+    }
+  },
+  "organizationSwitcher": {
+    "selectOrganization": "Select organization",
+    "selectWorkspace": "Select Workspace",
+    "workspaces": "Workspaces",
+    "noWorkspaces": "No workspaces yet",
+    "createNewWorkspace": "Create New Workspace",
+    "dialogTitle": "Create Organization",
+    "dialogDescription": "Create a new multi-tenant workspace to collaborate with your team, manage files, and run AI workflows.",
+    "nameLabel": "Workspace Name",
+    "namePlaceholder": "e.g. Acme Studio",
+    "slugLabel": "Workspace Slug",
+    "slugPlaceholder": "acme-studio",
+    "cancel": "Cancel",
+    "creating": "Creating…",
+    "createButton": "Create Workspace",
+    "close": "Close",
+    "switchError": "Failed to switch organization",
+    "nameRequired": "Organization name is required",
+    "invalidSlug": "Please enter a valid organization slug",
+    "createSuccess": "Organization created successfully",
+    "createError": "Failed to create organization"
+  }
+}

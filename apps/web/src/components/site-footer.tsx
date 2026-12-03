@@ -1,38 +1,47 @@
 import { APP_CONFIG } from "@workspace/shared/config";
 import { GitHubIcon } from "@workspace/ui/components/icons/brands";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { BrandMark } from "@/components/brand-mark";
 
 const FOOTER_COLUMNS = [
 	{
-		heading: "Workspace",
+		headingKey: "footer.columns.workspace",
 		links: [
-			{ href: "/dashboard", label: "Dashboard" },
-			{ href: "/dashboard/ai", label: "AI & hybrid RAG" },
-			{ href: "/dashboard/files", label: "Private storage" },
-			{ href: "/dashboard/settings/billing", label: "Credit billing" },
+			{ href: "/dashboard", labelKey: "footer.links.dashboard" },
+			{ href: "/dashboard/ai", labelKey: "footer.links.aiRag" },
+			{ href: "/dashboard/files", labelKey: "footer.links.privateStorage" },
+			{
+				href: "/dashboard/settings/billing",
+				labelKey: "footer.links.creditBilling",
+			},
 		],
 	},
 	{
-		heading: "Platform",
+		headingKey: "footer.columns.platform",
 		links: [
-			{ href: "/dashboard/settings/members", label: "Members & RBAC" },
-			{ href: "/admin", label: "Admin console" },
-			{ href: "/admin/audit", label: "Audit log" },
-			{ href: "/onboarding", label: "Onboarding" },
+			{
+				href: "/dashboard/settings/members",
+				labelKey: "footer.links.membersRbac",
+			},
+			{ href: "/admin", labelKey: "footer.links.adminConsole" },
+			{ href: "/admin/audit", labelKey: "footer.links.auditLog" },
+			{ href: "/onboarding", labelKey: "footer.links.onboarding" },
 		],
 	},
 	{
-		heading: "Resources",
+		headingKey: "footer.columns.resources",
 		links: [
-			{ href: "/#agent-setup", label: "AI setup" },
-			{ href: "/#faq", label: "FAQ" },
-			{ href: "/settings/account", label: "Account settings" },
+			{ href: "/#agent-setup", labelKey: "footer.links.aiSetup" },
+			{ href: "/#faq", labelKey: "footer.links.faq" },
+			{ href: "/settings/account", labelKey: "footer.links.accountSettings" },
 		],
 	},
 ] as const;
 
-export function SiteFooter() {
+export async function SiteFooter() {
+	const t = await getTranslations("Shell");
+
 	return (
 		<footer className="border-border/70 bg-muted/20 text-muted-foreground w-full border-t">
 			<div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
@@ -46,19 +55,18 @@ export function SiteFooter() {
 							<span>{APP_CONFIG.name}</span>
 						</Link>
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							A multi-tenant AI monorepo your coding agent already knows. MIT
-							licensed, built for production workspaces.
+							{t("footer.tagline")}
 						</p>
 					</div>
 
 					<nav
-						aria-label="Footer navigation"
+						aria-label={t("footer.navLabel")}
 						className="grid grid-cols-2 gap-8 sm:grid-cols-3"
 					>
 						{FOOTER_COLUMNS.map((column) => (
-							<div className="space-y-3" key={column.heading}>
+							<div className="space-y-3" key={column.headingKey}>
 								<p className="text-muted-foreground/80 font-mono text-[11px] font-medium tracking-wider uppercase">
-									{column.heading}
+									{t(column.headingKey)}
 								</p>
 								<ul className="space-y-2 text-xs">
 									{column.links.map((link) => (
@@ -67,7 +75,7 @@ export function SiteFooter() {
 												className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
 												href={link.href}
 											>
-												{link.label}
+												{t(link.labelKey)}
 											</Link>
 										</li>
 									))}
@@ -79,11 +87,12 @@ export function SiteFooter() {
 
 				<div className="border-border/60 flex flex-col gap-3 border-t py-4 text-xs sm:flex-row sm:items-center sm:justify-between">
 					<p className="text-muted-foreground font-mono text-[11px]">
-						Ship what you build. MIT open source.
+						{t("footer.colophon")}
 					</p>
 
 					<div className="flex items-center gap-4">
 						<a
+							aria-label={t("footer.healthCheck")}
 							className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-sm font-mono text-[11px] transition-colors focus-visible:ring-2 focus-visible:outline-none"
 							href="/api/health/ready"
 						>
@@ -91,10 +100,10 @@ export function SiteFooter() {
 								aria-hidden="true"
 								className="size-1.5 rounded-full bg-emerald-500"
 							/>
-							<span className="sr-only" />
+							<span className="sr-only">{t("footer.healthCheck")}</span>
 						</a>
 						<a
-							aria-label="GitHub (opens in a new tab)"
+							aria-label={t("footer.githubLabel")}
 							className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
 							href="https://github.com"
 							rel="noopener noreferrer"
