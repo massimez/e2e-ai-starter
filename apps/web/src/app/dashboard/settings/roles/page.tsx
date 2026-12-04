@@ -1,9 +1,8 @@
 "use client";
 
-import {
-	ORGANIZATION_PERMISSION_GROUPS,
-	type OrganizationPermissionGroup,
-	type OrganizationRoleSummary,
+import type {
+	OrganizationPermissionGroup,
+	OrganizationRoleSummary,
 } from "@workspace/shared/permissions";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
@@ -29,7 +28,7 @@ import {
 	Trash2,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId } from "react";
 import { RoleBadge } from "@/components/role-badge";
 import {
 	useCreateOrganizationRole,
@@ -38,15 +37,12 @@ import {
 	useOrganizationRoles,
 	useUpdateOrganizationRole,
 } from "@/lib/organization-hooks";
+import {
+	getLocalizedResourceLabel,
+	useWorkspaceRoleEditor,
+} from "./_components/use-role-editor";
 
-const RESOURCE_SEPARATOR_REGEX = /[-_]+/gu;
-const LEADING_WORD_CHAR_REGEX = /^\w/u;
-
-function formatResourceLabel(resource: string): string {
-	return resource
-		.replace(RESOURCE_SEPARATOR_REGEX, " ")
-		.replace(LEADING_WORD_CHAR_REGEX, (char) => char.toUpperCase());
-}
+const ROLE_SLUG_INPUT_PATTERN = /[^a-z0-9-]+/gu;
 
 function getCheckedState(selected: number, total: number): CheckedState {
 	if (total > 0 && selected === total) {
@@ -56,14 +52,6 @@ function getCheckedState(selected: number, total: number): CheckedState {
 		return "indeterminate";
 	}
 	return false;
-}
-
-function samePermissions(a: readonly string[], b: readonly string[]): boolean {
-	if (a.length !== b.length) {
-		return false;
-	}
-	const setA = new Set(a);
-	return b.every((item) => setA.has(item));
 }
 
 function getLocalizedRoleLabel(
@@ -82,38 +70,6 @@ function getLocalizedRoleLabel(
 			return tRoles("viewer");
 		default:
 			return fallback;
-	}
-}
-
-function getLocalizedResourceLabel(
-	resource: string,
-	tResources: ReturnType<
-		typeof useTranslations<"WorkspaceSettings.roles.permissions.resources">
-	>
-): string {
-	switch (resource) {
-		case "ac":
-			return tResources("ac");
-		case "ai":
-			return tResources("ai");
-		case "billing":
-			return tResources("billing");
-		case "invitation":
-			return tResources("invitation");
-		case "member":
-			return tResources("member");
-		case "notification":
-			return tResources("notification");
-		case "organization":
-			return tResources("organization");
-		case "setting":
-			return tResources("setting");
-		case "storage":
-			return tResources("storage");
-		case "team":
-			return tResources("team");
-		default:
-			return formatResourceLabel(resource);
 	}
 }
 
@@ -461,159 +417,6 @@ function RoleEditorPanel({
 	);
 }
 
-function useWorkspaceRoleEditor({
-	canManageRoles,
-	createRoleMutation,
-	deleteRoleMutation,
-	roles,
-	tResources,
-	updateRoleMutation,
-}: {
-	canManageRoles: boolean;
-	createRoleMutation: ReturnType<typeof useCreateOrganizationRole>;
-	deleteRoleMutation: ReturnType<typeof useDeleteOrganizationRole>;
-	roles: OrganizationRoleSummary[];
-	tResources: ReturnType<
-		typeof useTranslations<"WorkspaceSettings.roles.permissions.resources">
-	>;
-	updateRoleMutation: ReturnType<typeof useUpdateOrganizationRole>;
-}) {
-	const [isCreating, setIsCreating] = useState(false);
-	const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
-	const [slug, setSlug] = useState("");
-	const [permissions, setPermissions] = useState<string[]>([]);
-	const [filter, setFilter] = useState("");
-	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-
-	const selectedRole = useMemo(
-		() => roles.find((role) => role.id === selectedRoleId) ?? roles[0] ?? null,
-		[roles, selectedRoleId]
-	);
-
-	useEffect(() => {
-		if (!isCreating && selectedRole) {
-			setSelectedRoleId(selectedRole.id);
-			setSlug(selectedRole.slug);
-			setPermissions([...selectedRole.permissions]);
-		}
-	}, [isCreating, selectedRole]);
-
-	const filteredCatalog = useMemo(() => {
-		const term = filter.trim().toLowerCase();
-		if (!term) {
-			return ORGANIZATION_PERMISSION_GROUPS;
-		}
-		return ORGANIZATION_PERMISSION_GROUPS.filter((group) => {
-			const localizedLabel = getLocalizedResourceLabel(
-				group.resource,
-				tResources
-			).toLowerCase();
-			return (
-				group.resource.toLowerCase().includes(term) ||
-				localizedLabel.includes(term) ||
-				group.permissions.some((item) => item.key.toLowerCase().includes(term))
-			);
-		});
-	}, [filter, tResources]);
-
-	const selectedSet = useMemo(() => new Set(permissions), [permissions]);
-	const isEditable =
-		canManageRoles && (isCreating || selectedRole?.isSystem === false);
-	const isDirty =
-		isCreating ||
-		Boolean(
-			selectedRole &&
-				(slug !== selectedRole.slug ||
-					!samePermissions(permissions, selectedRole.permissions))
-		);
-	const isSaving = createRoleMutation.isPending || updateRoleMutation.isPending;
-
-	const handleTogglePermissions = (keys: string[], checked: boolean) => {
-		setPermissions((current) => {
-			const next = new Set(current);
-			for (const key of keys) {
-				if (checked) {
-					next.add(key);
-				} else {
-					next.delete(key);
-				}
-			}
-			return Array.from(next);
-		});
-	};
-
-	const handleStartCreate = (seed?: OrganizationRoleSummary) => {
-		setIsCreating(true);
-		setSlug(seed ? sanitizeSlug(`${seed.slug}-custom`).slice(0, 64) : "");
-		setPermissions(seed ? [...seed.permissions] : []);
-	};
-
-	const handleSelectRole = (role: OrganizationRoleSummary) => {
-		setIsCreating(false);
-		setSelectedRoleId(role.id);
-		setSlug(role.slug);
-		setPermissions([...role.permissions]);
-	};
-
-	const handleSave = async (event: React.FormEvent) => {
-		event.preventDefault();
-		const cleanSlug = sanitizeSlug(slug).slice(0, 64);
-		if (cleanSlug.length < 2) {
-			return;
-		}
-
-		if (isCreating) {
-			const created = await createRoleMutation.mutateAsync({
-				permissions,
-				slug: cleanSlug,
-			});
-			setIsCreating(false);
-			if (created.id) {
-				setSelectedRoleId(created.id);
-			}
-			return;
-		}
-
-		if (selectedRole && !selectedRole.isSystem) {
-			await updateRoleMutation.mutateAsync({
-				id: selectedRole.id,
-				permissions,
-				slug: cleanSlug === selectedRole.slug ? undefined : cleanSlug,
-			});
-		}
-	};
-
-	const handleDelete = async () => {
-		if (!selectedRole || selectedRole.isSystem) {
-			return;
-		}
-		await deleteRoleMutation.mutateAsync({ id: selectedRole.id });
-		setDeleteDialogOpen(false);
-		setSelectedRoleId(roles[0]?.id ?? null);
-	};
-	return {
-		deleteDialogOpen,
-		filter,
-		filteredCatalog,
-		handleDelete,
-		handleSave,
-		handleSelectRole,
-		handleStartCreate,
-		handleTogglePermissions,
-		isCreating,
-		isDirty,
-		isEditable,
-		isSaving,
-		selectedRole,
-		selectedSet,
-		setDeleteDialogOpen,
-		setFilter,
-		setIsCreating,
-		setSlug,
-		slug,
-	};
-}
-
 export default function RolesSettingsPage() {
 	const t = useTranslations("WorkspaceSettings.roles");
 	const tCommon = useTranslations("WorkspaceSettings.common");
@@ -659,6 +462,7 @@ export default function RolesSettingsPage() {
 		deleteDialogOpen,
 		filter,
 		filteredCatalog,
+		handleCancelCreate,
 		handleDelete,
 		handleSave,
 		handleSelectRole,
@@ -672,10 +476,10 @@ export default function RolesSettingsPage() {
 		selectedSet,
 		setDeleteDialogOpen,
 		setFilter,
-		setIsCreating,
 		setSlug,
 		slug,
 	} = useWorkspaceRoleEditor({
+		activeOrgId,
 		canManageRoles,
 		createRoleMutation,
 		deleteRoleMutation,
@@ -718,14 +522,16 @@ export default function RolesSettingsPage() {
 					isDirty={isDirty}
 					isEditable={isEditable}
 					isSaving={isSaving}
-					onCancelCreate={() => setIsCreating(false)}
+					onCancelCreate={handleCancelCreate}
 					onDeleteOpen={() => setDeleteDialogOpen(true)}
 					onDuplicate={() =>
 						selectedRole ? handleStartCreate(selectedRole) : undefined
 					}
 					onFilterChange={setFilter}
 					onSave={handleSave}
-					onSlugChange={(next) => setSlug(sanitizeSlug(next))}
+					onSlugChange={(next) =>
+						setSlug(next.toLowerCase().replace(ROLE_SLUG_INPUT_PATTERN, "-"))
+					}
 					onTogglePermissions={handleTogglePermissions}
 					selectedRole={selectedRole}
 					selectedSet={selectedSet}

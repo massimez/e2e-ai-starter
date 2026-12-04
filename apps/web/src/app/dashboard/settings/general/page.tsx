@@ -489,10 +489,14 @@ function useWorkspaceLogoActions({
 
 		try {
 			setIsUploadingLogo(true);
-			const newLogo = await uploadFileToStorage(file, {
-				missingFileUrl: tUploadToasts("missingFileUrl"),
-				uploadFailed: tUploadToasts("uploadFailed"),
-			});
+			const newLogo = await uploadFileToStorage(
+				file,
+				{
+					missingFileUrl: tUploadToasts("missingFileUrl"),
+					uploadFailed: tUploadToasts("uploadFailed"),
+				},
+				activeOrgId
+			);
 
 			await updateOrganization({
 				logo: newLogo,

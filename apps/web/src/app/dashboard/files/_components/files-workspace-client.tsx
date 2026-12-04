@@ -330,6 +330,16 @@ function StorageManagementDialogs({
 	);
 }
 
+function buildFolderMap(
+	folders: readonly StorageFolderItem[]
+): Map<string, StorageFolderItem> {
+	const map = new Map<string, StorageFolderItem>();
+	for (const folder of folders) {
+		map.set(folder.id, folder);
+	}
+	return map;
+}
+
 function useWorkspaceFileMutations({
 	activeOrgId,
 	selectedFolderId,
@@ -418,20 +428,18 @@ function useWorkspaceFileMutations({
 	};
 }
 
-export function FilesWorkspaceClient() {
+type FilesWorkspaceOrganization = Pick<
+	ReturnType<typeof useCurrentOrganization>,
+	"activeOrg" | "activeOrgId" | "hasPermission"
+>;
+
+function useFilesWorkspaceViewModel({
+	activeOrgId,
+	hasPermission,
+}: FilesWorkspaceOrganization) {
 	const t = useTranslations("Files");
 	const tErrors = useTranslations("Files.errors");
 	const tUpload = useTranslations("Files.upload");
-	const searchInputId = useId();
-	const folderInputId = useId();
-	const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-	const { activeOrg, activeOrgId, hasPermission } = useCurrentOrganization();
-	const canCreateStorage = hasPermission("storage:create");
-	const canUpdateStorage =
-		hasPermission("storage:update") || hasPermission("storage:create");
-	const canDeleteStorage = hasPermission("storage:delete");
-
 	const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [isUploading, setIsUploading] = useState(false);
@@ -441,57 +449,110 @@ export function FilesWorkspaceClient() {
 		searchQuery,
 		selectedFolderId,
 	});
-
-	const {
-		createFolderMutation,
-		dialogs,
-		handleCreateFolder,
-		indexKnowledgeMutation,
-		invalidateStorage,
-		newFolderName,
-		setNewFolderName,
-	} = useWorkspaceFileMutations({
+	const mutations = useWorkspaceFileMutations({
 		activeOrgId,
 		selectedFolderId,
 		setSelectedFolderId,
 		t,
 	});
 
-	const { handleFilesSelected, processSelectedFiles } = createStorageFilePicker(
-		{
-			activeOrgId,
-			canCreateStorage,
-			invalidateStorage,
-			selectedFolderId,
-			setIsUploading,
-			tErrors,
-			tUpload,
-		}
-	);
+	const canCreateStorage = hasPermission("storage:create");
+	const canUpdateStorage = hasPermission("storage:update") || canCreateStorage;
+	const canDeleteStorage = hasPermission("storage:delete");
+	const picker = createStorageFilePicker({
+		activeOrgId,
+		canCreateStorage,
+		invalidateStorage: mutations.invalidateStorage,
+		selectedFolderId,
+		setIsUploading,
+		tErrors,
+		tUpload,
+	});
 
 	const folders = foldersQuery.data ?? [];
 	const uploads = uploadsQuery.data?.items ?? [];
 	const totalMatches = uploadsQuery.data?.pagination.total ?? uploads.length;
-
-	const folderMap = useMemo(() => {
-		const map = new Map<string, StorageFolderItem>();
-		for (const folder of folders) {
-			map.set(folder.id, folder);
-		}
-		return map;
-	}, [folders]);
-
+	const folderMap = useMemo(() => buildFolderMap(folders), [folders]);
 	const activeFolder = selectedFolderId
 		? (folderMap.get(selectedFolderId) ?? null)
 		: null;
 
+	return {
+		activeFolder,
+		canCreateStorage,
+		canDeleteStorage,
+		canUpdateStorage,
+		folderMap,
+		folders,
+		isUploading,
+		mutations,
+		picker,
+		searchQuery,
+		selectedFolderId,
+		setSearchQuery,
+		setSelectedFolderId,
+		t,
+		totalMatches,
+		uploads,
+		uploadsQuery,
+		usageQuery,
+	};
+}
+
+export function FilesWorkspaceClient() {
+	const organization = useCurrentOrganization();
+	return (
+		<WorkspaceFiles
+			key={organization.activeOrgId}
+			organization={organization}
+		/>
+	);
+}
+
+function WorkspaceFiles({
+	organization,
+}: {
+	organization: FilesWorkspaceOrganization;
+}) {
+	const searchInputId = useId();
+	const folderInputId = useId();
+	const fileInputRef = useRef<HTMLInputElement | null>(null);
+	const {
+		activeFolder,
+		canCreateStorage,
+		canDeleteStorage,
+		canUpdateStorage,
+		folderMap,
+		folders,
+		isUploading,
+		mutations,
+		picker,
+		searchQuery,
+		selectedFolderId,
+		setSearchQuery,
+		setSelectedFolderId,
+		t,
+		totalMatches,
+		uploads,
+		uploadsQuery,
+		usageQuery,
+	} = useFilesWorkspaceViewModel(organization);
+	const {
+		createFolderMutation,
+		dialogs,
+		handleCreateFolder,
+		indexKnowledgeMutation,
+		newFolderName,
+		setNewFolderName,
+	} = mutations;
+
 	return (
 		<div className="flex flex-col gap-6">
 			<FilesWorkspaceHeader
-				activeOrg={activeOrg}
+				activeOrg={organization.activeOrg}
 				canCreateStorage={canCreateStorage}
 				fileInputRef={fileInputRef}
-				handleFilesSelected={handleFilesSelected}
+				handleFilesSelected={picker.handleFilesSelected}
 				isUploading={isUploading}
 				t={t}
 			/>
@@ -530,7 +591,7 @@ export function FilesWorkspaceClient() {
 					isPending={uploadsQuery.isPending}
 					isUploading={isUploading}
 					onDeleteUpload={dialogs.setUploadToDelete}
-					onFilesDropped={processSelectedFiles}
+					onFilesDropped={picker.processSelectedFiles}
 					onIndexKnowledge={(uploadId) =>
 						indexKnowledgeMutation.mutate(uploadId)
 					}

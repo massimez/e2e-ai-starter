@@ -1,5 +1,5 @@
 import { formatBytes, STORAGE_CONFIG } from "@workspace/shared/storage";
-import { client, parseApiResponse } from "./api-client";
+import { client, orgHeadersInit, parseApiResponse } from "./api-client";
 
 const IMAGE_UPLOAD_TYPES = STORAGE_CONFIG.ALLOWED_CONTENT_TYPES.filter((type) =>
 	type.startsWith("image/")
@@ -38,15 +38,20 @@ export function validateImageUploadFile(
 
 export async function uploadFileToStorage(
 	file: File,
-	messages?: StorageUploadMessages
+	messages?: StorageUploadMessages,
+	organizationId?: string
 ): Promise<string> {
-	const presignRes = await client.api.storage.presign.$post({
-		json: {
-			contentType: file.type,
-			fileName: file.name,
-			size: file.size,
+	const orgHeaders = orgHeadersInit(organizationId);
+	const presignRes = await client.api.storage.presign.$post(
+		{
+			json: {
+				contentType: file.type,
+				fileName: file.name,
+				size: file.size,
+			},
 		},
-	});
+		orgHeaders
+	);
 	const uploadData = await parseApiResponse<{
 		fileKey: string;
 		fileUrl?: string;
@@ -69,11 +74,14 @@ export async function uploadFileToStorage(
 		);
 	}
 
-	const commitRes = await client.api.storage.commit.$post({
-		json: {
-			fileKeys: [uploadData.fileKey],
+	const commitRes = await client.api.storage.commit.$post(
+		{
+			json: {
+				fileKeys: [uploadData.fileKey],
+			},
 		},
-	});
+		orgHeaders
+	);
 	await parseApiResponse(commitRes);
 
 	const resolvedUrl = uploadData.fileUrl ?? uploadData.publicUrl;
