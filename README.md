@@ -55,14 +55,37 @@ Example guard hook output when an agent tries to read secrets or cross a workspa
 
 ## Using as a Template
 
-1. Create a new repository from this template (GitHub **Use this template** or `bun create <owner>/<repo> my-app`).
+1. **Create your project repository:**
+   - **Recommended (if you want to pull future template features & fixes):** Clone the repository so git history stays connected via an `upstream` remote:
+     ```bash
+     git clone <template-repo-url> my-app && cd my-app
+     git remote rename origin upstream
+     git remote add origin <your-project-repo-url>
+     ```
+   - **One-off copy (no future template merges):** Use GitHub **Use this template** or `bun create <owner>/<repo> my-app`.
 2. Initialize project branding, database/bucket defaults, and a fresh `BETTER_AUTH_SECRET`:
    ```bash
    bun run setup --name "My App" --slug my-app
    ```
-   Running `bun run setup` updates [package.json](package.json), [packages/shared/src/config.ts](packages/shared/src/config.ts) (`APP_CONFIG`), [apps/web/src/app/icon.svg](apps/web/src/app/icon.svg), [apps/web/public/sw.js](apps/web/public/sw.js), and generates root `.env` (from `.env.example`) plus standalone [apps/web/.env](apps/web/.env) (from `apps/web/.env.example`) when missing (`--force-env` overwrites both).
+   Running `bun run setup` updates [package.json](package.json), [packages/shared/src/brand.ts](packages/shared/src/brand.ts) (`BRAND_CONFIG`, re-exported as `APP_CONFIG` from [packages/shared/src/config.ts](packages/shared/src/config.ts)), [apps/web/src/app/icon.svg](apps/web/src/app/icon.svg), [apps/web/public/sw.js](apps/web/public/sw.js), and generates root `.env` (from `.env.example`) plus standalone [apps/web/.env](apps/web/.env) (from `apps/web/.env.example`) when missing (`--force-env` overwrites both).
 3. [docker-compose.yml](docker-compose.yml) scopes container names per Compose project directory automatically, preventing collisions when running multiple cloned projects on one machine.
-4. For advanced rebranding, edit `APP_CONFIG` in [packages/shared/src/config.ts](packages/shared/src/config.ts) and replace [apps/web/src/app/icon.svg](apps/web/src/app/icon.svg), [apps/web/src/app/favicon.ico](apps/web/src/app/favicon.ico), and [apps/web/src/components/brand-mark.tsx](apps/web/src/components/brand-mark.tsx). Set `APP_CONFIG.repositoryUrl` to show a repository link in the footer.
+4. For advanced rebranding, edit `BRAND_CONFIG` in [packages/shared/src/brand.ts](packages/shared/src/brand.ts) and replace [apps/web/src/app/icon.svg](apps/web/src/app/icon.svg), [apps/web/src/app/favicon.ico](apps/web/src/app/favicon.ico), and [apps/web/src/components/brand-mark.tsx](apps/web/src/components/brand-mark.tsx). Set `BRAND_CONFIG.repositoryUrl` to show a repository link in the footer.
+
+### Syncing Updates from the Template
+
+When a new tagged release or shared feature lands in the template (see [CHANGELOG.md](CHANGELOG.md)):
+
+```bash
+# Fetch template commits and release tags
+git fetch upstream --tags
+
+# Merge a release tag (or cherry-pick a single feature commit)
+git merge vX.Y.Z
+# git cherry-pick <feature-commit-sha>
+```
+
+- **Drizzle migrations:** If your project's migrations conflict with upstream, preserve your applied migration history in `packages/db/migrations/`, merge the schema changes in `packages/db/src/schema/`, and generate a new migration with `bun run db:generate`. Carry forward any upstream hand-written SQL, including triggers or indexes, before running `bun run db:check` and `bun run db:migrate`. See [CHANGELOG.md](CHANGELOG.md) for release-specific steps.
+- **Environment variables:** Check [CHANGELOG.md](CHANGELOG.md), `.env.example`, and `apps/web/.env.example` for any newly added variables, then run `bun install && bun run check-types && bun run test`.
 
 Set `NEXT_PUBLIC_APP_URL` to the public HTTP(S) origin when building the web app. Pass it as a build argument for `Dockerfile.web`. The build prerenders `/sitemap.xml` with `next-sitemap`. Add public, indexable pages in [the sitemap route](apps/web/src/app/sitemap.xml/route.ts).
 

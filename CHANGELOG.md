@@ -1,0 +1,34 @@
+# Changelog & Upgrade Notes
+
+All notable template changes, new shared features, and upgrade steps for downstream projects are documented here.
+
+Follows [Semantic Versioning](https://semver.org/). When syncing a release into a downstream project (`git fetch upstream --tags && git merge vX.Y.Z`), review the **Upgrade Notes** section for that release first.
+
+## [Unreleased]
+
+### Changed
+- Split project branding defaults into `packages/shared/src/brand.ts` (`BRAND_CONFIG`, re-exported as `APP_CONFIG` from `packages/shared/src/config.ts`) and updated `bun run setup` to write `brand.ts`.
+- Consolidated BullMQ worker registration, listeners, liveness checks, and graceful shutdown in `apps/worker/src/index.ts` around the `activeWorkers` registry.
+- Named API Mastra traces using the project's configured default Redis prefix (`starter` in the template).
+- Documented the `upstream` clone/sync workflow and Drizzle migration reconciliation steps in `README.md`.
+
+### Upgrade Notes
+- **Environment variables:** The API now requires a hostname in `REDIS_URL`. Use `redis://localhost:6379` for a local Redis server.
+- **Database migrations:** None.
+- **Manual steps:** If your project already customized `packages/shared/src/config.ts`, move those branding values into `packages/shared/src/brand.ts` (`BRAND_CONFIG`) so `config.ts` stays untouched on future merges.
+- **Observability:** Update API trace filters that match the previous `e2e-ai-starter` service name to match the default Redis prefix in `BRAND_CONFIG`.
+
+<!--
+## [vX.Y.Z] - YYYY-MM-DD
+
+### Added
+- Short summary of the shared feature (`commit-sha` for optional `git cherry-pick`).
+
+### Changed / Fixed
+- Notable fixes or refactors.
+
+### Upgrade Notes
+- **Environment variables:** List new/changed keys in `.env.example` or `apps/web/.env.example`.
+- **Database migrations:** Note new schema files and any custom SQL (triggers, functions, pgvector indexes) that must be preserved when regenerating migrations with `bun run db:generate`.
+- **Manual steps:** Any required RBAC, navigation, or seed updates.
+-->

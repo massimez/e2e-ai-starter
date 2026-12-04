@@ -47,6 +47,10 @@ This is a Bun workspaces monorepo using Turborepo:
   - `apps/web` reads only web-scoped variables from `apps/web/.env` and forwards `/api/*` via `apps/web/src/app/api/[...path]/route.ts`.
   - Shared constants/contracts live in `@workspace/shared/{config,logger,network,permissions,queues,storage}` — never import runtime code from `@workspace/api`.
   - `@workspace/ai-core` depends only on Mastra, AI SDK, Zod, Drizzle, `unpdf`, and `@workspace/db` — never `@workspace/api`.
+- **Template & Downstream Sync**:
+  - Keep project branding in `packages/shared/src/brand.ts` (`BRAND_CONFIG`) so `packages/shared/src/config.ts` stays clean across upstream merges.
+  - In child projects derived from this template, place product-specific features in new module/schema/processor files (`apps/api/src/modules/<feature>/`, `packages/db/src/schema/<feature>.ts`, `apps/worker/src/processors/<feature>/`) instead of heavily editing core template modules.
+  - When shipping a shareable feature in the template, keep it self-contained, update `CHANGELOG.md` with env/migration upgrade notes, and avoid repo-wide renames in child projects.
 
 ## Architecture Decisions Rule (Major Changes Only)
 
