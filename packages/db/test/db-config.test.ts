@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { createDbConnection } from "../src/index";
+import { afterEach, describe, expect, expectTypeOf, test } from "bun:test";
+import { createDbConnection, db } from "../src/index";
 import * as schema from "../src/schema";
 
 describe("database connection builder and schema exports", () => {
@@ -49,5 +49,20 @@ describe("database connection builder and schema exports", () => {
 		expect(schema.notificationPreference).toBeDefined();
 		expect(schema.pushSubscription).toBeDefined();
 		expect(schema.auditLog).toBeDefined();
+	});
+
+	test("joins billing data and allows an organization to have no wallet", () => {
+		const query = db.query.organization.findFirst({
+			with: {
+				billingOrders: { with: { pack: { with: { prices: true } } } },
+				wallet: { with: { entries: true } },
+			},
+		});
+		type Wallet = NonNullable<Awaited<typeof query>>["wallet"];
+		expectTypeOf<null>().toExtend<Wallet>();
+		const { sql } = query.toSQL();
+		expect(sql).toContain('"workspace_wallet"');
+		expect(sql).toContain('"wallet_entry"');
+		expect(sql).toContain('"billing_pack_price"');
 	});
 });
