@@ -10,6 +10,7 @@ import { buildPaginationMeta } from "../shared";
 import {
 	type AdminUsersRepository,
 	drizzleAdminUsersRepository,
+	invalidateSessionCaches,
 } from "./repository";
 import type {
 	BanUserBody,
@@ -60,6 +61,10 @@ async function banUser(
 	await repository.invalidateUserSessionsCache(
 		params.userId,
 		outcome.revokedTokens
+	);
+	await invalidateSessionCaches(
+		outcome.revokedImpersonationSessions,
+		repository.invalidateUserSessionsCache
 	);
 	return outcome.updated;
 }
@@ -201,6 +206,7 @@ async function updateUserRole(
 		return {
 			activeTokens: result.activeTokens,
 			previousRole: target.role,
+			revokedImpersonationSessions: result.revokedImpersonationSessions,
 			updated: result.updated,
 		};
 	});
@@ -208,6 +214,10 @@ async function updateUserRole(
 	await repository.invalidateUserSessionsCache(
 		params.userId,
 		outcome.activeTokens
+	);
+	await invalidateSessionCaches(
+		outcome.revokedImpersonationSessions,
+		repository.invalidateUserSessionsCache
 	);
 	return {
 		previousRole: outcome.previousRole,
