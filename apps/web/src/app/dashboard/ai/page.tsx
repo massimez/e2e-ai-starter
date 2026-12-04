@@ -47,7 +47,10 @@ export default async function DashboardAiPage() {
 			queryClient.setQueryData(["ai", "agents", activeOrgId], agents);
 		}
 		if (threads) {
-			queryClient.setQueryData(["ai", "threads", activeOrgId, 0], threads);
+			queryClient.setQueryData(
+				["ai", "threads", activeOrgId, session.user.id, 0],
+				threads
+			);
 		}
 	}
 
