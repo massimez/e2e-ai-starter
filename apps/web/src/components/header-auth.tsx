@@ -5,6 +5,7 @@ import { NotificationCenter } from "@workspace/ui/components/notification-center
 import { LogIn } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
+import { buildNotificationCenterLabels } from "@/components/shell-labels";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
 	type AccountMenuUser,
@@ -22,28 +23,7 @@ function SignedInHeaderControls({ user }: { user: AccountMenuUser }) {
 	const { currentUserRole } = useCurrentOrganization();
 	const dir = getLocaleDirection(locale);
 
-	const notificationLabels = {
-		allCaughtUp: tNotifications("allCaughtUp"),
-		categories: {
-			billing: tNotifications("categories.billing"),
-			project: tNotifications("categories.project"),
-			security: tNotifications("categories.security"),
-			system: tNotifications("categories.system"),
-			team: tNotifications("categories.team"),
-		},
-		empty: tNotifications("empty"),
-		loadError: tNotifications("loadError"),
-		loading: tNotifications("loading"),
-		markAllRead: tNotifications("markAllRead"),
-		markAllReadError: tNotifications("markAllReadError"),
-		markAsRead: tNotifications("markAsRead"),
-		markReadError: tNotifications("markReadError"),
-		openNotifications: tNotifications("openNotifications"),
-		retry: tNotifications("retry"),
-		title: tNotifications("title"),
-		viewDetails: tNotifications("viewDetails"),
-		viewSettings: tNotifications("viewSettings"),
-	};
+	const notificationLabels = buildNotificationCenterLabels(tNotifications);
 
 	return (
 		<div className="flex shrink-0 items-center gap-2">

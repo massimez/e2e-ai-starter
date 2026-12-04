@@ -9,6 +9,10 @@ import {
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { AppHeader } from "@/components/app-header";
+import {
+	buildNotificationCenterLabels,
+	buildOrganizationSwitcherLabels,
+} from "@/components/shell-labels";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
 	type AccountMenuUser,
@@ -84,51 +88,8 @@ export function DashboardHeader({
 		router.refresh();
 	};
 
-	const notificationLabels = {
-		allCaughtUp: tNotifications("allCaughtUp"),
-		categories: {
-			billing: tNotifications("categories.billing"),
-			project: tNotifications("categories.project"),
-			security: tNotifications("categories.security"),
-			system: tNotifications("categories.system"),
-			team: tNotifications("categories.team"),
-		},
-		empty: tNotifications("empty"),
-		loadError: tNotifications("loadError"),
-		loading: tNotifications("loading"),
-		markAllRead: tNotifications("markAllRead"),
-		markAllReadError: tNotifications("markAllReadError"),
-		markAsRead: tNotifications("markAsRead"),
-		markReadError: tNotifications("markReadError"),
-		openNotifications: tNotifications("openNotifications"),
-		retry: tNotifications("retry"),
-		title: tNotifications("title"),
-		viewDetails: tNotifications("viewDetails"),
-		viewSettings: tNotifications("viewSettings"),
-	};
-
-	const orgSwitcherLabels = {
-		cancel: tOrgSwitcher("cancel"),
-		close: tOrgSwitcher("close"),
-		createButton: tOrgSwitcher("createButton"),
-		createError: tOrgSwitcher("createError"),
-		createNewWorkspace: tOrgSwitcher("createNewWorkspace"),
-		createSuccess: tOrgSwitcher("createSuccess"),
-		creating: tOrgSwitcher("creating"),
-		dialogDescription: tOrgSwitcher("dialogDescription"),
-		dialogTitle: tOrgSwitcher("dialogTitle"),
-		invalidSlug: tOrgSwitcher("invalidSlug"),
-		nameLabel: tOrgSwitcher("nameLabel"),
-		namePlaceholder: tOrgSwitcher("namePlaceholder"),
-		nameRequired: tOrgSwitcher("nameRequired"),
-		noWorkspaces: tOrgSwitcher("noWorkspaces"),
-		selectOrganization: tOrgSwitcher("selectOrganization"),
-		selectWorkspace: tOrgSwitcher("selectWorkspace"),
-		slugLabel: tOrgSwitcher("slugLabel"),
-		slugPlaceholder: tOrgSwitcher("slugPlaceholder"),
-		switchError: tOrgSwitcher("switchError"),
-		workspaces: tOrgSwitcher("workspaces"),
-	};
+	const notificationLabels = buildNotificationCenterLabels(tNotifications);
+	const orgSwitcherLabels = buildOrganizationSwitcherLabels(tOrgSwitcher);
 
 	return (
 		<AppHeader
