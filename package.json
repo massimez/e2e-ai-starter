@@ -40,6 +40,7 @@
     "build": "turbo build",
     "check": "ultracite check",
     "check-types": "turbo check-types",
+    "db:check": "turbo -F @workspace/db db:check",
     "db:generate": "turbo -F @workspace/db db:generate",
     "db:migrate": "turbo -F @workspace/db db:migrate",
     "db:push": "turbo -F @workspace/db db:push",
