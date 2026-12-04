@@ -40,24 +40,35 @@ logInfo("WorkerService", "Booting BullMQ workers", {
 	env: env.NODE_ENV,
 });
 
-const emailWorker = createWorker<EmailJobData>(
-	EMAIL_QUEUE_NAME,
-	processEmailJob
-);
-const knowledgeIndexWorker = createWorker<KnowledgeIndexJobData>(
-	KNOWLEDGE_INDEX_QUEUE_NAME,
-	processKnowledgeIndexJob,
-	{ concurrency: env.RAG_WORKER_CONCURRENCY }
-);
-const notificationWorker = createWorker<NotificationJobData>(
-	NOTIFICATION_QUEUE_NAME,
-	processNotificationJob
-);
-const retentionWorker = createWorker<RetentionJobData>(
-	RETENTION_QUEUE_NAME,
-	processRetentionJob,
-	{ concurrency: 1 }
-);
+const activeWorkers = {
+	email: {
+		label: "EmailWorker",
+		worker: createWorker<EmailJobData>(EMAIL_QUEUE_NAME, processEmailJob),
+	},
+	knowledgeIndex: {
+		label: "KnowledgeIndexWorker",
+		worker: createWorker<KnowledgeIndexJobData>(
+			KNOWLEDGE_INDEX_QUEUE_NAME,
+			processKnowledgeIndexJob,
+			{ concurrency: env.RAG_WORKER_CONCURRENCY }
+		),
+	},
+	notification: {
+		label: "NotificationWorker",
+		worker: createWorker<NotificationJobData>(
+			NOTIFICATION_QUEUE_NAME,
+			processNotificationJob
+		),
+	},
+	retention: {
+		label: "RetentionWorker",
+		worker: createWorker<RetentionJobData>(
+			RETENTION_QUEUE_NAME,
+			processRetentionJob,
+			{ concurrency: 1 }
+		),
+	},
+};
 const retentionQueue = new Queue<RetentionJobData>(RETENTION_QUEUE_NAME, {
 	connection: redisConnection,
 	defaultJobOptions: {
@@ -98,10 +109,9 @@ function attachWorkerListeners(label: string, worker: Worker): void {
 	});
 }
 
-attachWorkerListeners("EmailWorker", emailWorker);
-attachWorkerListeners("KnowledgeIndexWorker", knowledgeIndexWorker);
-attachWorkerListeners("NotificationWorker", notificationWorker);
-attachWorkerListeners("RetentionWorker", retentionWorker);
+for (const { label, worker } of Object.values(activeWorkers)) {
+	attachWorkerListeners(label, worker);
+}
 
 void retentionQueue
 	.upsertJobScheduler(
@@ -124,22 +134,21 @@ void retentionQueue
 	});
 
 logInfo("WorkerService", "Workers registered", {
-	queues: [
-		emailWorker.name,
-		knowledgeIndexWorker.name,
-		notificationWorker.name,
-		retentionWorker.name,
-	],
+	queues: Object.values(activeWorkers).map(({ worker }) => worker.name),
 });
 
 let isShuttingDown = false;
 
 function handleWorkerLivenessRequest(): Response {
-	const workersHealthy =
-		emailWorker.isRunning() &&
-		knowledgeIndexWorker.isRunning() &&
-		notificationWorker.isRunning() &&
-		retentionWorker.isRunning();
+	const workers: Record<string, boolean> = {};
+	let workersHealthy = true;
+	for (const [key, { worker }] of Object.entries(activeWorkers)) {
+		const running = worker.isRunning();
+		workers[key] = running;
+		if (!running) {
+			workersHealthy = false;
+		}
+	}
 	let status = "degraded";
 	if (isShuttingDown) {
 		status = "draining";
@@ -152,12 +161,7 @@ function handleWorkerLivenessRequest(): Response {
 			status,
 			timestamp: new Date().toISOString(),
 			uptime: process.uptime(),
-			workers: {
-				email: emailWorker.isRunning(),
-				knowledgeIndex: knowledgeIndexWorker.isRunning(),
-				notification: notificationWorker.isRunning(),
-				retention: retentionWorker.isRunning(),
-			},
+			workers,
 		},
 		{ status: !isShuttingDown && workersHealthy ? 200 : 503 }
 	);
@@ -251,10 +255,7 @@ async function shutdown(signal: string): Promise<void> {
 	try {
 		await healthServer?.stop(true);
 		const workerResults = await Promise.allSettled([
-			emailWorker.close(),
-			knowledgeIndexWorker.close(),
-			notificationWorker.close(),
-			retentionWorker.close(),
+			...Object.values(activeWorkers).map(({ worker }) => worker.close()),
 			retentionQueue.close(),
 		]);
 		for (const result of workerResults) {
