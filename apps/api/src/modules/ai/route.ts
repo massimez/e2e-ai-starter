@@ -1,25 +1,25 @@
 import {
 	createRouter,
 	createSuccessResponse,
+	getActiveOrgContext,
 	jsonValidator,
 	paramValidator,
 	queryValidator,
-} from "../../lib/create-hono-app";
-import { getActiveOrgContext } from "../../lib/tenant";
-import { authMiddleware } from "../../middleware/auth";
-import { hasOrgPermission } from "../../middleware/org-permission";
-import { rateLimiter } from "../../middleware/rate-limiter";
+} from "@workspace/api-core";
 import {
+	authMiddleware,
+	hasOrgPermission,
+	rateLimiter,
 	requireJsonContentType,
 	requireNonImpersonatedSession,
 	requireTrustedOrigin,
-} from "../../middleware/request-guards";
-import { tenantBoundaryMiddleware } from "../../middleware/tenant-boundary";
+	tenantBoundaryMiddleware,
+} from "@workspace/api-core/middleware";
 import {
 	requireWalletOperationId,
 	walletOperationParamSchema,
-} from "../wallet/schema";
-import { walletService } from "../wallet/service";
+	walletService,
+} from "@workspace/api-core/wallet";
 import {
 	aiChatRequestSchema,
 	aiThreadIdParamSchema,

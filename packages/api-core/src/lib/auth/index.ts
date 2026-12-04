@@ -13,11 +13,11 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin, emailOTP, organization, twoFactor } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { env } from "../../env";
-import { cleanupTenantAiMemory } from "../../modules/ai/runtime";
 import {
 	enqueueEmail,
 	enqueueWorkspaceInvitationEmail,
 } from "../../modules/email/queue";
+import { runTenantCleanupHooks } from "../hooks";
 import { redis } from "../redis/client";
 import { createAuthCaptchaPlugin } from "./captcha";
 import { createOrganizationLifecycleHooks } from "./organization-lifecycle";
@@ -33,12 +33,17 @@ const orgLifecycle = createOrganizationLifecycleHooks(undefined, {
 			.from(schema.member)
 			.where(eq(schema.member.organizationId, organizationId));
 		const userIds = members.map((row) => row.userId);
-		await cleanupTenantAiMemory(organizationId, userIds, {
+		await runTenantCleanupHooks({
 			deleteOrganizationKnowledge: true,
+			organizationId,
+			userIds,
 		});
 	},
 	onMembershipLost: async ({ organizationId, userId }) => {
-		await cleanupTenantAiMemory(organizationId, [userId]);
+		await runTenantCleanupHooks({
+			organizationId,
+			userIds: [userId],
+		});
 	},
 });
 

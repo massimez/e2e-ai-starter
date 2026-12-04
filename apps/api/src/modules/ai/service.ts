@@ -16,13 +16,18 @@ import {
 	type WorkspaceBriefResponse,
 	workspaceBriefResponseSchema,
 } from "@workspace/ai-core";
+import {
+	AppError,
+	type AuditLogWriter,
+	auth,
+	ForbiddenError,
+	NotFoundError,
+	persistAuditLog,
+} from "@workspace/api-core";
+import { type WalletService, walletService } from "@workspace/api-core/wallet";
 import { logError, logWarning } from "@workspace/shared/logger";
 import { isOrgAdminRole } from "@workspace/shared/permissions";
 import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
-import { type AuditLogWriter, persistAuditLog } from "../../lib/audit";
-import { auth } from "../../lib/auth/index";
-import { AppError, ForbiddenError, NotFoundError } from "../../lib/errors";
-import { type WalletService, walletService } from "../wallet/service";
 import { type AiRepository, drizzleAiRepository } from "./repository";
 import {
 	assertModelProviderConfigured,

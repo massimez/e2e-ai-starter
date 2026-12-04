@@ -19,20 +19,15 @@
       "name": "@workspace/api",
       "version": "0.1.0",
       "dependencies": {
-        "@aws-sdk/client-s3": "catalog:",
-        "@aws-sdk/s3-request-presigner": "catalog:",
         "@mastra/ai-sdk": "catalog:",
         "@mastra/core": "catalog:",
         "@workspace/ai-core": "workspace:*",
+        "@workspace/api-core": "workspace:*",
         "@workspace/db": "workspace:*",
         "@workspace/shared": "workspace:*",
         "ai": "catalog:",
-        "better-auth": "catalog:",
-        "bullmq": "catalog:",
         "drizzle-orm": "catalog:",
         "hono": "catalog:",
-        "ioredis": "catalog:",
-        "unpdf": "^2.2.1",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -108,6 +103,28 @@
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "mastra": "^1.39.0",
+        "typescript": "catalog:",
+      },
+    },
+    "packages/api-core": {
+      "name": "@workspace/api-core",
+      "version": "0.1.0",
+      "dependencies": {
+        "@aws-sdk/client-s3": "catalog:",
+        "@aws-sdk/s3-request-presigner": "catalog:",
+        "@workspace/db": "workspace:*",
+        "@workspace/shared": "workspace:*",
+        "better-auth": "catalog:",
+        "bullmq": "catalog:",
+        "drizzle-orm": "catalog:",
+        "hono": "catalog:",
+        "ioredis": "catalog:",
+        "unpdf": "^2.2.1",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "@types/node": "catalog:",
         "typescript": "catalog:",
       },
     },
@@ -953,6 +970,8 @@
     "@workspace/ai-core": ["@workspace/ai-core@workspace:packages/ai-core"],
 
     "@workspace/api": ["@workspace/api@workspace:apps/api"],
+
+    "@workspace/api-core": ["@workspace/api-core@workspace:packages/api-core"],
 
     "@workspace/db": ["@workspace/db@workspace:packages/db"],
 

@@ -1,6 +1,6 @@
 import { logError } from "@workspace/shared/logger";
 import { NotFoundError } from "../../lib/errors";
-import { deleteUploadKnowledgeFromMastra } from "../ai/runtime";
+import { deleteUploadKnowledge } from "../../lib/hooks";
 import { collectDescendantFolderIds } from "./helpers";
 import type { StorageRepository } from "./repository";
 import { deleteS3Object, isS3NotFoundError } from "./s3";
@@ -128,7 +128,7 @@ export function createFolderService(repository: StorageRepository) {
 			await Promise.allSettled(
 				deletedUploads.flatMap((row) => [
 					deleteS3ObjectWithRetry(row.bucket, row.fileKey, row.id),
-					deleteUploadKnowledgeFromMastra({
+					deleteUploadKnowledge({
 						organizationId,
 						uploadId: row.id,
 					}).catch((error) => {

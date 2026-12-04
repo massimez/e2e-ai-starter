@@ -18,20 +18,15 @@
     "start": "bun run src/index.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "catalog:",
-    "@aws-sdk/s3-request-presigner": "catalog:",
     "@mastra/ai-sdk": "catalog:",
     "@mastra/core": "catalog:",
     "@workspace/ai-core": "workspace:*",
+    "@workspace/api-core": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/shared": "workspace:*",
     "ai": "catalog:",
-    "better-auth": "catalog:",
-    "bullmq": "catalog:",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
-    "ioredis": "catalog:",
-    "unpdf": "^2.2.1",
     "zod": "catalog:"
   },
   "devDependencies": {

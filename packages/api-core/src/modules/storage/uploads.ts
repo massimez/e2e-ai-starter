@@ -8,16 +8,16 @@ import { extractText } from "unpdf";
 import { env } from "../../env";
 import { AppError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+	deleteUploadKnowledge,
+	indexUploadKnowledge,
+	isKnowledgeIndexingEnabled,
+} from "../../lib/hooks";
+import {
 	formatBytes,
 	generateStorageKey,
 	isAllowedContentType,
 	isValidFileSize,
 } from "../../lib/storage";
-import {
-	deleteUploadKnowledgeFromMastra,
-	indexUploadKnowledgeInMastra,
-	isSemanticRecallEnabled,
-} from "../ai/runtime";
 import { deleteS3ObjectWithRetry } from "./folders";
 import {
 	assertQuotaFits,
@@ -339,7 +339,7 @@ export function createUploadService(repository: StorageRepository) {
 				});
 
 			await deleteS3ObjectWithRetry(deletedBucket, deletedFileKey, deletedId);
-			await deleteUploadKnowledgeFromMastra({
+			await deleteUploadKnowledge({
 				organizationId,
 				uploadId: deletedId,
 			}).catch((error) => {
@@ -448,7 +448,7 @@ export function createUploadService(repository: StorageRepository) {
 				);
 			}
 
-			if (!isSemanticRecallEnabled()) {
+			if (!isKnowledgeIndexingEnabled()) {
 				return {
 					chunkCount: 0,
 					id: record.id,
@@ -464,7 +464,7 @@ export function createUploadService(repository: StorageRepository) {
 					? record.metadata.originalName.trim()
 					: path.posix.basename(record.fileKey) || record.id;
 
-			const { chunkCount, indexed } = await indexUploadKnowledgeInMastra({
+			const { chunkCount, indexed } = await indexUploadKnowledge({
 				content: rawText,
 				fileName,
 				organizationId: params.organizationId,

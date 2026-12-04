@@ -10,8 +10,8 @@ import {
 import { roleAllows } from "@workspace/shared/permissions";
 import type { NotificationJobData } from "@workspace/shared/queues";
 import { and, eq } from "drizzle-orm";
-import { app } from "../../app";
-import { parseApiEnv } from "../../env";
+import { createCoreApiApp } from "../../core-app";
+import { parseCoreApiEnv } from "../../env";
 import type { AuditLogRecord } from "../../lib/audit";
 import { auth } from "../../lib/auth";
 import { createApp } from "../../lib/create-hono-app";
@@ -43,6 +43,7 @@ import {
 	selectCheckoutPriceAndProvider,
 } from "./service";
 
+const app = createCoreApiApp();
 const databaseUrl = process.env.WALLET_TEST_DATABASE_URL;
 const VALID_PROD_ENV: Record<string, string> = {
 	BETTER_AUTH_SECRET: "production_secret_with_at_least_32_characters_total",
@@ -134,52 +135,55 @@ describe("billing RBAC, env guards, and multi-currency schemas", () => {
 
 	test("parses BILLING_PROVIDERS, enforces prod guards, and validates Stripe currencies", () => {
 		expect(
-			parseApiEnv({ NODE_ENV: "development" }).BILLING_ENABLED_PROVIDERS
+			parseCoreApiEnv({ NODE_ENV: "development" }).BILLING_ENABLED_PROVIDERS
 		).toEqual([]);
 		expect(
-			parseApiEnv({
+			parseCoreApiEnv({
 				BILLING_PROVIDERS: "disabled",
 				NODE_ENV: "development",
 			}).BILLING_ENABLED_PROVIDERS
 		).toEqual([]);
 		expect(
-			parseApiEnv({
+			parseCoreApiEnv({
 				BILLING_PROVIDERS: "mock",
 				NODE_ENV: "development",
 			}).BILLING_ENABLED_PROVIDERS
 		).toEqual(["mock"]);
 
 		expect(() =>
-			parseApiEnv({ ...VALID_PROD_ENV, BILLING_PROVIDERS: "mock" })
+			parseCoreApiEnv({ ...VALID_PROD_ENV, BILLING_PROVIDERS: "mock" })
 		).toThrow("Invalid API environment variables");
 
 		expect(() =>
-			parseApiEnv({ ...VALID_PROD_ENV, BILLING_PROVIDERS: "stripe,mock" })
+			parseCoreApiEnv({ ...VALID_PROD_ENV, BILLING_PROVIDERS: "stripe,mock" })
 		).toThrow("Invalid API environment variables");
 
 		expect(() =>
-			parseApiEnv({ BILLING_PROVIDERS: "unknown_gw", NODE_ENV: "development" })
+			parseCoreApiEnv({
+				BILLING_PROVIDERS: "unknown_gw",
+				NODE_ENV: "development",
+			})
 		).toThrow("Invalid API environment variables");
 
 		expect(() =>
-			parseApiEnv({
+			parseCoreApiEnv({
 				...VALID_PROD_ENV,
 				BILLING_PUBLIC_APP_URL: "http://app.example.com",
 			})
 		).toThrow("Invalid API environment variables");
 
 		expect(() =>
-			parseApiEnv({ BILLING_PROVIDERS: "stripe", NODE_ENV: "development" })
+			parseCoreApiEnv({ BILLING_PROVIDERS: "stripe", NODE_ENV: "development" })
 		).toThrow("Invalid API environment variables");
 
 		expect(() =>
-			parseApiEnv({
+			parseCoreApiEnv({
 				BILLING_STRIPE_CURRENCIES: "invalid",
 				NODE_ENV: "development",
 			})
 		).toThrow("Invalid API environment variables");
 
-		const stripeEnv = parseApiEnv({
+		const stripeEnv = parseCoreApiEnv({
 			...VALID_PROD_ENV,
 			BILLING_PROVIDERS: "stripe",
 			BILLING_PUBLIC_APP_URL: "https://billing.example.com/",

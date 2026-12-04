@@ -1,11 +1,9 @@
+import { closeCoreApiResources } from "@workspace/api-core";
 import { closeDb } from "@workspace/db";
 import { logError, logInfo, logWarning } from "@workspace/shared/logger";
 import { withTimeout } from "@workspace/shared/queues";
 import { app } from "./app";
 import { env } from "./env";
-import { closeRedis } from "./lib/redis/client";
-import { closeQueues } from "./lib/redis/queue";
-import { drainAuditLogs } from "./middleware/audit";
 import { closeAiRuntime } from "./modules/ai/service";
 
 const server = Bun.serve({
@@ -57,13 +55,8 @@ async function shutdown(signal: string): Promise<void> {
 			);
 			await server.stop(true);
 		}
-		await drainAuditLogs(3000);
-		await Promise.allSettled([
-			closeAiRuntime(),
-			closeQueues(),
-			closeRedis(),
-			closeDb(),
-		]);
+		await closeCoreApiResources(3000);
+		await Promise.allSettled([closeAiRuntime(), closeDb()]);
 		clearTimeout(forceExitTimer);
 		logInfo("APIServer", "Shutdown complete");
 		process.exit(0);

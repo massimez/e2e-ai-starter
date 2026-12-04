@@ -10,8 +10,8 @@ import {
 	listAvailableAiModels,
 	type MastraRuntime,
 } from "@workspace/ai-core";
+import { AppError, ValidationError } from "@workspace/api-core";
 import { env } from "../../env";
-import { AppError, ValidationError } from "../../lib/errors";
 
 interface GlobalAiRuntimeCache {
 	_aiRuntime?: MastraRuntime | null;

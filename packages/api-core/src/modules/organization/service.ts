@@ -7,7 +7,7 @@ import {
 	NotFoundError,
 	ValidationError,
 } from "../../lib/errors";
-import { cleanupTenantAiMemory } from "../ai/service";
+import { runTenantCleanupHooks } from "../../lib/hooks";
 import { healDefaultOrganizationAfterMembershipLoss } from "./default-organization";
 import {
 	drizzleOrganizationRepository,
@@ -119,9 +119,12 @@ export function createOrganizationService(
 			await invalidateUserSessionCache(targetMember.userId, sessionTokens);
 
 			try {
-				await cleanupTenantAiMemory(organizationId, [targetMember.userId]);
+				await runTenantCleanupHooks({
+					organizationId,
+					userIds: [targetMember.userId],
+				});
 			} catch (error) {
-				logError("OrganizationService:removeMemberAiCleanup", error, {
+				logError("OrganizationService:removeMemberCleanup", error, {
 					organizationId,
 					userId: targetMember.userId,
 				});

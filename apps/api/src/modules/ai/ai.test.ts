@@ -8,15 +8,19 @@ import {
 	test,
 } from "bun:test";
 import * as mastraSdk from "@mastra/ai-sdk";
+import {
+	AppError,
+	auth,
+	ForbiddenError,
+	NotFoundError,
+	redis,
+} from "@workspace/api-core";
+import { resetMemoryRateLimiter } from "@workspace/api-core/middleware";
+import { walletService } from "@workspace/api-core/wallet";
 import { db } from "@workspace/db";
 import { PERMISSION_MATRIX, roleAllows } from "@workspace/shared/permissions";
 import { app } from "../../app";
 import { env } from "../../env";
-import { auth } from "../../lib/auth";
-import { AppError, ForbiddenError, NotFoundError } from "../../lib/errors";
-import { redis } from "../../lib/redis/client";
-import { resetMemoryRateLimiter } from "../../middleware/rate-limiter";
-import { walletService } from "../wallet/service";
 import { drizzleAiRepository } from "./repository";
 import { aiService, formatAiStreamErrorMessage } from "./service";
 
