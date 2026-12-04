@@ -259,11 +259,14 @@ function useNotificationFeed({
 		(path: string) => {
 			setIsOpen(false);
 			const internalPath = sanitizeInternalRedirect(path);
-			if (onNavigate && internalPath) {
+			if (!internalPath) {
+				return;
+			}
+			if (onNavigate) {
 				onNavigate(internalPath);
 				return;
 			}
-			window.location.assign(path);
+			window.location.assign(internalPath);
 		},
 		[onNavigate]
 	);
@@ -377,6 +380,7 @@ function useNotificationFeed({
 	return {
 		errorMessage,
 		fetchNotifications,
+		fetchUnreadCount,
 		isLoading,
 		isOpen,
 		markingReadIdsRef,
@@ -385,7 +389,6 @@ function useNotificationFeed({
 		setErrorMessage,
 		setIsOpen,
 		setNotifications,
-		setUnreadCount,
 		unreadCount,
 	};
 }
@@ -408,6 +411,7 @@ export function NotificationCenter({
 	const {
 		errorMessage,
 		fetchNotifications,
+		fetchUnreadCount,
 		isLoading,
 		isOpen,
 		markingReadIdsRef,
@@ -416,7 +420,6 @@ export function NotificationCenter({
 		setErrorMessage,
 		setIsOpen,
 		setNotifications,
-		setUnreadCount,
 		unreadCount,
 	} = useNotificationFeed({ apiUrl, enabled, labels, onNavigate });
 
@@ -432,6 +435,7 @@ export function NotificationCenter({
 			return;
 		}
 		markingReadIdsRef.current.add(id);
+		setErrorMessage(null);
 		try {
 			const res = await fetch(`${apiUrl}/api/notifications/${id}/read`, {
 				credentials: "include",
@@ -442,19 +446,10 @@ export function NotificationCenter({
 				setErrorMessage(labels.markAsReadError);
 				return;
 			}
-			let decremented = false;
 			setNotifications((prev) =>
-				prev.map((n) => {
-					if (n.id === id && !n.isRead) {
-						decremented = true;
-						return { ...n, isRead: true };
-					}
-					return n;
-				})
+				prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
 			);
-			if (decremented) {
-				setUnreadCount((c) => Math.max(0, c - 1));
-			}
+			void fetchUnreadCount();
 		} catch {
 			setErrorMessage(labels.markAsReadError);
 		} finally {
@@ -463,6 +458,7 @@ export function NotificationCenter({
 	};
 
 	const handleMarkAllAsRead = async () => {
+		setErrorMessage(null);
 		try {
 			const res = await fetch(`${apiUrl}/api/notifications/read-all`, {
 				credentials: "include",
@@ -473,7 +469,7 @@ export function NotificationCenter({
 				return;
 			}
 			setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-			setUnreadCount(0);
+			void fetchUnreadCount();
 		} catch {
 			setErrorMessage(labels.markAllAsReadError);
 		}
@@ -547,7 +543,7 @@ export function NotificationCenter({
 				<div className="p-2 text-center">
 					<DropdownMenuItem
 						className="w-full cursor-pointer justify-center text-xs font-medium"
-						onSelect={() => navigateTo("/dashboard/settings/notifications")}
+						onSelect={() => navigateTo("/settings/workspace/notifications")}
 					>
 						{labels.viewSettings}
 					</DropdownMenuItem>

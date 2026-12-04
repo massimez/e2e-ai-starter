@@ -48,7 +48,7 @@ export function HeaderAuth() {
 	const user = session?.user;
 
 	if (user) {
-		return <SignedInHeaderControls user={user} />;
+		return <SignedInHeaderControls key={user.id} user={user} />;
 	}
 
 	return (

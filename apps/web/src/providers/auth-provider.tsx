@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { sanitizeInternalRedirect } from "@workspace/ui/lib/utils";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -167,8 +168,10 @@ export function AuthProvider({
 		setIsOpen(true);
 	}, []);
 
+	const queryClient = useQueryClient();
 	const handleSuccess = useCallback(async () => {
 		setIsOpen(false);
+		queryClient.clear();
 		if (successHandler) {
 			await successHandler();
 			setSuccessHandler(undefined);
@@ -177,7 +180,7 @@ export function AuthProvider({
 			router.push(redirectTo);
 		}
 		router.refresh();
-	}, [redirectTo, router, successHandler]);
+	}, [queryClient, redirectTo, router, successHandler]);
 
 	const value = useMemo(
 		() => ({

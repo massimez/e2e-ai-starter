@@ -26,7 +26,7 @@ import { useOrganizationMutations } from "@/lib/organization-hooks";
 interface DashboardHeaderProps {
 	initialActiveOrgId?: string | null;
 	initialOrganizations?: ServerOrganization[];
-	initialUser?: AccountMenuUser | null;
+	initialUser?: (AccountMenuUser & { id: string }) | null;
 }
 
 export function DashboardHeader({
@@ -47,14 +47,19 @@ export function DashboardHeader({
 			showToasts: false,
 		});
 
-	const resolvedUser = session.data?.user ?? initialUser;
+	const resolvedUser = session.isPending
+		? initialUser
+		: (session.data?.user ?? null);
 	const resolvedOrganizations = listOrgs.isPending
 		? initialOrganizations
 		: (listOrgs.data ?? []);
-	const resolvedActiveOrgId = activeOrg.data?.id ?? initialActiveOrgId;
+	const resolvedActiveOrgId = activeOrg.isPending
+		? initialActiveOrgId
+		: (activeOrg.data?.id ?? null);
+	const activeUserId = session.data?.user?.id;
 
 	const activeRoleQuery = useQuery<string | null>({
-		enabled: Boolean(resolvedActiveOrgId && resolvedUser),
+		enabled: Boolean(resolvedActiveOrgId && activeUserId),
 		queryFn: async () => {
 			const res = await authClient.organization.getActiveMemberRole();
 			if (res.error) {
@@ -66,6 +71,7 @@ export function DashboardHeader({
 			"organizations",
 			"active-member-role",
 			resolvedActiveOrgId ?? "none",
+			activeUserId ?? "none",
 		],
 		staleTime: 30_000,
 	});
@@ -100,6 +106,7 @@ export function DashboardHeader({
 						apiUrl=""
 						dir={dir}
 						enabled={Boolean(resolvedUser)}
+						key={resolvedUser?.id}
 						labels={notificationLabels}
 						onNavigate={(path) => router.push(path)}
 					/>

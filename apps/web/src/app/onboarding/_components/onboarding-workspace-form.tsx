@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { APP_CONFIG } from "@workspace/shared/config";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
@@ -198,6 +199,7 @@ export function OnboardingWorkspaceForm({
 	const slugId = useId();
 	const errorId = useId();
 
+	const queryClient = useQueryClient();
 	const { createOrganization, isCreatingOrganization } =
 		useOrganizationMutations({ showToasts: false });
 
@@ -263,8 +265,13 @@ export function OnboardingWorkspaceForm({
 				toast.error(res.error.message || t("errors.signOutFailed"));
 				return;
 			}
+			queryClient.clear();
 			router.replace("/");
 			router.refresh();
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : t("errors.signOutFailed")
+			);
 		} finally {
 			setIsSigningOut(false);
 		}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { isPlatformAdminRole } from "@workspace/shared/permissions";
 import {
 	Avatar,
@@ -64,6 +65,7 @@ export function UserAccountMenu({
 	role,
 	user,
 }: UserAccountMenuProps) {
+	const queryClient = useQueryClient();
 	const router = useRouter();
 	const locale = useLocale();
 	const t = useTranslations("Shell");
@@ -75,15 +77,22 @@ export function UserAccountMenu({
 	}
 
 	const handleSignOut = async () => {
-		const res = await signOut();
-		if (res.error) {
-			toast.error(res.error.message || t("accountMenu.signOutError"));
-			return;
+		try {
+			const res = await signOut();
+			if (res.error) {
+				toast.error(res.error.message || t("accountMenu.signOutError"));
+				return;
+			}
+			queryClient.clear();
+			if (redirectAfterSignOut) {
+				router.push(redirectAfterSignOut);
+			}
+			router.refresh();
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : t("accountMenu.signOutError")
+			);
 		}
-		if (redirectAfterSignOut) {
-			router.push(redirectAfterSignOut);
-		}
-		router.refresh();
 	};
 
 	return (

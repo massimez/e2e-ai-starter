@@ -30,7 +30,9 @@ export type PushSupportState =
 	| "unconfigured"
 	| "ready";
 
-const NOTIFICATION_PREFS_QUERY_KEY = ["notifications", "preferences"] as const;
+function notificationPrefsQueryKey(userId: string | undefined) {
+	return ["notifications", "preferences", userId ?? "anon"] as const;
+}
 
 export interface NotificationPreferencesOptions {
 	messages?: {
@@ -41,6 +43,7 @@ export interface NotificationPreferencesOptions {
 
 function useUpdateNotificationPreference(
 	queryClient: ReturnType<typeof useQueryClient>,
+	queryKey: ReturnType<typeof notificationPrefsQueryKey>,
 	setPendingKeys: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>,
 	showToasts: boolean,
 	updateErrorMessage: string
@@ -78,7 +81,7 @@ function useUpdateNotificationPreference(
 		},
 		onSuccess: (updatedPref) => {
 			queryClient.setQueryData<NotificationPreferenceRecord[]>(
-				NOTIFICATION_PREFS_QUERY_KEY,
+				queryKey,
 				(current = []) => {
 					const exists = current.some(
 						(item) =>
@@ -107,20 +110,25 @@ export function useNotificationPreferences(
 	const updateErrorMessage =
 		options.messages?.updateError ?? "Failed to update notification preference";
 	const queryClient = useQueryClient();
+	const session = useSession();
+	const userId = session.data?.user?.id;
+	const queryKey = notificationPrefsQueryKey(userId);
 	const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(
 		() => new Set()
 	);
 
 	const query = useQuery({
+		enabled: Boolean(userId),
 		queryFn: async () => {
 			const res = await client.api.notifications.preferences.$get();
 			return parseApiResponse<NotificationPreferenceRecord[]>(res);
 		},
-		queryKey: NOTIFICATION_PREFS_QUERY_KEY,
+		queryKey,
 	});
 
 	const updateMutation = useUpdateNotificationPreference(
 		queryClient,
+		queryKey,
 		setPendingKeys,
 		showToasts,
 		updateErrorMessage
