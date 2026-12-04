@@ -23,17 +23,24 @@ import {
 import { workspaceMembersTool } from "../tools/workspace-members-tool";
 
 export interface WorkspaceAssistantOptions {
+	appName?: string;
 	documentSectionTool?: ReturnType<typeof createWorkspaceDocumentSectionTool>;
 	knowledgeTool?: ReturnType<typeof createWorkspaceKnowledgeTool>;
 	memory?: MastraMemory;
 	model?: string;
 }
 
-const BASE_INSTRUCTIONS = [
-	"You are the multi-tenant workspace assistant for E2E AI Starter.",
-	"Never claim access to other organizations, raw secrets, credentials, or host filesystem resources.",
-	"Keep responses clear, concise, and actionable.",
-].join(" ");
+function buildBaseInstructions(appName?: string): string {
+	const resolvedName = appName?.trim();
+	const intro = resolvedName
+		? `You are the multi-tenant workspace assistant for ${resolvedName}.`
+		: "You are a multi-tenant workspace assistant.";
+	return [
+		intro,
+		"Never claim access to other organizations, raw secrets, credentials, or host filesystem resources.",
+		"Keep responses clear, concise, and actionable.",
+	].join(" ");
+}
 
 /**
  * Builds the primary tenant-aware workspace assistant agent backed by the configured chat model (Google Gemini by default).
@@ -42,6 +49,7 @@ export function createWorkspaceAssistantAgent(
 	options: WorkspaceAssistantOptions = {}
 ): Agent {
 	const defaultModel = options.model ?? DEFAULT_CHAT_MODEL;
+	const baseInstructions = buildBaseInstructions(options.appName);
 	const resolvedKnowledgeTool = options.knowledgeTool ?? workspaceKnowledgeTool;
 	const resolvedSectionTool =
 		options.documentSectionTool ?? workspaceDocumentSectionTool;
@@ -70,7 +78,7 @@ export function createWorkspaceAssistantAgent(
 				organizationId && userRole
 					? ` Active context: organizationId=${organizationId}, callerRole=${userRole}.`
 					: "";
-			return `${BASE_INSTRUCTIONS} ${groundingLine} ${documentLine}${activeContext}`;
+			return `${baseInstructions} ${groundingLine} ${documentLine}${activeContext}`;
 		},
 		memory: options.memory,
 		model: ({ requestContext }) =>

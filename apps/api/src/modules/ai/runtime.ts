@@ -94,6 +94,7 @@ export function getAvailableAiModels(): AiModelOption[] {
 export function getAiRuntime(): MastraRuntime {
 	if (!globalForAi._aiRuntime) {
 		globalForAi._aiRuntime = createMastraRuntime({
+			appName: APP_CONFIG.name,
 			databaseSsl: env.DATABASE_SSL,
 			databaseUrl: env.DATABASE_URL,
 			defaultModel: env.MASTRA_DEFAULT_MODEL,
@@ -132,13 +133,16 @@ export async function ensureStorageInitialized(
 		return;
 	}
 	if (!globalForAi._aiRuntimeStorageInit) {
-		globalForAi._aiRuntimeStorageInit = (async () => {
+		const initPromise = (async () => {
 			await storage.init();
 			await storage.ensurePartitions();
 		})().catch((error: unknown) => {
-			globalForAi._aiRuntimeStorageInit = null;
+			if (globalForAi._aiRuntimeStorageInit === initPromise) {
+				globalForAi._aiRuntimeStorageInit = null;
+			}
 			throw error;
 		});
+		globalForAi._aiRuntimeStorageInit = initPromise;
 	}
 	await globalForAi._aiRuntimeStorageInit;
 }

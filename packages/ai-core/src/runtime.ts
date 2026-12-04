@@ -31,6 +31,7 @@ import { workspaceMembersTool } from "./mastra/tools/workspace-members-tool";
 import { workspaceBriefWorkflow } from "./mastra/workflows/workspace-brief-workflow";
 
 export interface MastraRuntimeConfig {
+	appName?: string;
 	databaseSsl?: boolean;
 	databaseUrl?: string;
 	defaultModel?: string;
@@ -244,6 +245,32 @@ function createRuntimeKnowledgeTool(
 	});
 }
 
+function createMastraLogger(config: MastraRuntimeConfig) {
+	if (config.disableStorageInit) {
+		return noopLogger;
+	}
+	return new ConsoleLogger({
+		level: MASTRA_LOG_LEVELS[config.logLevel ?? "info"],
+		name: "mastra",
+	});
+}
+
+function createRuntimeCloseHandler(resources: {
+	memory: Memory | undefined;
+	observability: Observability | undefined;
+	storage: PostgresStoreVNext | undefined;
+	vector: PgVector | undefined;
+}) {
+	return async (): Promise<void> => {
+		await Promise.allSettled([resources.memory?.settled()]);
+		await Promise.allSettled([resources.observability?.shutdown()]);
+		await Promise.allSettled([
+			resources.storage?.close(),
+			resources.vector?.disconnect(),
+		]);
+	};
+}
+
 /**
  * Instantiates Mastra with PostgreSQL vNext storage/observability & pgvector persistence
  * (isolated schema), provider-agnostic agent defaults, semantic recall memory, and trace context.
@@ -273,6 +300,7 @@ export function createMastraRuntime(
 	const documentSectionTool = createWorkspaceDocumentSectionTool();
 
 	const workspaceAssistant = createWorkspaceAssistantAgent({
+		appName: config.appName,
 		documentSectionTool,
 		knowledgeTool,
 		memory,
@@ -286,14 +314,7 @@ export function createMastraRuntime(
 		config,
 		Boolean(storage) && !config.disableStorageInit
 	);
-
-	const logger = config.disableStorageInit
-		? noopLogger
-		: new ConsoleLogger({
-				level: MASTRA_LOG_LEVELS[config.logLevel ?? "info"],
-				name: "mastra",
-			});
-
+	const logger = createMastraLogger(config);
 	const mastra = new Mastra({
 		agents,
 		logger,
@@ -311,12 +332,12 @@ export function createMastraRuntime(
 			workspaceBriefWorkflow,
 		},
 	});
-
-	const close = async (): Promise<void> => {
-		await Promise.allSettled([memory?.settled()]);
-		await Promise.allSettled([observability?.shutdown()]);
-		await Promise.allSettled([storage?.close(), vector?.disconnect()]);
-	};
+	const close = createRuntimeCloseHandler({
+		memory,
+		observability,
+		storage,
+		vector,
+	});
 
 	return {
 		agents,
