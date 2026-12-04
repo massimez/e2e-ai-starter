@@ -86,7 +86,9 @@ export default async function AdminBackofficeLayout({
 			<div className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6 sm:py-10">
 				<SettingsNav scope="admin" />
 
-				<main>{children}</main>
+				<main className="outline-none" id="main-content" tabIndex={-1}>
+					{children}
+				</main>
 			</div>
 		</div>
 	);

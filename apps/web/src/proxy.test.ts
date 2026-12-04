@@ -85,6 +85,22 @@ describe("proxy hybrid locale routing with default /", () => {
 		expect(rootDefaultPrefix.headers.get("location")).toBe(
 			"http://localhost:3000/?auth=signin"
 		);
+
+		const doubleSlashAttempt = proxy(
+			new NextRequest("http://localhost:3000/en//evil.com?next=1")
+		);
+		expect(doubleSlashAttempt.status).toBe(308);
+		expect(doubleSlashAttempt.headers.get("location")).toBe(
+			"http://localhost:3000/evil.com?next=1"
+		);
+
+		const backslashAttempt = proxy(
+			new NextRequest("http://localhost:3000/en/%5Cevil.com")
+		);
+		expect(backslashAttempt.status).toBe(308);
+		expect(new URL(backslashAttempt.headers.get("location") ?? "").origin).toBe(
+			"http://localhost:3000"
+		);
 	});
 
 	test("forwards x-url-locale only on localized public paths and strips spoofed headers on app routes", () => {

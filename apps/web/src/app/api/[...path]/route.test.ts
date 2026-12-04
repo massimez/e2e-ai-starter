@@ -29,7 +29,11 @@ describe("/api/[...path] runtime proxy route", () => {
 			init?: RequestInit
 		) => {
 			capturedCalls.push({ init, url: String(input) });
-			const headers = new Headers({ "content-type": "application/json" });
+			const headers = new Headers({
+				"content-encoding": "gzip",
+				"content-length": "999",
+				"content-type": "application/json",
+			});
 			headers.append("set-cookie", "better-auth.session_token=abc; Path=/");
 			headers.append("set-cookie", "active_org=org_1; Path=/");
 			return Promise.resolve(
@@ -58,6 +62,8 @@ describe("/api/[...path] runtime proxy route", () => {
 		expect(forwardedHeaders.get("cookie")).toBe(
 			"better-auth.session_token=abc"
 		);
+		expect(res1.headers.get("content-encoding")).toBeNull();
+		expect(res1.headers.get("content-length")).toBeNull();
 		expect(res1.headers.getSetCookie()).toEqual([
 			"better-auth.session_token=abc; Path=/",
 			"active_org=org_1; Path=/",
@@ -91,6 +97,6 @@ describe("/api/[...path] runtime proxy route", () => {
 		};
 		expect(body.success).toBe(false);
 		expect(body.error.name).toBe("BadGatewayError");
-		expect(body.error.message).toContain("Connection refused");
+		expect(body.error.message).toBe("Upstream API service is unavailable");
 	});
 });

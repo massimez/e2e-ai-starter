@@ -22,6 +22,8 @@ function extractOrigin(rawUrl: string | undefined): string | null {
 
 const CLOUDFLARE_TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
+const DEFAULT_LOCALE_LEADING_SLASHES_PATTERN = /^\/+/u;
+
 function buildContentSecurityPolicy(nonce: string, prodEnv: boolean): string {
 	const turnstileEnabled = Boolean(
 		process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()
@@ -104,6 +106,22 @@ function isProtectedRoute(pathname: string): boolean {
 	);
 }
 
+function buildDefaultLocaleCanonicalRedirect(
+	request: NextRequest,
+	pathname: string,
+	cspHeader: string
+): NextResponse {
+	const rawStrippedPath = pathname.slice(DEFAULT_LOCALE.length + 1) || "/";
+	const safePath = rawStrippedPath.includes("\\")
+		? "/"
+		: rawStrippedPath.replace(DEFAULT_LOCALE_LEADING_SLASHES_PATTERN, "/");
+	const canonicalUrl = request.nextUrl.clone();
+	canonicalUrl.pathname = safePath;
+	const response = NextResponse.redirect(canonicalUrl, 308);
+	response.headers.set("Content-Security-Policy", cspHeader);
+	return response;
+}
+
 /**
  * Optimistic Next.js 16 proxy check for protected routes + per-request nonce CSP.
  * Full cryptographic session verification still runs in server layouts/pages.
@@ -125,11 +143,7 @@ export function proxy(request: NextRequest) {
 		pathname === `/${DEFAULT_LOCALE}` ||
 		pathname.startsWith(`/${DEFAULT_LOCALE}/`)
 	) {
-		const strippedPath = pathname.slice(DEFAULT_LOCALE.length + 1) || "/";
-		const canonicalUrl = new URL(`${strippedPath}${search}`, request.url);
-		const response = NextResponse.redirect(canonicalUrl, 308);
-		response.headers.set("Content-Security-Policy", cspHeader);
-		return response;
+		return buildDefaultLocaleCanonicalRedirect(request, pathname, cspHeader);
 	}
 
 	if (pathname === "/") {
