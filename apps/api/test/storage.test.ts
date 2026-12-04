@@ -327,7 +327,7 @@ describe("storage service controls and route guards", () => {
 		);
 		let decrementedQuota = false;
 		let deletedKnowledgeDocs = 0;
-		const pendingDeletions = mock(() => Promise.resolve());
+		const pendingDeletions = mock(() => createQueryChain(undefined));
 
 		const updatedSets: Record<string, unknown>[] = [];
 
@@ -511,7 +511,7 @@ describe("storage service controls and route guards", () => {
 		let decrementedQuota = false;
 		let softDeleteUpdates = 0;
 		let deletedKnowledgeDocs = 0;
-		const pendingDeletions = mock(() => Promise.resolve());
+		const pendingDeletions = mock(() => createQueryChain(undefined));
 
 		spyOn(db, "transaction").mockImplementation((async (
 			callback: (tx: unknown) => Promise<unknown>

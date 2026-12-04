@@ -12,6 +12,7 @@ import {
 	billingOrder,
 	invitation,
 	notification,
+	storageObjectDeletions,
 	uploads,
 	verification,
 } from "@workspace/db/schema";
@@ -731,9 +732,14 @@ describe("automated data retention processor", () => {
 		]);
 		const updateCounts = new Map<unknown, number>([
 			[invitation, 1],
-			[uploads, 2],
 			[billingOrder, 3],
 		]);
+		const insertedDeletions: Array<{
+			bucket: string;
+			dueAt: Date;
+			fileKey: string;
+			uploadId: string;
+		}> = [];
 
 		spyOn(db, "delete").mockImplementation(((table: unknown) => ({
 			where: () => {
@@ -744,29 +750,88 @@ describe("automated data retention processor", () => {
 			},
 		})) as never);
 
-		spyOn(db, "update").mockImplementation(((table: unknown) => ({
+		const mockUpdate = (table: unknown) => ({
 			set: () => ({
 				where: () => {
 					if (table === invitation) {
 						invitationSteps.push("update");
 					}
+					if (table === uploads) {
+						return {
+							returning: () =>
+								Promise.resolve([
+									{
+										bucket: "starter-uploads",
+										fileKey: "org_1/abandoned-1.pdf",
+										id: "upload-1",
+									},
+									{
+										bucket: "starter-uploads",
+										fileKey: "org_1/abandoned-2.pdf",
+										id: "upload-2",
+									},
+								]),
+						};
+					}
 					return Promise.resolve({ count: updateCounts.get(table) ?? 0 });
 				},
 			}),
-		})) as never);
+		});
+
+		const mockInsert = (table: unknown) => ({
+			values: (
+				rows: Array<{
+					bucket: string;
+					dueAt: Date;
+					fileKey: string;
+					uploadId: string;
+				}>
+			) => ({
+				onConflictDoNothing: () => {
+					if (table === storageObjectDeletions) {
+						insertedDeletions.push(...rows);
+					}
+					return Promise.resolve();
+				},
+			}),
+		});
+
+		spyOn(db, "update").mockImplementation(mockUpdate as never);
+		spyOn(db, "transaction").mockImplementation(
+			(async (callback: (tx: unknown) => Promise<unknown>) =>
+				await callback({
+					insert: mockInsert,
+					update: mockUpdate,
+				})) as never
+		);
 
 		const executeSpy = spyOn(db, "execute").mockResolvedValueOnce([
 			{ deleted_count: 4 },
 		] as never);
 
+		const now = new Date("2026-11-26T03:00:00.000Z");
 		const summary = await runDataRetentionCleanup({
 			auditRetentionDays: 365,
 			notificationRetentionDays: 90,
-			now: new Date("2026-11-26T03:00:00.000Z"),
+			now,
 		});
 
 		expect(executeSpy).toHaveBeenCalledTimes(1);
 		expect(invitationSteps).toEqual(["update", "delete"]);
+		expect(insertedDeletions).toEqual([
+			{
+				bucket: "starter-uploads",
+				dueAt: now,
+				fileKey: "org_1/abandoned-1.pdf",
+				uploadId: "upload-1",
+			},
+			{
+				bucket: "starter-uploads",
+				dueAt: now,
+				fileKey: "org_1/abandoned-2.pdf",
+				uploadId: "upload-2",
+			},
+		]);
 		expect(summary).toEqual({
 			abandonedUploadsMarkedFailed: 2,
 			expiredAuditLogsDeleted: 4,

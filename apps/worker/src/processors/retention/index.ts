@@ -3,6 +3,7 @@ import {
 	billingOrder,
 	invitation,
 	notification,
+	storageObjectDeletions,
 	uploads,
 	verification,
 } from "@workspace/db/schema";
@@ -25,6 +26,7 @@ const MS_PER_DAY = 24 * MS_PER_HOUR;
 const INVITATION_ARCHIVE_DAYS = 30;
 // Exceeds Stripe's 24h checkout expiry + 72h webhook retry window (96h)
 const STALE_BILLING_ORDER_HOURS = 120;
+const OBJECT_DELETION_INSERT_BATCH_SIZE = 1000;
 
 export interface RetentionCleanupSummary {
 	abandonedUploadsMarkedFailed: number;
@@ -64,17 +66,51 @@ async function pruneExpiredInvitations(
 	return { deleted: deleted.count ?? 0, marked: marked.count ?? 0 };
 }
 
-function markAbandonedUploads(abandonedUploadCutoff: Date) {
-	return db
-		.update(uploads)
-		.set({ status: "failed" })
-		.where(
-			and(
-				eq(uploads.status, "pending"),
-				isNull(uploads.deletedAt),
-				lt(uploads.expiresAt, abandonedUploadCutoff)
+async function markAbandonedUploads(
+	abandonedUploadCutoff: Date,
+	now: Date
+): Promise<number> {
+	return await db.transaction(async (tx) => {
+		const failedRows = await tx
+			.update(uploads)
+			.set({ status: "failed" })
+			.where(
+				and(
+					eq(uploads.status, "pending"),
+					isNull(uploads.deletedAt),
+					lt(uploads.expiresAt, abandonedUploadCutoff)
+				)
 			)
-		);
+			.returning({
+				bucket: uploads.bucket,
+				fileKey: uploads.fileKey,
+				id: uploads.id,
+			});
+
+		for (
+			let i = 0;
+			i < failedRows.length;
+			i += OBJECT_DELETION_INSERT_BATCH_SIZE
+		) {
+			const batch = failedRows.slice(i, i + OBJECT_DELETION_INSERT_BATCH_SIZE);
+			// biome-ignore lint/performance/noAwaitInLoops: bounded sequential batches keep Postgres bind parameters under 65535
+			await tx
+				.insert(storageObjectDeletions)
+				.values(
+					batch.map((row) => ({
+						bucket: row.bucket,
+						dueAt: now,
+						fileKey: row.fileKey,
+						uploadId: row.id,
+					}))
+				)
+				.onConflictDoNothing({
+					target: storageObjectDeletions.uploadId,
+				});
+		}
+
+		return failedRows.length;
+	});
 }
 
 function cancelStaleBillingOrders(staleBillingOrderCutoff: Date) {
@@ -127,7 +163,7 @@ export async function runDataRetentionCleanup(
 
 		pruneExpiredInvitations(now, invitationDeleteCutoff),
 
-		markAbandonedUploads(abandonedUploadCutoff),
+		markAbandonedUploads(abandonedUploadCutoff, now),
 
 		// 4. Prune old read notifications beyond NOTIFICATION_RETENTION_DAYS
 		db
@@ -148,7 +184,7 @@ export async function runDataRetentionCleanup(
 	]);
 
 	const summary: RetentionCleanupSummary = {
-		abandonedUploadsMarkedFailed: failedUploads.count ?? 0,
+		abandonedUploadsMarkedFailed: failedUploads,
 		expiredAuditLogsDeleted: Number(auditPruneRows[0]?.deleted_count ?? 0),
 		expiredInvitationsDeleted: invitationCounts.deleted,
 		expiredInvitationsMarked: invitationCounts.marked,

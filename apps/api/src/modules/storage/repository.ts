@@ -314,7 +314,8 @@ async function softDeleteUploadsByIds(
 	}
 	await tx
 		.insert(storageObjectDeletions)
-		.values(deleted.map((row) => pendingObjectDeletion(row, now)));
+		.values(deleted.map((row) => pendingObjectDeletion(row, now)))
+		.onConflictDoNothing({ target: storageObjectDeletions.uploadId });
 	await tx.delete(knowledgeDocuments).where(
 		and(
 			eq(knowledgeDocuments.organizationId, organizationId),
