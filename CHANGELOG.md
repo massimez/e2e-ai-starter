@@ -14,7 +14,7 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 
 ### Upgrade Notes
 - **Environment variables:** The API now requires a hostname in `REDIS_URL`. Use `redis://localhost:6379` for a local Redis server.
-- **Database migrations:** None.
+- **Database migrations:** Apply `0014_enqueue_deleted_upload_objects.sql` before deploying the API. Preserve its upload deletion trigger when reconciling downstream migrations.
 - **Manual steps:** If your project already customized `packages/shared/src/config.ts`, move those branding values into `packages/shared/src/brand.ts` (`BRAND_CONFIG`) so `config.ts` stays untouched on future merges.
 - **Observability:** Update API trace filters that match the previous `e2e-ai-starter` service name to match the default Redis prefix in `BRAND_CONFIG`.
 

@@ -89,7 +89,7 @@ git merge vX.Y.Z
 
 Set `NEXT_PUBLIC_APP_URL` to the public HTTP(S) origin when building the web app. Pass it as a build argument for `Dockerfile.web`. The build prerenders `/sitemap.xml` with `next-sitemap`. Add public, indexable pages in [the sitemap route](apps/web/src/app/sitemap.xml/route.ts).
 
-The web container connects to `http://api:3001` by default. Set `INTERNAL_API_URL` on the running container if your API has a different internal address. The container health check calls `/api/health/live` through the web proxy.
+The web container connects to `http://api:3001` by default. Set `INTERNAL_API_URL` on the running container if your API has a different internal address. The container health check calls the web app's local `/api/health/live` endpoint. Use the API's `/api/health/ready` endpoint to check API dependencies.
 
 ---
 
