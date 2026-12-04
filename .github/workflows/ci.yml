@@ -94,27 +94,11 @@ jobs:
       - name: Run database migrations
         run: bun run db:migrate
 
-      - name: Verify audit and retention objects
-        env:
-          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d app_ci <<'SQL'
-          DO $$
-          BEGIN
-            IF NOT EXISTS (
-              SELECT 1 FROM pg_trigger
-              WHERE tgrelid = 'public.audit_log'::regclass
-                AND tgname = 'audit_log_immutability_trigger'
-                AND tgenabled <> 'D'
-            ) THEN
-              RAISE EXCEPTION 'Audit immutability trigger is missing or disabled';
-            END IF;
-            IF to_regprocedure('public.prune_expired_audit_logs(integer)') IS NULL THEN
-              RAISE EXCEPTION 'Audit retention function is missing';
-            END IF;
-          END;
-          $$;
-          SQL
+      - name: Test audit and storage migrations against PostgreSQL
+        run: >-
+          DB_MIGRATION_TEST_DATABASE_URL="$DATABASE_URL" bun run test
+          packages/db/test/audit-migration.test.ts
+          packages/db/test/storage-object-deletion.test.ts
 
       - name: Test wallet, billing, and RAG hybrid retrieval against PostgreSQL
         run: WALLET_TEST_DATABASE_URL="$DATABASE_URL" RAG_TEST_DATABASE_URL="$DATABASE_URL" bun run test apps/api/src/modules/wallet/wallet.test.ts apps/api/src/modules/billing/billing.test.ts packages/ai-core/test/rag-integration.test.ts
