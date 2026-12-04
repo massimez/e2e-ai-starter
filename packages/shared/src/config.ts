@@ -1,40 +1,11 @@
+import { BRAND_CONFIG } from "./brand";
+
 /**
  * Canonical application branding and template defaults shared across
  * web, API, worker, and database workspaces without runtime dependencies.
+ *
+ * Edit project-specific branding in `./brand.ts` (or run `bun run setup`).
  */
 export const APP_CONFIG = {
-	defaultBucketName: "starter-uploads",
-	defaultDatabaseName: "starter_db",
-	defaultFromEmail: "noreply@example.com",
-	defaultRedisPrefix: "starter",
-	description:
-		"Dedicated Hono API on Bun, BullMQ workers, hybrid Postgres RAG with evals, credit-ledger Stripe billing, dynamic RBAC, and ISO 27001-aligned audit controls, shipped with coding-agent rules and boundary hooks.",
-	keywords: [
-		"nextjs",
-		"nextjs-16",
-		"react-19",
-		"hono",
-		"bun",
-		"turborepo",
-		"mastra",
-		"ai-agents",
-		"hybrid-rag",
-		"better-auth",
-		"drizzle-orm",
-		"postgresql",
-		"pgvector",
-		"bullmq",
-		"redis",
-		"stripe",
-		"credit-billing",
-		"multi-tenant",
-		"rbac",
-		"coding-agents",
-		"mcp",
-		"tailwind-css",
-		"typescript",
-	],
-	name: "E2E AI Starter",
-	repositoryUrl: "" as string,
-	tagline: "Production Multi-Tenant AI SaaS Monorepo",
+	...BRAND_CONFIG,
 } as const;

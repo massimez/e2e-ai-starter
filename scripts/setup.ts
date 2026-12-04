@@ -6,7 +6,7 @@ import { createInterface } from "node:readline/promises";
 
 const ROOT_DIR = resolve(import.meta.dirname, "..");
 
-const APP_CONFIG_PATH = resolve(ROOT_DIR, "packages/shared/src/config.ts");
+const BRAND_CONFIG_PATH = resolve(ROOT_DIR, "packages/shared/src/brand.ts");
 const PACKAGE_JSON_PATH = resolve(ROOT_DIR, "package.json");
 const ICON_SVG_PATH = resolve(ROOT_DIR, "apps/web/src/app/icon.svg");
 const SERVICE_WORKER_PATH = resolve(ROOT_DIR, "apps/web/public/sw.js");
@@ -91,17 +91,18 @@ export function deriveTemplateTargets(params: {
 	};
 }
 
-export function buildAppConfigSource(targets: TemplateTargets): string {
+export function buildBrandConfigSource(targets: TemplateTargets): string {
 	const serializedName = JSON.stringify(targets.name);
 	const serializedBucket = JSON.stringify(targets.bucketName);
 	const serializedDb = JSON.stringify(targets.dbName);
 	const serializedPrefix = JSON.stringify(targets.redisPrefix);
 
 	return `/**
- * Canonical application branding and template defaults shared across
- * web, API, and worker workspaces without runtime dependencies.
+ * Project-specific branding and infrastructure defaults.
+ * Written by \`bun run setup\` and owned by downstream projects so
+ * upstream updates to \`config.ts\` stay conflict-free.
  */
-export const APP_CONFIG = {
+export const BRAND_CONFIG = {
 	defaultBucketName: ${serializedBucket},
 	defaultDatabaseName: ${serializedDb},
 	defaultFromEmail: "noreply@example.com",
@@ -275,7 +276,7 @@ async function main(): Promise<void> {
 		targets
 	);
 
-	const nextAppConfig = buildAppConfigSource(targets);
+	const nextBrandConfig = buildBrandConfigSource(targets);
 	const envExampleRaw = await readFile(ENV_EXAMPLE_PATH, "utf8");
 	const nextEnv = renderTemplateEnv(envExampleRaw, targets);
 	const webEnvExampleRaw = await readFile(WEB_ENV_EXAMPLE_PATH, "utf8");
@@ -299,7 +300,7 @@ async function main(): Promise<void> {
 	}
 
 	await writeFile(PACKAGE_JSON_PATH, nextPackageJson, "utf8");
-	await writeFile(APP_CONFIG_PATH, nextAppConfig, "utf8");
+	await writeFile(BRAND_CONFIG_PATH, nextBrandConfig, "utf8");
 	await writeFile(ICON_SVG_PATH, nextIconSvg, "utf8");
 	await writeFile(SERVICE_WORKER_PATH, nextServiceWorker, "utf8");
 

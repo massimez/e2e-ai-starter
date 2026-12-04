@@ -5,7 +5,7 @@ import { join } from "node:path";
 import apiPackage from "../apps/api/package.json";
 import workerPackage from "../apps/worker/package.json";
 import {
-	buildAppConfigSource,
+	buildBrandConfigSource,
 	deriveTemplateTargets,
 	parseCliArgs,
 	renderServiceWorkerSource,
@@ -64,14 +64,15 @@ describe("template setup helpers", () => {
 		});
 	});
 
-	test("buildAppConfigSource updates canonical APP_CONFIG fields cleanly", () => {
+	test("buildBrandConfigSource updates canonical BRAND_CONFIG fields cleanly", () => {
 		const targets = deriveTemplateTargets({
 			name: "Acme App",
 			secret: "b".repeat(64),
 			slug: "acme-app",
 		});
-		const source = buildAppConfigSource(targets);
+		const source = buildBrandConfigSource(targets);
 
+		expect(source).toContain("export const BRAND_CONFIG = {");
 		expect(source).toContain('name: "Acme App"');
 		expect(source).toContain('defaultDatabaseName: "acme_app_db"');
 		expect(source).toContain('defaultBucketName: "acme-app-uploads"');
