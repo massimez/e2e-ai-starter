@@ -1,0 +1,37 @@
+{
+  "metadata": {
+    "title": "Créer un espace de travail",
+    "description": "Créez votre premier espace de travail pour isoler vos discussions IA, vos fichiers et les accès de votre équipe."
+  },
+  "loading": "Préparation de l’espace de travail…",
+  "header": {
+    "signOut": "Se déconnecter"
+  },
+  "card": {
+    "title": "Créez votre espace de travail",
+    "description": "Bienvenue. Les organisations isolent vos discussions IA, vos fichiers et les accès de votre équipe. Cet espace de travail sera activé et enregistré par défaut.",
+    "descriptionWithName": "Bienvenue, {name}. Les organisations isolent vos discussions IA, vos fichiers et les accès de votre équipe. Cet espace de travail sera activé et enregistré par défaut."
+  },
+  "form": {
+    "nameLabel": "Nom de l’espace de travail",
+    "namePlaceholder": "P. ex. Acme Studio",
+    "slugLabel": "Slug d’URL de l’espace de travail",
+    "slugPlaceholder": "acme-studio",
+    "slugHint": "Lettres minuscules, chiffres et tirets.",
+    "slugHintWithPreview": "Lettres minuscules, chiffres et tirets. Enregistré sous <code>{slug}</code>.",
+    "submit": "Créer l’espace de travail",
+    "submitting": "Création de l’espace de travail…"
+  },
+  "footer": {
+    "inviteHint": "Vous attendez une invitation d’équipe ? Ouvrez directement le lien d’invitation pour rejoindre un espace de travail existant."
+  },
+  "notices": {
+    "created": "Espace de travail créé et défini par défaut"
+  },
+  "errors": {
+    "nameRequired": "Saisissez un nom d’espace de travail pour continuer.",
+    "slugInvalid": "Le slug d’URL doit contenir au moins une lettre ou un chiffre.",
+    "createFailed": "Impossible de créer l’espace de travail. Essayez un autre slug d’URL.",
+    "signOutFailed": "Échec de la déconnexion"
+  }
+}

@@ -6,9 +6,10 @@ import { createInterface } from "node:readline/promises";
 
 const ROOT_DIR = resolve(import.meta.dirname, "..");
 
-const APP_CONFIG_PATH = resolve(ROOT_DIR, "packages/shared/src/config.ts");
+const BRAND_CONFIG_PATH = resolve(ROOT_DIR, "packages/shared/src/brand.ts");
 const PACKAGE_JSON_PATH = resolve(ROOT_DIR, "package.json");
 const ICON_SVG_PATH = resolve(ROOT_DIR, "apps/web/src/app/icon.svg");
+const SERVICE_WORKER_PATH = resolve(ROOT_DIR, "apps/web/public/sw.js");
 const ENV_EXAMPLE_PATH = resolve(ROOT_DIR, ".env.example");
 const ENV_PATH = resolve(ROOT_DIR, ".env");
 const WEB_ENV_EXAMPLE_PATH = resolve(ROOT_DIR, "apps/web/.env.example");
@@ -19,6 +20,7 @@ const VALID_SLUG_REGEX = /^[a-z][a-z0-9-]{1,39}$/u;
 const NON_ALNUM_REGEX = /[^a-z0-9]+/gu;
 const EDGE_HYPHEN_REGEX = /^-+|-+$/gu;
 const SVG_TITLE_REGEX = /<title>.*?<\/title>/su;
+const SW_CACHE_PREFIX_REGEX = /^const OFFLINE_CACHE_PREFIX = "[^"]+";$/mu;
 const DATABASE_URL_LINE_REGEX = /^DATABASE_URL=.*$/mu;
 const AUTH_SECRET_LINE_REGEX = /^BETTER_AUTH_SECRET=.*$/mu;
 const REDIS_PREFIX_LINE_REGEX = /^REDIS_PREFIX=.*$/mu;
@@ -89,23 +91,24 @@ export function deriveTemplateTargets(params: {
 	};
 }
 
-export function buildAppConfigSource(targets: TemplateTargets): string {
+export function buildBrandConfigSource(targets: TemplateTargets): string {
 	const serializedName = JSON.stringify(targets.name);
 	const serializedBucket = JSON.stringify(targets.bucketName);
 	const serializedDb = JSON.stringify(targets.dbName);
 	const serializedPrefix = JSON.stringify(targets.redisPrefix);
 
 	return `/**
- * Canonical application branding and template defaults shared across
- * web, API, and worker workspaces without runtime dependencies.
+ * Project-specific branding and infrastructure defaults.
+ * Written by \`bun run setup\` and owned by downstream projects so
+ * upstream updates to \`config.ts\` stay conflict-free.
  */
-export const APP_CONFIG = {
+export const BRAND_CONFIG = {
 	defaultBucketName: ${serializedBucket},
 	defaultDatabaseName: ${serializedDb},
 	defaultFromEmail: "noreply@example.com",
 	defaultRedisPrefix: ${serializedPrefix},
 	description:
-		"Bun and Turborepo starter with Better Auth multi-tenancy, RBAC, Hono RPC, Drizzle ORM, Mastra AI agents (Gemini, OpenAI, Anthropic, OpenRouter) and pgvector, private S3/R2 storage, and BullMQ workers.",
+		"Dedicated Hono API on Bun, BullMQ workers, hybrid Postgres RAG with evals, credit-ledger Stripe billing, dynamic RBAC, and ISO 27001-aligned audit controls, shipped with coding-agent rules and boundary hooks.",
 	keywords: [
 		"nextjs",
 		"nextjs-16",
@@ -115,21 +118,38 @@ export const APP_CONFIG = {
 		"turborepo",
 		"mastra",
 		"ai-agents",
+		"hybrid-rag",
 		"better-auth",
 		"drizzle-orm",
 		"postgresql",
 		"pgvector",
 		"bullmq",
 		"redis",
+		"stripe",
+		"credit-billing",
 		"multi-tenant",
 		"rbac",
+		"coding-agents",
+		"mcp",
 		"tailwind-css",
 		"typescript",
 	],
 	name: ${serializedName},
-	tagline: "Multi-Tenant Next.js, Hono, Drizzle & Mastra AI Starter",
+	repositoryUrl: "" as string,
+	tagline: "Production Multi-Tenant AI SaaS Monorepo",
 } as const;
 `;
+}
+
+export function renderServiceWorkerSource(
+	source: string,
+	targets: TemplateTargets
+): string {
+	const serializedPrefix = JSON.stringify(`${targets.slug}-offline-`);
+	return source.replace(
+		SW_CACHE_PREFIX_REGEX,
+		() => `const OFFLINE_CACHE_PREFIX = ${serializedPrefix};`
+	);
 }
 
 export function renderTemplateEnv(
@@ -250,8 +270,13 @@ async function main(): Promise<void> {
 		SVG_TITLE_REGEX,
 		() => `<title>${escapedSvgTitle}</title>`
 	);
+	const serviceWorkerRaw = await readFile(SERVICE_WORKER_PATH, "utf8");
+	const nextServiceWorker = renderServiceWorkerSource(
+		serviceWorkerRaw,
+		targets
+	);
 
-	const nextAppConfig = buildAppConfigSource(targets);
+	const nextBrandConfig = buildBrandConfigSource(targets);
 	const envExampleRaw = await readFile(ENV_EXAMPLE_PATH, "utf8");
 	const nextEnv = renderTemplateEnv(envExampleRaw, targets);
 	const webEnvExampleRaw = await readFile(WEB_ENV_EXAMPLE_PATH, "utf8");
@@ -275,8 +300,9 @@ async function main(): Promise<void> {
 	}
 
 	await writeFile(PACKAGE_JSON_PATH, nextPackageJson, "utf8");
-	await writeFile(APP_CONFIG_PATH, nextAppConfig, "utf8");
+	await writeFile(BRAND_CONFIG_PATH, nextBrandConfig, "utf8");
 	await writeFile(ICON_SVG_PATH, nextIconSvg, "utf8");
+	await writeFile(SERVICE_WORKER_PATH, nextServiceWorker, "utf8");
 
 	if (shouldWriteEnv) {
 		await writeFile(ENV_PATH, nextEnv, "utf8");
@@ -297,7 +323,7 @@ async function main(): Promise<void> {
 			: "Kept existing apps/web/.env (pass --force-env to regenerate from apps/web/.env.example)."
 	);
 	console.log(
-		"Next: bun install && docker compose up -d && bun run db:push && bun run dev"
+		"Next: bun install && docker compose up -d && bun run db:migrate && bun run dev"
 	);
 }
 

@@ -49,6 +49,7 @@ export interface SuccessResponse<T> {
 
 export interface ErrorResponse {
 	error: {
+		code?: string;
 		issues?: Array<{
 			code: string;
 			message: string;
@@ -78,10 +79,12 @@ export function createErrorResponse(
 		code: string;
 		message: string;
 		path: (string | number)[];
-	}> = []
+	}> = [],
+	code?: string
 ): ErrorResponse {
 	return {
 		error: {
+			...(code ? { code } : {}),
 			issues,
 			message,
 			name,
@@ -188,21 +191,18 @@ function resolveApiErrorPayload(err: Error): {
 
 	if (err instanceof AppError) {
 		const status = normalizeHttpStatus(err.statusCode);
+		const safeMessage = getSafeErrorMessage(status, err.message);
 		const issues = err.path
 			? [
 					{
 						code: err.code || "APP_ERROR",
-						message: err.message,
+						message: safeMessage,
 						path: err.path,
 					},
 				]
 			: [];
 		return {
-			body: createErrorResponse(
-				err.name,
-				getSafeErrorMessage(status, err.message),
-				issues
-			),
+			body: createErrorResponse(err.name, safeMessage, issues, err.code),
 			status,
 		};
 	}

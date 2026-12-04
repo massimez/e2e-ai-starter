@@ -102,6 +102,171 @@ async function seedCredentialUser(
 	return activeUserId;
 }
 
+const starterPacks = [
+	{
+		active: true,
+		credits: 100,
+		description: "Ideal for trying out executive workspace summaries.",
+		name: "Starter Pack",
+		prices: [{ amountMinor: 1000, currency: "usd" }],
+		slug: "starter-100",
+		sortOrder: 10,
+	},
+	{
+		active: true,
+		credits: 500,
+		description: "Best value for active teams running regular briefs.",
+		name: "Growth Pack",
+		prices: [{ amountMinor: 4000, currency: "usd" }],
+		slug: "growth-500",
+		sortOrder: 20,
+	},
+	{
+		active: true,
+		credits: 2000,
+		description: "High-volume workspace AI credit bundle.",
+		name: "Scale Pack",
+		prices: [{ amountMinor: 14_000, currency: "usd" }],
+		slug: "scale-2000",
+		sortOrder: 30,
+	},
+] as const;
+
+async function seedStarterPacks(tx: SeedTx) {
+	await tx
+		.insert(billingPack)
+		.values(starterPacks.map(({ prices: _prices, ...packRow }) => packRow))
+		.onConflictDoNothing({ target: billingPack.slug });
+
+	const existingPacks = await tx
+		.select({ id: billingPack.id, slug: billingPack.slug })
+		.from(billingPack)
+		.where(
+			inArray(
+				billingPack.slug,
+				starterPacks.map((pack) => pack.slug)
+			)
+		);
+	const packIdBySlug = new Map(
+		existingPacks.map((pack) => [pack.slug, pack.id])
+	);
+	const priceRows = starterPacks.flatMap((pack) => {
+		const packId = packIdBySlug.get(pack.slug);
+		if (!packId) {
+			return [];
+		}
+		return pack.prices.map((price) => ({
+			amountMinor: price.amountMinor,
+			currency: price.currency,
+			packId,
+			providerPriceIds: {},
+		}));
+	});
+	if (priceRows.length > 0) {
+		await tx
+			.insert(billingPackPrice)
+			.values(priceRows)
+			.onConflictDoNothing({
+				target: [billingPackPrice.packId, billingPackPrice.currency],
+			});
+	}
+}
+
+async function seedDemoOrganization(tx: SeedTx, activeDemoUserId: string) {
+	const demoOrgId = "org_demo_acme";
+	const demoMemberId = "mem_demo_admin";
+	await tx
+		.insert(organization)
+		.values({
+			id: demoOrgId,
+			name: "Acme Corporation",
+			slug: "acme-corp",
+		})
+		.onConflictDoNothing();
+
+	const [resolvedOrg] = await tx
+		.select({ id: organization.id })
+		.from(organization)
+		.where(eq(organization.slug, "acme-corp"))
+		.limit(1);
+	const activeDemoOrgId = resolvedOrg?.id ?? demoOrgId;
+
+	await tx
+		.insert(member)
+		.values({
+			id: demoMemberId,
+			organizationId: activeDemoOrgId,
+			role: "owner",
+			userId: activeDemoUserId,
+		})
+		.onConflictDoNothing();
+
+	await tx
+		.update(user)
+		.set({ defaultOrganizationId: activeDemoOrgId })
+		.where(
+			and(eq(user.id, activeDemoUserId), isNull(user.defaultOrganizationId))
+		);
+
+	await tx
+		.insert(organizationStorageLimits)
+		.values({
+			currentUsage: 0,
+			organizationId: activeDemoOrgId,
+			storageLimit: 1024 * 1024 * 1024, // 1GB
+		})
+		.onConflictDoNothing();
+
+	const prefRows = NOTIFICATION_CATEGORIES.flatMap((category) =>
+		NOTIFICATION_CHANNELS.map((channel) => ({
+			category,
+			channel,
+			enabled: true,
+			userId: activeDemoUserId,
+		}))
+	);
+
+	await tx
+		.insert(notificationPreference)
+		.values(prefRows)
+		.onConflictDoNothing();
+}
+
+async function seedDemoData(demoPasswordHash: string | undefined) {
+	const demoUserId = "usr_demo_admin";
+	const demoAccountId = "acc_demo_admin";
+	const backofficeUserId = "usr_demo_backoffice";
+	const backofficeAccountId = "acc_demo_backoffice";
+	await db.transaction(async (tx) => {
+		const activeDemoUserId = await seedCredentialUser(tx, {
+			accountId: demoAccountId,
+			email: "admin@acme.example",
+			firstName: "Acme",
+			id: demoUserId,
+			lastName: "Admin",
+			name: "Acme Admin",
+			passwordHash: demoPasswordHash,
+			role: "user",
+		});
+
+		// Dedicated Platform Backoffice operator (user.role = "admin", not a tenant workspace user)
+		await seedCredentialUser(tx, {
+			accountId: backofficeAccountId,
+			email: "superadmin@acme.example",
+			firstName: "Platform",
+			id: backofficeUserId,
+			lastName: "Operator",
+			name: "Platform Operator",
+			passwordHash: demoPasswordHash,
+			role: "admin",
+		});
+
+		await seedDemoOrganization(tx, activeDemoUserId);
+
+		await seedStarterPacks(tx);
+	});
+}
+
 async function seed() {
 	if (
 		process.env.NODE_ENV === "production" &&
@@ -116,12 +281,6 @@ async function seed() {
 	console.log("Seeding database...");
 
 	try {
-		const demoOrgId = "org_demo_acme";
-		const demoUserId = "usr_demo_admin";
-		const demoMemberId = "mem_demo_admin";
-		const demoAccountId = "acc_demo_admin";
-		const backofficeUserId = "usr_demo_backoffice";
-		const backofficeAccountId = "acc_demo_backoffice";
 		const explicitDemoPassword = process.env.SEED_DEMO_PASSWORD?.trim();
 		const demoPassword =
 			explicitDemoPassword ||
@@ -129,155 +288,7 @@ async function seed() {
 		const demoPasswordHash = demoPassword
 			? await hashBetterAuthPassword(demoPassword)
 			: undefined;
-
-		await db.transaction(async (tx) => {
-			const activeDemoUserId = await seedCredentialUser(tx, {
-				accountId: demoAccountId,
-				email: "admin@acme.example",
-				firstName: "Acme",
-				id: demoUserId,
-				lastName: "Admin",
-				name: "Acme Admin",
-				passwordHash: demoPasswordHash,
-				role: "user",
-			});
-
-			// Dedicated Platform Backoffice operator (user.role = "admin", not a tenant workspace user)
-			await seedCredentialUser(tx, {
-				accountId: backofficeAccountId,
-				email: "superadmin@acme.example",
-				firstName: "Platform",
-				id: backofficeUserId,
-				lastName: "Operator",
-				name: "Platform Operator",
-				passwordHash: demoPasswordHash,
-				role: "admin",
-			});
-
-			await tx
-				.insert(organization)
-				.values({
-					id: demoOrgId,
-					name: "Acme Corporation",
-					slug: "acme-corp",
-				})
-				.onConflictDoNothing();
-
-			const [resolvedOrg] = await tx
-				.select({ id: organization.id })
-				.from(organization)
-				.where(eq(organization.slug, "acme-corp"))
-				.limit(1);
-			const activeDemoOrgId = resolvedOrg?.id ?? demoOrgId;
-
-			await tx
-				.insert(member)
-				.values({
-					id: demoMemberId,
-					organizationId: activeDemoOrgId,
-					role: "owner",
-					userId: activeDemoUserId,
-				})
-				.onConflictDoNothing();
-
-			await tx
-				.update(user)
-				.set({ defaultOrganizationId: activeDemoOrgId })
-				.where(
-					and(eq(user.id, activeDemoUserId), isNull(user.defaultOrganizationId))
-				);
-
-			await tx
-				.insert(organizationStorageLimits)
-				.values({
-					currentUsage: 0,
-					organizationId: activeDemoOrgId,
-					storageLimit: 1024 * 1024 * 1024, // 1GB
-				})
-				.onConflictDoNothing();
-
-			const prefRows = NOTIFICATION_CATEGORIES.flatMap((category) =>
-				NOTIFICATION_CHANNELS.map((channel) => ({
-					category,
-					channel,
-					enabled: true,
-					userId: activeDemoUserId,
-				}))
-			);
-
-			await tx
-				.insert(notificationPreference)
-				.values(prefRows)
-				.onConflictDoNothing();
-
-			const starterPacks = [
-				{
-					active: true,
-					credits: 100,
-					description: "Ideal for trying out executive workspace summaries.",
-					name: "Starter Pack",
-					prices: [{ amountMinor: 1000, currency: "usd" }],
-					slug: "starter-100",
-					sortOrder: 10,
-				},
-				{
-					active: true,
-					credits: 500,
-					description: "Best value for active teams running regular briefs.",
-					name: "Growth Pack",
-					prices: [{ amountMinor: 4000, currency: "usd" }],
-					slug: "growth-500",
-					sortOrder: 20,
-				},
-				{
-					active: true,
-					credits: 2000,
-					description: "High-volume workspace AI credit bundle.",
-					name: "Scale Pack",
-					prices: [{ amountMinor: 14_000, currency: "usd" }],
-					slug: "scale-2000",
-					sortOrder: 30,
-				},
-			] as const;
-
-			await tx
-				.insert(billingPack)
-				.values(starterPacks.map(({ prices: _prices, ...packRow }) => packRow))
-				.onConflictDoNothing({ target: billingPack.slug });
-
-			const existingPacks = await tx
-				.select({ id: billingPack.id, slug: billingPack.slug })
-				.from(billingPack)
-				.where(
-					inArray(
-						billingPack.slug,
-						starterPacks.map((pack) => pack.slug)
-					)
-				);
-			const packIdBySlug = new Map(
-				existingPacks.map((pack) => [pack.slug, pack.id])
-			);
-			const priceRows = starterPacks.flatMap((pack) => {
-				const packId = packIdBySlug.get(pack.slug);
-				if (!packId) {
-					return [];
-				}
-				return pack.prices.map((price) => ({
-					amountMinor: price.amountMinor,
-					currency: price.currency,
-					packId,
-					providerPriceIds: {},
-				}));
-			});
-			if (priceRows.length > 0) {
-				await tx
-					.insert(billingPackPrice)
-					.values(priceRows)
-					.onConflictDoNothing({
-						target: [billingPackPrice.packId, billingPackPrice.currency],
-					});
-			}
-		});
+		await seedDemoData(demoPasswordHash);
 
 		console.log(
 			demoPassword

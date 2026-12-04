@@ -3,6 +3,6 @@
   "compilerOptions": {
     "types": ["bun", "node"]
   },
-  "include": ["test/**/*"],
+  "include": ["test/**/*", "src/**/*.test.ts", "src/**/*.test.tsx"],
   "exclude": ["node_modules"]
 }

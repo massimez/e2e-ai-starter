@@ -1,14 +1,18 @@
 import { SettingsPage } from "@workspace/ui/components/settings-shell";
+import type { Metadata } from "next";
+import { getScopedTranslations } from "@/i18n/server";
 import { ProfileForm } from "./profile-form";
 
-export const metadata = { title: "Account profile" };
+export async function generateMetadata(): Promise<Metadata> {
+	const t = await getScopedTranslations("AccountSettings.profile");
+	return { title: t("metadataTitle") };
+}
 
-export default function ProfilePage() {
+export default async function ProfilePage() {
+	const t = await getScopedTranslations("AccountSettings.profile");
+
 	return (
-		<SettingsPage
-			description="Choose the name people see across your workspaces."
-			title="Personal profile"
-		>
+		<SettingsPage description={t("description")} title={t("title")}>
 			<ProfileForm />
 		</SettingsPage>
 	);

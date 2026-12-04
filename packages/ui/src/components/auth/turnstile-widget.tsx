@@ -162,60 +162,37 @@ interface PendingResolver {
 	timerId: ReturnType<typeof setTimeout>;
 }
 
-export function TurnstileWidget({
-	siteKey,
+function useTurnstileMount({
 	action,
+	containerRef,
 	language,
+	mountGenerationRef,
 	nonce,
+	pendingResolversRef,
+	rejectPending,
+	resolvePending,
+	siteKey,
+	tokenRef,
 	translations,
-	ref,
-}: TurnstileWidgetProps) {
-	const { resolvedTheme } = useTheme();
-	const containerRef = useRef<HTMLDivElement>(null);
-	const widgetIdRef = useRef<string | null>(null);
-	const tokenRef = useRef<string | null>(null);
-	const statusRef = useRef<"loading" | "ready" | "interactive" | "error">(
-		"loading"
-	);
-	const pendingResolversRef = useRef<PendingResolver[]>([]);
-	const mountGenerationRef = useRef(0);
-	const [hasMounted, setHasMounted] = useState(false);
-	const [status, setStatus] = useState<
-		"loading" | "ready" | "interactive" | "error"
-	>("loading");
-
-	useEffect(() => {
-		setHasMounted(true);
-	}, []);
-
-	const updateStatus = useCallback(
-		(next: "loading" | "ready" | "interactive" | "error") => {
-			statusRef.current = next;
-			setStatus(next);
-		},
-		[]
-	);
-
-	const resolvePending = useCallback((token: string) => {
-		const pending = pendingResolversRef.current;
-		pendingResolversRef.current = [];
-		for (const item of pending) {
-			clearTimeout(item.timerId);
-			item.resolve(token);
-		}
-	}, []);
-
-	const rejectPending = useCallback((error: Error) => {
-		const pending = pendingResolversRef.current;
-		pendingResolversRef.current = [];
-		for (const item of pending) {
-			clearTimeout(item.timerId);
-			item.reject(error);
-		}
-	}, []);
-
-	const turnstileTheme = resolveTurnstileTheme(resolvedTheme);
-
+	turnstileTheme,
+	updateStatus,
+	widgetIdRef,
+}: {
+	action: string | undefined;
+	containerRef: React.RefObject<HTMLDivElement | null>;
+	language: string | undefined;
+	mountGenerationRef: React.RefObject<number>;
+	nonce: string | undefined;
+	pendingResolversRef: React.RefObject<PendingResolver[]>;
+	rejectPending: (error: Error) => void;
+	resolvePending: (token: string) => void;
+	siteKey: string;
+	tokenRef: React.RefObject<string | null>;
+	translations: TurnstileTranslations;
+	turnstileTheme: "light" | "dark" | "auto";
+	updateStatus: (next: "loading" | "ready" | "interactive" | "error") => void;
+	widgetIdRef: React.RefObject<string | null>;
+}) {
 	const mountWidget = useCallback(() => {
 		mountGenerationRef.current += 1;
 		const generation = mountGenerationRef.current;
@@ -311,29 +288,83 @@ export function TurnstileWidget({
 			});
 	}, [
 		action,
+		containerRef,
 		language,
+		mountGenerationRef,
 		nonce,
+		pendingResolversRef,
 		rejectPending,
 		resolvePending,
 		siteKey,
+		tokenRef,
 		translations.unavailable,
 		turnstileTheme,
 		updateStatus,
+		widgetIdRef,
 	]);
+	return { mountWidget };
+}
 
-	const resetWidget = useCallback(() => {
-		tokenRef.current = null;
-		rejectPending(
-			new CaptchaUnavailableError("Security check was reset before completion")
-		);
-		if (window.turnstile && widgetIdRef.current) {
-			updateStatus("loading");
-			window.turnstile.reset(widgetIdRef.current);
+function useTurnstileLifecycle({
+	hasMounted,
+	mountGenerationRef,
+	mountWidget,
+	rejectPending,
+	tokenRef,
+	widgetIdRef,
+}: {
+	hasMounted: boolean;
+	mountGenerationRef: React.RefObject<number>;
+	mountWidget: () => void;
+	rejectPending: (error: Error) => void;
+	tokenRef: React.RefObject<string | null>;
+	widgetIdRef: React.RefObject<string | null>;
+}) {
+	useEffect(() => {
+		if (!hasMounted) {
 			return;
 		}
 		mountWidget();
-	}, [mountWidget, rejectPending, updateStatus]);
 
+		return () => {
+			mountGenerationRef.current += 1;
+			tokenRef.current = null;
+			rejectPending(
+				new CaptchaUnavailableError(
+					"Security check was reset before completion"
+				)
+			);
+			if (widgetIdRef.current && window.turnstile) {
+				window.turnstile.remove(widgetIdRef.current);
+				widgetIdRef.current = null;
+			}
+		};
+	}, [
+		hasMounted,
+		mountGenerationRef,
+		mountWidget,
+		rejectPending,
+		tokenRef,
+		widgetIdRef,
+	]);
+}
+
+function useTurnstileHandle(
+	ref: TurnstileWidgetProps["ref"],
+	{
+		pendingResolversRef,
+		resetWidget,
+		statusRef,
+		tokenRef,
+		unavailable,
+	}: {
+		pendingResolversRef: React.RefObject<PendingResolver[]>;
+		resetWidget: () => void;
+		statusRef: React.RefObject<"loading" | "ready" | "interactive" | "error">;
+		tokenRef: React.RefObject<string | null>;
+		unavailable: string;
+	}
+) {
 	useImperativeHandle(
 		ref,
 		() => ({
@@ -359,7 +390,7 @@ export function TurnstileWidget({
 							pendingResolversRef.current = pendingResolversRef.current.filter(
 								(item) => item !== entry
 							);
-							reject(new CaptchaUnavailableError(translations.unavailable));
+							reject(new CaptchaUnavailableError(unavailable));
 						}, timeoutMs),
 					};
 					pendingResolversRef.current.push(entry);
@@ -367,29 +398,110 @@ export function TurnstileWidget({
 			},
 			reset: resetWidget,
 		}),
-		[resetWidget, translations.unavailable]
+		[pendingResolversRef, resetWidget, statusRef, tokenRef, unavailable]
 	);
+}
+
+export function TurnstileWidget({
+	siteKey,
+	action,
+	language,
+	nonce,
+	translations,
+	ref,
+}: TurnstileWidgetProps) {
+	const { resolvedTheme } = useTheme();
+	const containerRef = useRef<HTMLDivElement>(null);
+	const widgetIdRef = useRef<string | null>(null);
+	const tokenRef = useRef<string | null>(null);
+	const statusRef = useRef<"loading" | "ready" | "interactive" | "error">(
+		"loading"
+	);
+	const pendingResolversRef = useRef<PendingResolver[]>([]);
+	const mountGenerationRef = useRef(0);
+	const [hasMounted, setHasMounted] = useState(false);
+	const [status, setStatus] = useState<
+		"loading" | "ready" | "interactive" | "error"
+	>("loading");
 
 	useEffect(() => {
-		if (!hasMounted) {
+		setHasMounted(true);
+	}, []);
+
+	const updateStatus = useCallback(
+		(next: "loading" | "ready" | "interactive" | "error") => {
+			statusRef.current = next;
+			setStatus(next);
+		},
+		[]
+	);
+
+	const resolvePending = useCallback((token: string) => {
+		const pending = pendingResolversRef.current;
+		pendingResolversRef.current = [];
+		for (const item of pending) {
+			clearTimeout(item.timerId);
+			item.resolve(token);
+		}
+	}, []);
+
+	const rejectPending = useCallback((error: Error) => {
+		const pending = pendingResolversRef.current;
+		pendingResolversRef.current = [];
+		for (const item of pending) {
+			clearTimeout(item.timerId);
+			item.reject(error);
+		}
+	}, []);
+
+	const turnstileTheme = resolveTurnstileTheme(resolvedTheme);
+
+	const { mountWidget } = useTurnstileMount({
+		action,
+		containerRef,
+		language,
+		mountGenerationRef,
+		nonce,
+		pendingResolversRef,
+		rejectPending,
+		resolvePending,
+		siteKey,
+		tokenRef,
+		translations,
+		turnstileTheme,
+		updateStatus,
+		widgetIdRef,
+	});
+
+	const resetWidget = useCallback(() => {
+		tokenRef.current = null;
+		rejectPending(
+			new CaptchaUnavailableError("Security check was reset before completion")
+		);
+		if (window.turnstile && widgetIdRef.current) {
+			updateStatus("loading");
+			window.turnstile.reset(widgetIdRef.current);
 			return;
 		}
 		mountWidget();
+	}, [mountWidget, rejectPending, updateStatus]);
 
-		return () => {
-			mountGenerationRef.current += 1;
-			tokenRef.current = null;
-			rejectPending(
-				new CaptchaUnavailableError(
-					"Security check was reset before completion"
-				)
-			);
-			if (widgetIdRef.current && window.turnstile) {
-				window.turnstile.remove(widgetIdRef.current);
-				widgetIdRef.current = null;
-			}
-		};
-	}, [hasMounted, mountWidget, rejectPending]);
+	useTurnstileHandle(ref, {
+		pendingResolversRef,
+		resetWidget,
+		statusRef,
+		tokenRef,
+		unavailable: translations.unavailable,
+	});
+
+	useTurnstileLifecycle({
+		hasMounted,
+		mountGenerationRef,
+		mountWidget,
+		rejectPending,
+		tokenRef,
+		widgetIdRef,
+	});
 
 	return (
 		<div className="space-y-2">

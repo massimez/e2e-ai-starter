@@ -9,6 +9,7 @@ import {
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { useAuthFeedback } from "./auth-feedback";
 import {
 	AuthFormError,
 	AuthSubmitButton,
@@ -28,6 +29,7 @@ export const ForgetPassword = ({
 	translations: typeof defaultTranslations.en.forgetPassword;
 }) => {
 	const emailId = useId();
+	const feedback = useAuthFeedback();
 	const errorId = useId();
 	const emailRef = useRef<HTMLInputElement>(null);
 	const [email, setEmail] = useState("");
@@ -38,7 +40,7 @@ export const ForgetPassword = ({
 		e.preventDefault();
 		const trimmedEmail = email.trim();
 		if (!EMAIL_PATTERN.test(trimmedEmail)) {
-			setFormError("Please enter a valid email address.");
+			setFormError(feedback.invalid_email);
 			emailRef.current?.focus();
 			return;
 		}
@@ -73,6 +75,7 @@ export const ForgetPassword = ({
 						aria-invalid={formError ? true : undefined}
 						autoComplete="email"
 						className="h-12"
+						dir="ltr"
 						id={emailId}
 						onChange={(e) => {
 							setEmail(e.target.value);

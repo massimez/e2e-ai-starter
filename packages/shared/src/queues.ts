@@ -1,8 +1,18 @@
 import { z } from "zod";
+import { localeSchema } from "./locales";
 
 export const EMAIL_QUEUE_NAME = "email-queue";
+export const KNOWLEDGE_INDEX_QUEUE_NAME = "knowledge-index-queue";
 export const NOTIFICATION_QUEUE_NAME = "notification-queue";
 export const RETENTION_QUEUE_NAME = "retention-queue";
+
+export const knowledgeIndexJobDataSchema = z.object({
+	documentId: z.uuid(),
+	organizationId: z.string().trim().min(1),
+	reason: z.enum(["commit", "retry", "reindex", "backfill"]).default("commit"),
+});
+
+export type KnowledgeIndexJobData = z.infer<typeof knowledgeIndexJobDataSchema>;
 
 export const retentionJobDataSchema = z.object({
 	triggeredBy: z.enum(["schedule", "manual"]).default("schedule"),
@@ -40,7 +50,10 @@ const httpUrlSchema = z
 		}
 	}, "URL must use http or https protocol");
 
+const optionalJobLocaleSchema = localeSchema.optional().catch(undefined);
+
 export const verificationOtpEmailSchema = z.object({
+	locale: optionalJobLocaleSchema,
 	payload: z.object({
 		code: z.string().trim().min(1).max(32),
 		type: z.string().trim().min(1).max(64).default("verification"),
@@ -51,6 +64,7 @@ export const verificationOtpEmailSchema = z.object({
 });
 
 export const welcomeEmailSchema = z.object({
+	locale: optionalJobLocaleSchema,
 	payload: z.object({
 		name: z.string().trim().max(120).optional(),
 	}),
@@ -60,6 +74,7 @@ export const welcomeEmailSchema = z.object({
 });
 
 export const resetPasswordEmailSchema = z.object({
+	locale: optionalJobLocaleSchema,
 	payload: z
 		.object({
 			link: httpUrlSchema.optional(),
@@ -75,6 +90,7 @@ export const resetPasswordEmailSchema = z.object({
 });
 
 export const invitationEmailSchema = z.object({
+	locale: optionalJobLocaleSchema,
 	payload: z
 		.object({
 			inviterName: z.string().trim().max(120).optional(),

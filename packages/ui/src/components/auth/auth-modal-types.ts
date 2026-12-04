@@ -21,6 +21,7 @@ export const VIEW_CAPTCHA_ACTION: Record<ViewType, string> = {
 export interface AuthErrorLike {
 	code?: string;
 	message?: string;
+	status?: number;
 	statusText?: string;
 }
 
@@ -95,6 +96,12 @@ export interface AuthModalClient {
 	};
 }
 
+type AuthTranslations = typeof defaultTranslations.en;
+type AuthFeedback = AuthTranslations["feedback"];
+type AuthTranslationOverride = Omit<AuthTranslations, "feedback"> & {
+	feedback?: Partial<AuthFeedback>;
+};
+
 export interface AuthModalProviderProps {
 	authClient: AuthModalClient;
 	cspNonce?: string;
@@ -113,34 +120,57 @@ export interface AuthModalProviderProps {
 		error: (message: string) => void;
 		info: (message: string) => void;
 	};
-	translations?: typeof defaultTranslations.en;
+	translations?: AuthTranslationOverride;
 	turnstileSiteKey?: string;
 }
 
 export function getLocaleTranslations(
 	locale: string | undefined,
-	override: typeof defaultTranslations.en | undefined
-): typeof defaultTranslations.en {
-	if (override) {
-		return override;
-	}
-	if (locale && locale in defaultTranslations) {
-		return defaultTranslations[locale as keyof typeof defaultTranslations];
-	}
-	return defaultTranslations.en;
+	override: AuthTranslationOverride | undefined
+): AuthTranslations {
+	const selected =
+		locale && Object.hasOwn(defaultTranslations, locale)
+			? defaultTranslations[locale as keyof typeof defaultTranslations]
+			: defaultTranslations.en;
+	return override
+		? { ...override, feedback: { ...selected.feedback, ...override.feedback } }
+		: selected;
 }
 
 export function formatAuthError(
 	error: AuthErrorLike | null | undefined,
 	fallback: string,
-	captchaTranslations?: TurnstileTranslations
+	feedback: AuthFeedback,
+	captchaTranslations: TurnstileTranslations
 ): string {
-	if (
-		captchaTranslations &&
-		(error?.code === "VERIFICATION_FAILED" ||
-			error?.code === "MISSING_RESPONSE")
-	) {
-		return captchaTranslations.failed;
+	switch (error?.code) {
+		case "VERIFICATION_FAILED":
+		case "MISSING_RESPONSE":
+			return captchaTranslations.failed;
+		case "INVALID_EMAIL_OR_PASSWORD":
+		case "INVALID_PASSWORD":
+			return feedback.invalid_credentials;
+		case "INVALID_EMAIL":
+			return feedback.invalid_email;
+		case "PASSWORD_TOO_SHORT":
+			return feedback.password_too_short;
+		case "PASSWORD_TOO_LONG":
+			return feedback.password_too_long;
+		case "BANNED_USER":
+			return feedback.account_banned;
+		case "INVALID_OTP":
+		case "INVALID_CODE":
+			return feedback.invalid_code;
+		case "INVALID_BACKUP_CODE":
+			return feedback.invalid_backup_code;
+		case "OTP_EXPIRED":
+		case "OTP_HAS_EXPIRED":
+			return feedback.otp_expired;
+		case "TOO_MANY_ATTEMPTS":
+		case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+		case "ACCOUNT_TEMPORARILY_LOCKED":
+			return feedback.too_many_attempts;
+		default:
+			return error?.status === 429 ? feedback.too_many_attempts : fallback;
 	}
-	return error?.message || error?.statusText || fallback;
 }

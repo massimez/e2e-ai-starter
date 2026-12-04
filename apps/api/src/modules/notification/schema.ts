@@ -42,7 +42,7 @@ export const pushSubscriptionSchema = z.object({
 	userAgent: z.string().max(512).optional(),
 });
 
-export const deletePushSubscriptionSchema = z.object({
+export const pushSubscriptionEndpointSchema = z.object({
 	endpoint: z.string().url().max(2048),
 });
 

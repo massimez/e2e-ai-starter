@@ -1,0 +1,469 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "delete": "Delete",
+    "loading": "Loading…",
+    "next": "Next",
+    "previous": "Previous",
+    "processing": "Processing…",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "saveChanges": "Save Changes",
+    "saving": "Saving…",
+    "unknownDate": "Unknown date",
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "member": "Member",
+      "viewer": "Viewer"
+    }
+  },
+  "overview": {
+    "title": "Workspace Settings",
+    "description": "Manage your organization profile, team access, roles, billing & credits, notification channels, and governance controls.",
+    "categories": {
+      "general": {
+        "badge": "Core",
+        "title": "General Profile & Branding",
+        "description": "Configure workspace brand identity, workspace slug, and cloud logo imagery."
+      },
+      "members": {
+        "badge": "Team",
+        "title": "Members & Access Control",
+        "description": "Invite teammates, audit member roster, and adjust granular role allocations."
+      },
+      "roles": {
+        "badge": "Security",
+        "title": "Roles & RBAC Matrix",
+        "description": "Review granular permissions matrix for Owner, Admin, Member, and Viewer roles."
+      },
+      "notifications": {
+        "badge": "Alerts",
+        "title": "Notification Channels",
+        "description": "Configure in-app, email, and browser Web Push preferences by category."
+      },
+      "billing": {
+        "badge": "Billing",
+        "title": "Billing & Credits",
+        "description": "Purchase one-time workspace AI credit packs and inspect payment receipts."
+      },
+      "advanced": {
+        "badge": "Critical",
+        "title": "Danger Zone & Governance",
+        "description": "Transfer primary workspace ownership or execute permanent organization deletion."
+      }
+    }
+  },
+  "general": {
+    "title": "General Organization Profile",
+    "description": "Manage your organization profile, custom branding, and workspace identifier.",
+    "badges": {
+      "liveWorkspace": "Live Workspace",
+      "readOnly": "Read-only Scope"
+    },
+    "logo": {
+      "title": "Workspace Brand Identity",
+      "description": "Your organization icon appears across invites, notifications, and navigation dropdowns.",
+      "uploadAriaLabel": "Upload workspace logo",
+      "fileInputAriaLabel": "Workspace logo file",
+      "change": "Change",
+      "uploading": "Uploading…",
+      "uploadNew": "Upload New Logo",
+      "remove": "Remove",
+      "hint": "Recommended format: PNG, JPG, WebP, or GIF. Transparent background looks best. Max 5MB."
+    },
+    "attributes": {
+      "title": "Organization Attributes",
+      "description": "Primary identifiers and public metadata bound to this tenant context."
+    },
+    "fields": {
+      "name": {
+        "label": "Organization Name",
+        "placeholder": "e.g. Acme Corporation"
+      },
+      "slug": {
+        "label": "Workspace Slug",
+        "placeholder": "acme-corp",
+        "identifier": "Identifier: <value>{slug}</value>",
+        "fallback": "workspace"
+      },
+      "email": {
+        "label": "Administrative Email",
+        "placeholder": "team@acme.com"
+      },
+      "website": {
+        "label": "Official Website",
+        "placeholder": "https://acme.com"
+      }
+    },
+    "errors": {
+      "nameRequired": "Organization name is required",
+      "slugRequired": "A valid vanity URL slug (letters, numbers, hyphens) is required"
+    },
+    "toasts": {
+      "profileUpdated": "Organization profile updated",
+      "profileUpdateFailed": "Failed to update organization profile",
+      "logoUpdated": "Workspace logo updated successfully",
+      "logoUploadFailed": "Failed to upload logo",
+      "logoRemoved": "Workspace logo removed",
+      "logoRemoveFailed": "Failed to remove logo"
+    }
+  },
+  "members": {
+    "title": "Team Members & Collaboration",
+    "description": "Manage workspace team members, role assignments, and pending invitations.",
+    "inviteButton": "Invite Team Member",
+    "inviteAnotherButton": "Invite Another Member",
+    "tabs": {
+      "activeMembers": "Active Members ({count, number})",
+      "pendingInvitations": "Pending Invitations ({count, number})"
+    },
+    "search": {
+      "label": "Filter team members",
+      "placeholder": "Filter by name, email, or role…"
+    },
+    "membersTable": {
+      "memberIdentity": "Member Identity",
+      "assignedRole": "Assigned Role",
+      "joinedDate": "Joined Date",
+      "actions": "Actions",
+      "empty": "No team members found matching your search.",
+      "you": "You",
+      "removeMember": "Remove member",
+      "leaveWorkspace": "Leave Workspace"
+    },
+    "invitationsTable": {
+      "recipientEmail": "Recipient Email",
+      "assignedRole": "Assigned Role",
+      "status": "Status",
+      "expiration": "Expiration",
+      "action": "Action",
+      "empty": "No pending invitations for this workspace.",
+      "pendingAccept": "Pending Accept",
+      "revoke": "Revoke Invite"
+    },
+    "inviteDialog": {
+      "title": "Invite New Member",
+      "description": "Send an invitation email with a secure multi-tenant workspace onboarding link.",
+      "emailLabel": "Member Email Address",
+      "emailPlaceholder": "colleague@company.com",
+      "roleLabel": "Access Role",
+      "roleDefault": "{role} (Default)",
+      "sending": "Sending Invite…",
+      "submit": "Send Invitation"
+    },
+    "dialogs": {
+      "removeMember": {
+        "title": "Remove Team Member",
+        "confirm": "Remove Member",
+        "description": "Are you sure you want to remove {name} ({email}) from this workspace? They will immediately lose access to all resources."
+      },
+      "revokeInvite": {
+        "title": "Revoke Invitation",
+        "confirm": "Revoke Invite",
+        "description": "Are you sure you want to cancel the invitation sent to {email}? The link sent to them will be invalidated."
+      },
+      "leaveWorkspace": {
+        "title": "Leave Workspace",
+        "confirm": "Leave Workspace",
+        "description": "Are you sure you want to leave this organization? You will need an invite from an administrator to rejoin."
+      }
+    }
+  },
+  "roles": {
+    "title": "Roles & Permissions",
+    "loadingDescription": "Review built-in access levels and manage custom workspace roles.",
+    "description": "Built-in system roles are enforced across every route. Admins and owners can define additional custom workspace roles via Better Auth Dynamic Access Control.",
+    "sidebar": {
+      "title": "Workspace Roles",
+      "newRole": "New Role",
+      "permissionCount": "{count, plural, one {# permission} other {# permissions}}"
+    },
+    "editor": {
+      "createTitle": "Create Custom Role",
+      "defaultTitle": "Role Details",
+      "systemBadge": "System",
+      "subtitleCreating": "Enter a lowercase slug and toggle permissions granted to members assigned this role.",
+      "subtitleSystem": "Built-in system roles are read-only. Duplicate to create an editable custom variant.",
+      "subtitleCustom": "Update this custom role’s slug or granted permissions.",
+      "duplicate": "Duplicate",
+      "slugLabel": "Role Slug",
+      "slugPlaceholder": "e.g. billing-analyst",
+      "createRole": "Create Role"
+    },
+    "permissions": {
+      "title": "Permissions",
+      "description": "Toggle individual capabilities by workspace resource.",
+      "filterAriaLabel": "Filter permissions",
+      "filterPlaceholder": "Filter resources…",
+      "toggleAllAriaLabel": "Toggle all {resource} permissions",
+      "resources": {
+        "ac": "Access Control",
+        "ai": "AI",
+        "billing": "Billing",
+        "invitation": "Invitation",
+        "member": "Member",
+        "notification": "Notification",
+        "organization": "Organization",
+        "setting": "Setting",
+        "storage": "Storage",
+        "team": "Team"
+      }
+    },
+    "deleteDialog": {
+      "title": "Delete Custom Role",
+      "confirm": "Delete Role",
+      "description": "Delete custom role “{name}”? Roles assigned to members cannot be deleted."
+    }
+  },
+  "billing": {
+    "title": "Billing & Credits",
+    "description": "Purchase one-time credit packs and review payment receipts.",
+    "noPermission": "You do not have permission to view workspace billing. Ask a workspace owner or administrator for access.",
+    "impersonatedNotice": "Purchases are disabled during impersonation sessions.",
+    "badges": {
+      "mockMode": "Mock mode"
+    },
+    "balance": {
+      "label": "Available balance",
+      "unavailable": "Unavailable",
+      "creditsUnit": "{count, plural, one {credit} other {credits}}"
+    },
+    "statuses": {
+      "canceled": "Canceled",
+      "disputed": "Disputed",
+      "paid": "Paid",
+      "partially_refunded": "Partially refunded",
+      "pending": "Pending",
+      "refunded": "Refunded"
+    },
+    "banner": {
+      "dismissAriaLabel": "Dismiss payment status notice",
+      "syncErrorFallback": "Unable to verify payment with the provider",
+      "canceled": "Checkout was canceled. No charges were made.",
+      "orderError": "Unable to verify order status: {message}",
+      "paid": "Payment confirmed. {credits, plural, one {# credit has} other {# credits have}} been added to this workspace.",
+      "statusUpdated": "Order status updated to {status}.",
+      "awaitingConfirmation": "Payment is still awaiting confirmation from the payment provider.",
+      "confirming": "Confirming payment and adding credits…",
+      "checkingProvider": "Checking provider…",
+      "refreshStatus": "Refresh status"
+    },
+    "catalog": {
+      "title": "Credit Packs",
+      "description": "One-time workspace credit top-ups with instant balance delivery.",
+      "selectCurrency": "Select currency",
+      "selectPaymentMethod": "Select payment method",
+      "disabled": "Self-serve billing is not enabled on this environment. Contact your platform administrator to grant workspace credits.",
+      "emptyForCurrency": "No credit packs are currently available for the selected currency.",
+      "empty": "No credit packs are currently available."
+    },
+    "pack": {
+      "saveBadge": "Save {percent, number}%",
+      "oneTime": "one-time",
+      "creditsCount": "{credits, plural, one {# credit} other {# credits}}",
+      "perCredit": "{rate} / credit",
+      "defaultDescription": "One-time workspace credit top-up.",
+      "buyAriaLabel": "Buy {name} ({credits, plural, one {# credit} other {# credits}})",
+      "redirecting": "Redirecting…",
+      "buyCredits": "Buy {credits, plural, one {# credit} other {# credits}}"
+    },
+    "history": {
+      "title": "Purchase History",
+      "description": "Recent credit pack purchases, receipts, and refund adjustments.",
+      "emptyTitle": "No purchases yet",
+      "emptyDescription": "Completed credit pack purchases and payment receipts will appear here.",
+      "columns": {
+        "pack": "Pack",
+        "credits": "Credits",
+        "amount": "Amount",
+        "status": "Status",
+        "date": "Date",
+        "actions": "Actions",
+        "receipt": "Receipt"
+      },
+      "reversed": "{count, number} reversed",
+      "refunded": "{count, number} refunded",
+      "checkStatusAriaLabel": "Check payment status for {packName}",
+      "checking": "Checking…",
+      "checkStatus": "Check status",
+      "viewReceiptAriaLabel": "View receipt for {packName}",
+      "receipt": "Receipt",
+      "pagination": "Page {page, number} of {totalPages, number}"
+    },
+    "toasts": {
+      "paymentConfirmed": "Payment confirmed. {credits, plural, one {# credit} other {# credits}} added.",
+      "checkoutExpired": "Checkout session expired and the order was canceled.",
+      "paymentPending": "Payment is still awaiting confirmation from the provider.",
+      "statusUpdated": "Order status updated to {status}."
+    },
+    "errors": {
+      "invalidCheckoutUrl": "Received an invalid checkout redirect URL",
+      "checkoutFailed": "Unable to start checkout",
+      "syncFailed": "Unable to check payment status"
+    }
+  },
+  "mockCheckout": {
+    "title": "Mock Checkout",
+    "description": "Simulate payment completion or cancellation locally without a live charge.",
+    "devSimulatorBadge": "Dev simulator",
+    "backToBilling": "Back to Billing",
+    "returnToBilling": "Return to Billing",
+    "summary": {
+      "title": "Order Summary",
+      "description": "Review the pack and complete or cancel this test checkout.",
+      "pack": "Pack",
+      "credits": "Credits",
+      "total": "Total"
+    },
+    "notices": {
+      "impersonated": "Mock checkout actions are disabled during impersonation.",
+      "noPurchasePermission": "You do not have permission to complete workspace purchases."
+    },
+    "actions": {
+      "canceling": "Canceling…",
+      "cancelCheckout": "Cancel Checkout",
+      "confirmingPayment": "Confirming payment…",
+      "completePayment": "Complete Payment ({total})"
+    },
+    "errors": {
+      "actionFailed": "Mock checkout action failed",
+      "missingOrderId": "Missing order ID.",
+      "noReadPermission": "You do not have permission to view workspace billing orders.",
+      "orderNotFound": "Order not found.",
+      "mockOnly": "Mock checkout is only available for mock billing orders."
+    }
+  },
+  "notifications": {
+    "title": "Notifications & Delivery",
+    "description": "Choose which workspace events trigger alerts and manage Web Push delivery for this browser.",
+    "push": {
+      "title": "Browser Push Delivery",
+      "description": "Register this browser with the workspace service worker to receive real-time Web Push alerts.",
+      "status": {
+        "active": "Active on Device",
+        "notSubscribed": "Not Subscribed"
+      },
+      "checking": "Checking browser push capabilities…",
+      "unsupported": "This browser or context does not support Service Workers and the Web Push API.",
+      "unconfigured": "Web Push delivery is unavailable on this deployment because VAPID keys are not configured.",
+      "ready": {
+        "activeTitle": "Desktop & Browser Push Active",
+        "inactiveTitle": "Enable Real-Time Push Alerts",
+        "permissionDenied": "Notifications are blocked in your browser permissions. Allow notifications for this site in browser settings to subscribe.",
+        "deliveryNote": "Delivered through /sw.js only for categories with Web Push enabled below."
+      },
+      "actions": {
+        "disable": "Disable on This Device",
+        "enable": "Enable Push Notifications"
+      }
+    },
+    "preferences": {
+      "title": "Channel Preferences",
+      "description": "Fine-tune delivery channels per event category.",
+      "loadError": "Failed to load notification preferences.",
+      "categoryHeader": "Notification Category",
+      "toggleAriaLabel": "{category} via {channel}"
+    },
+    "channels": {
+      "email": "Email",
+      "in_app": "In-App",
+      "push": "Web Push"
+    },
+    "categories": {
+      "billing": {
+        "label": "Billing & Plan",
+        "description": "Invoices, usage thresholds, and subscription changes."
+      },
+      "project": {
+        "label": "Project & Storage",
+        "description": "File uploads, processing jobs, and shared workspace items."
+      },
+      "security": {
+        "label": "Security Alerts",
+        "description": "Sign-in alerts, password resets, and permission updates."
+      },
+      "system": {
+        "label": "System Updates",
+        "description": "Service announcements, maintenance notices, and updates."
+      },
+      "team": {
+        "label": "Team Activity",
+        "description": "Invitations, role changes, and membership updates."
+      }
+    }
+  },
+  "advanced": {
+    "title": "Advanced Settings",
+    "description": "Manage workspace ownership, transfers, and deletion settings.",
+    "fallbackWorkspaceName": "Workspace",
+    "transfer": {
+      "title": "Designate New Primary Owner",
+      "description": "Transferring ownership assigns full administrative and deletion control to the designated member. Your role will be converted to Admin.",
+      "button": "Transfer Ownership",
+      "noEligibleAdmins": "You need at least one other active Administrator in this workspace to transfer ownership."
+    },
+    "delete": {
+      "title": "Delete Workspace Permanently",
+      "description": "Once initiated, this organization and all associated AI threads, cloud storage assets, and team invitations will be permanently removed. This action is irreversible.",
+      "button": "Delete Workspace",
+      "confirmPrompt": "Please type <keyword>{slug}</keyword> to confirm:",
+      "dialogTitle": "Delete Organization Workspace",
+      "dialogDescription": "This action will permanently delete “{name}” ({slug}) and disconnect all team members. To confirm, please type the workspace slug below."
+    },
+    "transferDialog": {
+      "title": "Transfer Workspace Ownership",
+      "description": "Select an existing administrator to assume full ownership authority for <workspace>{name}</workspace>.",
+      "selectLabel": "Select New Owner",
+      "selectPlaceholder": "Choose an administrator…",
+      "warning": "<strong>Warning:</strong> You will be demoted to an Admin role immediately upon confirmation and will relinquish ownership and deletion privileges.",
+      "transferring": "Transferring…",
+      "confirm": "Confirm Transfer"
+    }
+  },
+  "hookToasts": {
+    "organization": {
+      "cancelInvitationError": "Failed to cancel invitation",
+      "cancelInvitationSuccess": "Invitation canceled",
+      "deleteOrgError": "Failed to delete organization",
+      "deleteOrgSuccess": "Organization permanently deleted",
+      "inviteMemberError": "Failed to invite member",
+      "inviteMemberResent": "Invitation resent to {email}",
+      "inviteMemberSent": "Invitation sent to {email}",
+      "leaveOrgError": "Failed to leave organization",
+      "leaveOrgSuccess": "You have left the organization",
+      "removeMemberError": "Failed to remove member",
+      "removeMemberSuccess": "Member removed from organization",
+      "transferOwnershipError": "Failed to transfer ownership",
+      "transferOwnershipSuccess": "Organization ownership transferred",
+      "updateMemberRoleError": "Failed to update member role",
+      "updateMemberRoleSuccess": "Member role updated"
+    },
+    "roles": {
+      "createError": "Failed to create role",
+      "createSuccess": "Role “{name}” created",
+      "deleteError": "Failed to delete role",
+      "deleteSuccess": "Role deleted",
+      "noActiveOrganization": "No active organization selected",
+      "updateError": "Failed to update role",
+      "updateSuccess": "Role “{name}” updated"
+    },
+    "notifications": {
+      "disabled": "Browser push notifications disabled for this device",
+      "disableFailed": "Failed to disable browser push notifications",
+      "enabled": "Browser push notifications enabled for this device",
+      "enableFailed": "Failed to enable browser push notifications",
+      "incompleteSubscription": "Push subscription is missing encryption keys",
+      "permissionRequired": "Notification permission is required to enable browser push notifications",
+      "updateError": "Failed to update notification preference",
+      "vapidNotConfigured": "Web Push VAPID public key is not configured on the server"
+    },
+    "storageUpload": {
+      "invalidType": "Please upload a valid image file (PNG, JPG, WebP, or GIF)",
+      "maxSize": "Image file size must be under {max}",
+      "missingFileUrl": "Storage service did not return a file URL",
+      "uploadFailed": "Failed to upload image to storage service"
+    }
+  }
+}

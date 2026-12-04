@@ -40,6 +40,7 @@
     "build": "turbo build",
     "check": "ultracite check",
     "check-types": "turbo check-types",
+    "db:check": "turbo -F @workspace/db db:check",
     "db:generate": "turbo -F @workspace/db db:generate",
     "db:migrate": "turbo -F @workspace/db db:migrate",
     "db:push": "turbo -F @workspace/db db:push",
@@ -51,8 +52,10 @@
     "dev:api": "turbo -F @workspace/api dev",
     "dev:web": "turbo -F @workspace/web dev",
     "dev:worker": "turbo -F @workspace/worker dev",
+    "eval:rag": "NODE_ENV=test bun test packages/ai-core/test/rag-pipeline.test.ts packages/ai-core/test/rag-integration.test.ts",
     "fix": "ultracite fix",
     "prepare": "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then lefthook install; fi",
+    "rag:reindex": "bun run scripts/rag-reindex.ts",
     "setup": "bun run scripts/setup.ts",
     "test": "NODE_ENV=test bun test"
   },
@@ -113,8 +116,10 @@
     "@mastra/pg": "1.36.0",
     "@mastra/memory": "1.41.1",
     "@mastra/observability": "1.24.0",
+    "@mastra/rag": "2.8.2",
     "@mastra/ai-sdk": "1.12.0",
     "ai": "7.0.172",
-    "@ai-sdk/react": "4.0.176"
+    "@ai-sdk/react": "4.0.176",
+    "unpdf": "^2.2.1"
   }
 }

@@ -10,17 +10,21 @@ import {
 import * as mastraSdk from "@mastra/ai-sdk";
 import { db } from "@workspace/db";
 import { PERMISSION_MATRIX, roleAllows } from "@workspace/shared/permissions";
+import { getPrivateFileProxyUrl } from "@workspace/shared/storage";
 import { app } from "../../app";
 import { env } from "../../env";
 import { auth } from "../../lib/auth";
 import { AppError, ForbiddenError, NotFoundError } from "../../lib/errors";
 import { redis } from "../../lib/redis/client";
 import { resetMemoryRateLimiter } from "../../middleware/rate-limiter";
+import { drizzleStorageRepository } from "../storage/repository";
 import { walletService } from "../wallet/service";
 import { drizzleAiRepository } from "./repository";
+import { getAiRuntime } from "./runtime";
 import { aiService, formatAiStreamErrorMessage } from "./service";
 
 const walletOperationId = "550e8400-e29b-41d4-a716-446655440000";
+const sourceUploadId = "550e8400-e29b-41d4-a716-446655440001";
 const jsonHeaders = { "content-type": "application/json" };
 const billableJsonHeaders = {
 	...jsonHeaders,
@@ -349,6 +353,132 @@ describe("/api/ai routes security and behavior", () => {
 		expect(missingRes.status).toBe(404);
 	});
 
+	test("returns stored knowledge tool results only with current storage read access", async () => {
+		mockSession({ activeOrganizationId: "org_alpha", userId: "user_alice" });
+		const permission = spyOn(auth.api, "hasPermission").mockResolvedValue({
+			error: null,
+			success: true,
+		});
+		const { memory } = getAiRuntime();
+		if (!memory) {
+			throw new Error("Expected test runtime to have AI memory");
+		}
+		const now = new Date();
+		spyOn(memory, "getThreadById").mockResolvedValue({
+			createdAt: now,
+			id: "thread_sources",
+			resourceId: "org_alpha:user_alice",
+			updatedAt: now,
+		});
+		const answer = `Your previous answer. [source:${sourceUploadId}:0]`;
+		spyOn(memory, "recall").mockResolvedValue({
+			hasMore: false,
+			messages: [
+				{
+					content: {
+						format: 2,
+						parts: [
+							{
+								toolInvocation: {
+									args: { query: "policy" },
+									result: {
+										chunks: [
+											{
+												chunkIndex: 0,
+												fileName: "Policy.pdf",
+												score: 0.9,
+												text: "Private excerpt",
+												uploadId: sourceUploadId,
+											},
+										],
+										organizationId: "org_alpha",
+										returnedCount: 1,
+									},
+									state: "result",
+									toolCallId: "call-1",
+									toolName: "workspaceKnowledgeTool",
+								},
+								type: "tool-invocation",
+							},
+							{ text: answer, type: "text" },
+						],
+					},
+					createdAt: now,
+					id: "assistant",
+					role: "assistant",
+				},
+			],
+			page: 0,
+			perPage: 100,
+			total: 1,
+		});
+
+		const visibleUploads = spyOn(
+			drizzleStorageRepository,
+			"findCommittedUploadIds"
+		).mockResolvedValue([sourceUploadId]);
+		const allowed = await app.request("/api/ai/threads/thread_sources");
+		expect(allowed.status).toBe(200);
+		expect(allowed.headers.get("cache-control")).toBe("no-store");
+		expect(await allowed.json()).toMatchObject({
+			data: {
+				messages: [
+					{
+						parts: [
+							{
+								state: "output-available",
+								output: { chunks: [{ text: "Private excerpt" }] },
+							},
+							{ text: answer, type: "text" },
+						],
+					},
+				],
+			},
+		});
+		visibleUploads.mockResolvedValue([]);
+		const deleted = await app.request("/api/ai/threads/thread_sources");
+		expect(deleted.status).toBe(200);
+		expect(await deleted.text()).not.toContain("Private excerpt");
+
+		permission
+			.mockResolvedValueOnce({ error: null, success: true })
+			.mockResolvedValueOnce({ error: null, success: false });
+		const denied = await app.request("/api/ai/threads/thread_sources");
+		expect(denied.status).toBe(200);
+		expect(permission).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				body: {
+					organizationId: "org_alpha",
+					permissions: { storage: ["read"] },
+				},
+			})
+		);
+		const deniedBody = await denied.text();
+		expect(deniedBody).toContain("Your previous answer.");
+		expect(deniedBody).not.toContain("Private excerpt");
+	});
+
+	test("citation downloads require the active workspace and current storage read access", async () => {
+		mockSession({ activeOrganizationId: "org_alpha", userId: "user_alice" });
+		const permission = spyOn(auth.api, "hasPermission").mockResolvedValue({
+			error: null,
+			success: false,
+		});
+		const lookup = spyOn(
+			drizzleStorageRepository,
+			"findCommittedUploadById"
+		).mockResolvedValue(null);
+		const sourceUrl = getPrivateFileProxyUrl(sourceUploadId, "org_alpha");
+		const foreignUrl = getPrivateFileProxyUrl(sourceUploadId, "org_beta");
+
+		expect((await app.request(foreignUrl)).status).toBe(403);
+		expect((await app.request(sourceUrl)).status).toBe(403);
+		expect(lookup).not.toHaveBeenCalled();
+		permission.mockResolvedValue({ error: null, success: true });
+		expect((await app.request(sourceUrl)).status).toBe(404);
+		expect(lookup).toHaveBeenCalledWith("org_alpha", sourceUploadId);
+	});
+
 	test("streams free chat without a wallet or an idempotency key", async () => {
 		mockSession({ activeOrganizationId: "org_1", userId: "user_1" });
 		spyOn(auth.api, "hasPermission").mockResolvedValue({
@@ -380,7 +510,11 @@ describe("/api/ai routes security and behavior", () => {
 			const res = await app.request("/api/ai/chat", {
 				body: JSON.stringify({
 					messages: [
-						{ parts: [{ text: "Hello", type: "text" }], role: "user" },
+						{
+							id: "client-selected-id",
+							parts: [{ text: "Hello", type: "text" }],
+							role: "user",
+						},
 					],
 					modelId: "google/gemini-3.5-flash-lite",
 				}),
@@ -391,6 +525,13 @@ describe("/api/ai routes security and behavior", () => {
 			expect(res.headers.get("content-type")).toContain("text/event-stream");
 			expect(await res.text()).toContain('"finishReason":"stop"');
 			expect(stream).toHaveBeenCalledTimes(1);
+			expect(stream.mock.calls[0]?.[0].params.messages[0]?.id).not.toBe(
+				"client-selected-id"
+			);
+			expect(stream.mock.calls[0]?.[0].defaultOptions?.tracingOptions).toEqual({
+				hideInput: true,
+				hideOutput: true,
+			});
 			expect(wallet).not.toHaveBeenCalled();
 			expect(debit).not.toHaveBeenCalled();
 		} finally {

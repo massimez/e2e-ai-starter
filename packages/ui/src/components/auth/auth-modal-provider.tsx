@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent } from "../dialog";
+import { AuthFeedbackContext } from "./auth-feedback";
 import {
 	type AuthModalProviderProps,
 	getLocaleTranslations,
@@ -23,6 +24,101 @@ export type {
 	AuthModalClient,
 	AuthModalProviderProps,
 } from "./auth-modal-types";
+
+function createAuthViewRenderer({
+	captchaSlot,
+	googleAuthEnabled,
+	handleSendResetCode,
+	handleSignIn,
+	handleSignUp,
+	handleSocialLogin,
+	otpProps,
+	resetPasswordProps,
+	setView,
+	translations,
+	twoFactorProps,
+	view,
+}: {
+	captchaSlot: React.JSX.Element | null;
+	googleAuthEnabled: boolean;
+	handleSendResetCode: (email: string) => Promise<void>;
+	handleSignIn: ReturnType<typeof useAuthModalActions>["handleSignIn"];
+	handleSignUp: ReturnType<typeof useAuthModalActions>["handleSignUp"];
+	handleSocialLogin: (provider: string) => Promise<void>;
+	otpProps: ReturnType<typeof useAuthModalActions>["otpProps"];
+	resetPasswordProps: ReturnType<
+		typeof useAuthModalActions
+	>["resetPasswordProps"];
+	setView: React.Dispatch<React.SetStateAction<ViewType>>;
+	translations: ReturnType<typeof getLocaleTranslations>;
+	twoFactorProps: ReturnType<typeof useAuthModalActions>["twoFactorProps"];
+	view: ViewType;
+}) {
+	const renderActiveView = () => {
+		const socialHandler = googleAuthEnabled ? handleSocialLogin : undefined;
+		switch (view) {
+			case "signUp":
+				return (
+					<SignUp
+						captchaSlot={captchaSlot}
+						onClickCreateAccount={handleSignUp}
+						onClickSignIn={() => setView("signIn")}
+						onSocialLoginClick={socialHandler}
+						translations={translations.signUp}
+					/>
+				);
+			case "forgetPassword":
+				return (
+					<ForgetPassword
+						captchaSlot={captchaSlot}
+						openSignIn={() => setView("signIn")}
+						sentResetCode={handleSendResetCode}
+						translations={translations.forgetPassword}
+					/>
+				);
+			case "resetPasswordOtp":
+				if (resetPasswordProps) {
+					return (
+						<ResetPasswordOtp
+							{...resetPasswordProps}
+							captchaSlot={captchaSlot}
+						/>
+					);
+				}
+				return (
+					<ForgetPassword
+						captchaSlot={captchaSlot}
+						openSignIn={() => setView("signIn")}
+						sentResetCode={handleSendResetCode}
+						translations={translations.forgetPassword}
+					/>
+				);
+			case "verificationOtp":
+				if (otpProps) {
+					return <OtpVerification {...otpProps} captchaSlot={captchaSlot} />;
+				}
+				break;
+			case "twoFactorOtp":
+				if (twoFactorProps) {
+					return <TwoFactorChallenge {...twoFactorProps} />;
+				}
+				break;
+			default:
+				break;
+		}
+		return (
+			<SignIn
+				captchaSlot={captchaSlot}
+				onForgetPasswordClick={async () => setView("forgetPassword")}
+				onLoginClick={handleSignIn}
+				onSignUpClick={async () => setView("signUp")}
+				onSocialLoginClick={socialHandler}
+				translations={translations.signIn}
+			/>
+		);
+	};
+	return { renderActiveView };
+}
 
 export function AuthModalProvider({
 	open,
@@ -119,90 +215,46 @@ export function AuthModalProvider({
 			/>
 		) : null;
 
-	const renderActiveView = () => {
-		const socialHandler = googleAuthEnabled ? handleSocialLogin : undefined;
-		switch (view) {
-			case "signUp":
-				return (
-					<SignUp
-						captchaSlot={captchaSlot}
-						onClickCreateAccount={handleSignUp}
-						onClickSignIn={() => setView("signIn")}
-						onSocialLoginClick={socialHandler}
-						translations={translations.signUp}
-					/>
-				);
-			case "forgetPassword":
-				return (
-					<ForgetPassword
-						captchaSlot={captchaSlot}
-						openSignIn={() => setView("signIn")}
-						sentResetCode={handleSendResetCode}
-						translations={translations.forgetPassword}
-					/>
-				);
-			case "resetPasswordOtp":
-				if (resetPasswordProps) {
-					return (
-						<ResetPasswordOtp
-							{...resetPasswordProps}
-							captchaSlot={captchaSlot}
-						/>
-					);
-				}
-				return (
-					<ForgetPassword
-						captchaSlot={captchaSlot}
-						openSignIn={() => setView("signIn")}
-						sentResetCode={handleSendResetCode}
-						translations={translations.forgetPassword}
-					/>
-				);
-			case "verificationOtp":
-				if (otpProps) {
-					return <OtpVerification {...otpProps} captchaSlot={captchaSlot} />;
-				}
-				break;
-			case "twoFactorOtp":
-				if (twoFactorProps) {
-					return <TwoFactorChallenge {...twoFactorProps} />;
-				}
-				break;
-			default:
-				break;
-		}
-		return (
-			<SignIn
-				captchaSlot={captchaSlot}
-				onForgetPasswordClick={async () => setView("forgetPassword")}
-				onLoginClick={handleSignIn}
-				onSignUpClick={async () => setView("signUp")}
-				onSocialLoginClick={socialHandler}
-				translations={translations.signIn}
-			/>
-		);
-	};
+	const { renderActiveView } = createAuthViewRenderer({
+		captchaSlot,
+		googleAuthEnabled,
+		handleSendResetCode,
+		handleSignIn,
+		handleSignUp,
+		handleSocialLogin,
+		otpProps,
+		resetPasswordProps,
+		setView,
+		translations,
+		twoFactorProps,
+		view,
+	});
 
 	return (
-		<Dialog onOpenChange={handleOpenChange} open={open}>
-			<DialogContent className="flex h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:h-auto sm:w-full sm:max-w-125 sm:rounded-lg sm:p-8">
-				{/* Back Button - Only on mobile */}
-				<button
-					aria-label="Go back"
-					className="hover:bg-accent focus-visible:ring-ring absolute inset-s-3 top-3 z-10 inline-flex size-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden sm:hidden"
-					onClick={handleBack}
-					type="button"
+		<AuthFeedbackContext value={translations.feedback}>
+			<Dialog onOpenChange={handleOpenChange} open={open}>
+				<DialogContent
+					className="flex h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:h-auto sm:w-full sm:max-w-125 sm:rounded-lg sm:p-8"
+					closeLabel={translations.feedback.close}
 				>
-					<ArrowLeft aria-hidden="true" className="h-5 w-5 rtl:rotate-180" />
-				</button>
+					{/* Back Button - Only on mobile */}
+					<button
+						aria-label={translations.feedback.back}
+						className="hover:bg-accent focus-visible:ring-ring absolute inset-s-3 top-3 z-10 inline-flex size-11 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden sm:hidden"
+						onClick={handleBack}
+						type="button"
+					>
+						<ArrowLeft aria-hidden="true" className="h-5 w-5 rtl:rotate-180" />
+					</button>
 
-				{/* Content Container with scroll on mobile */}
-				<div className="flex flex-1 items-center justify-center overflow-y-auto p-6 sm:block sm:overflow-visible sm:p-0">
-					<div className="w-full max-w-md sm:max-w-none">
-						{renderActiveView()}
+					{/* Content Container with scroll on mobile */}
+					<div className="flex flex-1 items-center justify-center overflow-y-auto p-6 sm:block sm:overflow-visible sm:p-0">
+						<div className="w-full max-w-md sm:max-w-none">
+							{renderActiveView()}
+						</div>
 					</div>
-				</div>
-			</DialogContent>
-		</Dialog>
+				</DialogContent>
+			</Dialog>
+		</AuthFeedbackContext>
 	);
 }

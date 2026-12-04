@@ -60,18 +60,46 @@ export async function extractErrorMessage(
 	}
 }
 
+const INTERNAL_REDIRECT_ORIGIN = "https://internal.invalid";
+const SLUG_NON_ALNUM_PATTERN = /[^a-z0-9]+/gu;
+const SLUG_EDGE_HYPHENS_PATTERN = /^-+|-+$/gu;
+
+function hasAsciiControlChar(value: string): boolean {
+	for (let i = 0; i < value.length; i += 1) {
+		const code = value.charCodeAt(i);
+		if (code <= 0x1f || code === 0x7f) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /**
  * Accepts only same-site app-relative paths (starting with `/` and not `//`).
- * Rejects protocol-relative URLs and external hosts to prevent open redirects.
+ * Rejects protocol-relative URLs, backslashes, control chars, and external hosts
+ * to prevent open redirects.
  */
 export function sanitizeInternalRedirect(rawUrl: unknown): string | undefined {
 	if (typeof rawUrl !== "string") {
 		return undefined;
 	}
-	if (rawUrl.startsWith("/") && !rawUrl.startsWith("//")) {
-		return rawUrl;
+	if (
+		!rawUrl.startsWith("/") ||
+		rawUrl.startsWith("//") ||
+		rawUrl.includes("\\") ||
+		hasAsciiControlChar(rawUrl)
+	) {
+		return undefined;
 	}
-	return undefined;
+	try {
+		const parsed = new URL(rawUrl, INTERNAL_REDIRECT_ORIGIN);
+		if (parsed.origin !== INTERNAL_REDIRECT_ORIGIN) {
+			return undefined;
+		}
+		return rawUrl;
+	} catch {
+		return undefined;
+	}
 }
 
 /**
@@ -88,7 +116,11 @@ export function sanitizeSameOriginPath(rawUrl: unknown): string | null {
 	try {
 		const parsed = new URL(rawUrl, window.location.origin);
 		if (parsed.origin === window.location.origin) {
-			return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+			return (
+				sanitizeInternalRedirect(
+					`${parsed.pathname}${parsed.search}${parsed.hash}`
+				) ?? null
+			);
 		}
 	} catch {
 		return null;
@@ -117,6 +149,6 @@ export function sanitizeSlug(raw: string): string {
 	return raw
 		.trim()
 		.toLowerCase()
-		.replace(/[^a-z0-9]+/gu, "-")
-		.replace(/^-+|-+$/gu, "");
+		.replace(SLUG_NON_ALNUM_PATTERN, "-")
+		.replace(SLUG_EDGE_HYPHENS_PATTERN, "");
 }

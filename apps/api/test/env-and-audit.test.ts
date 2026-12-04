@@ -37,6 +37,12 @@ describe("API environment validation", () => {
 		expect(parsed.TRUSTED_PROXY_CIDRS_LIST).toEqual([]);
 	});
 
+	test("rejects a Redis URL without a hostname", () => {
+		expect(() => parseApiEnv({ REDIS_URL: "redis://" })).toThrow(
+			"Invalid API environment variables"
+		);
+	});
+
 	test("normalizes blank .env.example AI provider key placeholders to undefined", () => {
 		const parsed = parseApiEnv({
 			ANTHROPIC_API_KEY: "",
@@ -454,19 +460,15 @@ describe("audit path detection and access audit middleware", () => {
 });
 
 describe("errors and fallback counter", () => {
-	test("allows production startup with QUEUE_DRIVER=inline without Redis", () => {
-		const parsed = parseApiEnv({
-			BETTER_AUTH_SECRET: "production_secret_with_at_least_32_characters_total",
-			BETTER_AUTH_URL: "https://api.example.com",
-			CORS_ORIGIN: "https://app.example.com",
-			DATABASE_SSL: "true",
-			DATABASE_URL: "postgresql://user:pass@db.internal:5432/app",
-			NODE_ENV: "production",
-			QUEUE_DRIVER: "inline",
-			S3_ACCESS_KEY_ID: "prod-access-key",
-			S3_SECRET_ACCESS_KEY: "prod-secret-key",
-		});
-		expect(parsed.QUEUE_DRIVER).toBe("inline");
+	test("requires a Redis queue in production and allows inline in development", () => {
+		expect(() =>
+			parseApiEnv({ ...VALID_PROD_ENV, QUEUE_DRIVER: "inline" })
+		).toThrow("Invalid API environment variables");
+		expect(() => parseApiEnv({ ...VALID_PROD_ENV, REDIS_URL: "" })).toThrow(
+			"Invalid API environment variables"
+		);
+		expect(parseApiEnv(VALID_PROD_ENV).QUEUE_DRIVER).toBe("redis");
+		expect(parseApiEnv({ QUEUE_DRIVER: "inline" }).QUEUE_DRIVER).toBe("inline");
 	});
 
 	test("isPgErrorCode matches direct and wrapped Postgres error codes", () => {

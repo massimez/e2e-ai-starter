@@ -2,7 +2,6 @@
 
 import { useChat } from "@ai-sdk/react";
 import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
 import {
 	Card,
 	CardContent,
@@ -10,14 +9,8 @@ import {
 	CardTitle,
 } from "@workspace/ui/components/card";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import {
-	AlertCircle,
-	Bot,
-	Loader2,
-	Send,
-	Sparkles,
-	Square,
-} from "lucide-react";
+import { AlertCircle, Bot } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import {
 	type FormEvent,
 	type KeyboardEvent,
@@ -27,18 +20,9 @@ import {
 	useState,
 } from "react";
 import { parseApiResponse } from "@/lib/api-client";
-import {
-	buildKeyedMessageParts,
-	ChatMessagePart,
-	getStreamingAssistantStatus,
-	hasVisibleMessageContent,
-} from "./ai-chat-message-list";
-
-const STARTER_PROMPTS = [
-	"What is my workspace role and current storage usage?",
-	"List the members and roles in this workspace.",
-	"Search committed files and indexed knowledge in our workspace.",
-] as const;
+import { ChatComposer, ChatMessageHistory } from "./ai-chat-conversation-view";
+import type { ChatMessagePartLabels } from "./ai-chat-message-list";
+import type { WorkspaceCitationsLabels } from "./ai-chat-sources";
 
 function sanitizeLatestUserMessage(messages: UIMessage[]) {
 	for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -87,6 +71,9 @@ function AssistantConfigNotice({
 	providerLabel: string;
 	statusError: string | null;
 }) {
+	const t = useTranslations("Ai.chat.config");
+	const locale = useLocale();
+
 	if (statusError) {
 		return (
 			<div
@@ -95,7 +82,7 @@ function AssistantConfigNotice({
 			>
 				<AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
 				<div className="space-y-0.5">
-					<p className="font-medium">Could not verify AI assistant status</p>
+					<p className="font-medium">{t("statusErrorTitle")}</p>
 					<p className="wrap-break-word">{statusError}</p>
 				</div>
 			</div>
@@ -105,6 +92,13 @@ function AssistantConfigNotice({
 	if (isStatusPending || isConfigured) {
 		return null;
 	}
+
+	const formattedEnvVars =
+		apiKeyEnvVars.length > 0
+			? new Intl.ListFormat(locale, { type: "disjunction" }).format(
+					apiKeyEnvVars
+				)
+			: "";
 
 	return (
 		<div
@@ -117,93 +111,43 @@ function AssistantConfigNotice({
 			/>
 			<div className="space-y-1">
 				<p className="text-foreground font-medium">
-					{providerLabel} API key not configured
+					{t("notConfiguredTitle", { provider: providerLabel })}
 				</p>
 				<p className="text-muted-foreground leading-relaxed">
-					Set{" "}
-					{apiKeyEnvVars.length > 0 ? (
-						<code className="font-mono">{apiKeyEnvVars.join(" or ")}</code>
-					) : (
-						"the provider API key"
-					)}{" "}
-					in your root <code className="font-mono">.env</code> file (or change{" "}
-					<code className="font-mono">MASTRA_DEFAULT_MODEL</code>) and restart
-					the API service to enable live chat responses.
+					{apiKeyEnvVars.length > 0
+						? t.rich("notConfiguredBodyWithVars", {
+								env: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								envVars: formattedEnvVars,
+								file: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								modelVar: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+							})
+						: t.rich("notConfiguredBodyGeneric", {
+								file: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								modelVar: (chunks) => (
+									<code className="font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+							})}
 				</p>
 			</div>
 		</div>
-	);
-}
-
-function StreamingStatusIndicator({
-	className,
-	label,
-}: {
-	className?: string;
-	label: string;
-}) {
-	return (
-		<div
-			className={`text-muted-foreground flex items-center gap-2 ${className ?? ""}`}
-		>
-			<Loader2
-				aria-hidden="true"
-				className="text-primary h-3.5 w-3.5 shrink-0 animate-spin"
-			/>
-			<span>{label}</span>
-		</div>
-	);
-}
-
-function ChatMessageItem({
-	isActiveStream,
-	message,
-}: {
-	isActiveStream: boolean;
-	message: UIMessage;
-}) {
-	const isUser = message.role === "user";
-	if (!(isActiveStream || isUser || hasVisibleMessageContent(message))) {
-		return null;
-	}
-	const streamingStatus =
-		isActiveStream && !isUser ? getStreamingAssistantStatus(message) : null;
-
-	return (
-		<li
-			className={`flex flex-col gap-1.5 ${isUser ? "items-end" : "items-start"}`}
-		>
-			<span className="text-muted-foreground px-1 text-[11px] font-medium">
-				{isUser ? "You" : "Workspace Assistant"}
-			</span>
-			<div
-				aria-busy={isActiveStream && !isUser ? true : undefined}
-				className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-					isUser
-						? "bg-primary text-primary-foreground"
-						: "border-border/70 bg-muted/40 text-foreground border"
-				}`}
-			>
-				{buildKeyedMessageParts(message).map(({ key, part }) => (
-					<ChatMessagePart
-						isUser={isUser}
-						key={key}
-						part={part}
-						partKey={key}
-					/>
-				))}
-				{streamingStatus ? (
-					<StreamingStatusIndicator
-						className="mt-1.5 text-xs"
-						label={
-							streamingStatus === "thinking"
-								? "Thinking..."
-								: "Generating response..."
-						}
-					/>
-				) : null}
-			</div>
-		</li>
 	);
 }
 
@@ -213,6 +157,7 @@ export interface AiChatSessionPaneProps {
 	agentId: string;
 	apiKeyEnvVars: string[];
 	canExecuteAi: boolean;
+	canReadStorage: boolean;
 	initialMessages: UIMessage[];
 	isConfigured: boolean;
 	isImpersonated?: boolean;
@@ -227,33 +172,105 @@ export interface AiChatSessionPaneProps {
 	threadId: string | null;
 }
 
-export function AiChatSessionPane({
+function useChatScroll({
+	initialMessages,
+	isNearBottomRef,
+	isStreaming,
+	lastSyncedAtRef,
+	messages,
+	messagesScrollRef,
+	scrollBottomRef,
+	setMessages,
+	threadDetailUpdatedAt,
+}: {
+	initialMessages: UIMessage[];
+	isNearBottomRef: React.RefObject<boolean>;
+	isStreaming: boolean;
+	lastSyncedAtRef: React.RefObject<number>;
+	messages: UIMessage[];
+	messagesScrollRef: React.RefObject<HTMLDivElement | null>;
+	scrollBottomRef: React.RefObject<HTMLDivElement | null>;
+	setMessages: ReturnType<typeof useChat<UIMessage>>["setMessages"];
+	threadDetailUpdatedAt: number;
+}) {
+	useEffect(() => {
+		if (
+			isStreaming ||
+			threadDetailUpdatedAt <= 0 ||
+			threadDetailUpdatedAt === lastSyncedAtRef.current
+		) {
+			return;
+		}
+		lastSyncedAtRef.current = threadDetailUpdatedAt;
+		setMessages(initialMessages);
+	}, [
+		initialMessages,
+		isStreaming,
+		lastSyncedAtRef,
+		setMessages,
+		threadDetailUpdatedAt,
+	]);
+
+	useEffect(() => {
+		if ((messages.length === 0 && !isStreaming) || !isNearBottomRef.current) {
+			return;
+		}
+		const target = scrollBottomRef.current;
+		if (!target) {
+			return;
+		}
+		const prefersReduced =
+			typeof window !== "undefined" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		target.scrollIntoView({
+			behavior: isStreaming || prefersReduced ? "auto" : "smooth",
+			block: "end",
+		});
+	}, [isNearBottomRef, isStreaming, messages, scrollBottomRef]);
+
+	const handleMessagesScroll = () => {
+		const container = messagesScrollRef.current;
+		if (!container) {
+			return;
+		}
+		const distanceToBottom =
+			container.scrollHeight - container.scrollTop - container.clientHeight;
+		isNearBottomRef.current = distanceToBottom < 80;
+	};
+	return { handleMessagesScroll };
+}
+
+function useAiChatConversation({
 	activeOrgId,
-	activeOrgName,
 	agentId,
-	apiKeyEnvVars,
 	canExecuteAi,
 	initialMessages,
+	input,
 	isConfigured,
-	isImpersonated = false,
+	isImpersonated,
 	isRoleResolved,
-	isStatusPending,
 	modelId,
 	onConversationFinished,
 	onThreadTitleGenerated,
-	providerLabel,
-	statusError,
-	threadDetailUpdatedAt,
+	setLiveAnnouncement,
+	t,
 	threadId,
-}: AiChatSessionPaneProps) {
-	const [input, setInput] = useState("");
-	const [liveAnnouncement, setLiveAnnouncement] = useState("");
-	const isNearBottomRef = useRef<boolean>(true);
-	const lastSyncedAtRef = useRef(0);
-	const messagesScrollRef = useRef<HTMLDivElement | null>(null);
-	const scrollBottomRef = useRef<HTMLDivElement | null>(null);
-	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
+}: {
+	activeOrgId: string | undefined;
+	agentId: string;
+	canExecuteAi: boolean;
+	initialMessages: UIMessage[];
+	input: string;
+	isConfigured: boolean;
+	isImpersonated: boolean;
+	isRoleResolved: boolean;
+	modelId: string | undefined;
+	onConversationFinished: () => void;
+	onThreadTitleGenerated: () => void;
+	setLiveAnnouncement: React.Dispatch<React.SetStateAction<string>>;
+	t: ReturnType<typeof useTranslations<"Ai.chat">>;
+	threadId: string | null;
+}) {
 	const transport = useMemo(
 		() =>
 			new DefaultChatTransport<UIMessage>({
@@ -300,14 +317,14 @@ export function AiChatSessionPane({
 				}
 			},
 			onError: (err) => {
-				setLiveAnnouncement(`Assistant request failed: ${err.message}`);
+				setLiveAnnouncement(
+					t("live.requestFailedDetail", { message: err.message })
+				);
 			},
 			onFinish: ({ isAbort, isDisconnect, isError }) => {
 				if (!(isError || isDisconnect)) {
 					setLiveAnnouncement(
-						isAbort
-							? "Assistant response stopped."
-							: "Assistant response complete."
+						isAbort ? t("live.responseStopped") : t("live.responseComplete")
 					);
 				}
 				onConversationFinished();
@@ -322,46 +339,82 @@ export function AiChatSessionPane({
 		(isRoleResolved && !canExecuteAi);
 	const canSubmit =
 		!(isInputDisabled || isStreaming) && input.trim().length > 0;
-
-	useEffect(() => {
-		if (
-			isStreaming ||
-			threadDetailUpdatedAt <= 0 ||
-			threadDetailUpdatedAt === lastSyncedAtRef.current
-		) {
-			return;
-		}
-		lastSyncedAtRef.current = threadDetailUpdatedAt;
-		setMessages(initialMessages);
-	}, [initialMessages, isStreaming, setMessages, threadDetailUpdatedAt]);
-
-	useEffect(() => {
-		if ((messages.length === 0 && !isStreaming) || !isNearBottomRef.current) {
-			return;
-		}
-		const target = scrollBottomRef.current;
-		if (!target) {
-			return;
-		}
-		const prefersReduced =
-			typeof window !== "undefined" &&
-			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		target.scrollIntoView({
-			behavior: isStreaming || prefersReduced ? "auto" : "smooth",
-			block: "end",
-		});
-	}, [isStreaming, messages]);
-
-	const handleMessagesScroll = () => {
-		const container = messagesScrollRef.current;
-		if (!container) {
-			return;
-		}
-		const distanceToBottom =
-			container.scrollHeight - container.scrollTop - container.clientHeight;
-		isNearBottomRef.current = distanceToBottom < 80;
+	return {
+		canSubmit,
+		error,
+		isInputDisabled,
+		isStreaming,
+		messages,
+		sendMessage,
+		setMessages,
+		stop,
 	};
+}
 
+function useChatContentLabels({
+	t,
+}: {
+	t: ReturnType<typeof useTranslations<"Ai.chat">>;
+}) {
+	const messagePartLabels = useMemo<ChatMessagePartLabels>(
+		() => ({
+			input: t("tools.input"),
+			output: t("tools.output"),
+			reasoning: t("tools.reasoning"),
+			reasoningStreaming: t("tools.reasoningStreaming"),
+			toolLabels: {
+				"get-workspace-context": t("tools.names.getWorkspaceContext"),
+				"list-workspace-members": t("tools.names.listWorkspaceMembers"),
+				"read-document-section": t("tools.names.readDocumentSection"),
+				"search-workspace-files": t("tools.names.searchWorkspaceFiles"),
+				"search-workspace-knowledge": t("tools.names.searchWorkspaceKnowledge"),
+				workspaceContextTool: t("tools.names.getWorkspaceContext"),
+				workspaceDocumentSectionTool: t("tools.names.readDocumentSection"),
+				workspaceFilesTool: t("tools.names.searchWorkspaceFiles"),
+				workspaceKnowledgeTool: t("tools.names.searchWorkspaceKnowledge"),
+				workspaceMembersTool: t("tools.names.listWorkspaceMembers"),
+			},
+			toolStateLabels: {
+				"approval-requested": t("tools.states.approvalRequested"),
+				"approval-responded": t("tools.states.approvalResponded"),
+				"input-available": t("tools.states.inputAvailable"),
+				"input-streaming": t("tools.states.inputStreaming"),
+				"output-available": t("tools.states.outputAvailable"),
+				"output-denied": t("tools.states.outputDenied"),
+				"output-error": t("tools.states.outputError"),
+			},
+		}),
+		[t]
+	);
+
+	const citationLabels = useMemo<WorkspaceCitationsLabels>(
+		() => ({
+			formatPage: (page) => t("sources.page", { page }),
+			formatPageRange: (start, end) => t("sources.pageRange", { end, start }),
+			formatSummary: (count) => t("sources.summary", { count }),
+		}),
+		[t]
+	);
+	return { citationLabels, messagePartLabels };
+}
+
+function createChatComposerHandlers({
+	canSubmit,
+	input,
+	isNearBottomRef,
+	sendMessage,
+	setInput,
+	setLiveAnnouncement,
+	t,
+}: {
+	canSubmit: boolean;
+	input: string;
+	isNearBottomRef: React.RefObject<boolean>;
+	sendMessage: ReturnType<typeof useChat<UIMessage>>["sendMessage"];
+	setInput: React.Dispatch<React.SetStateAction<string>>;
+	setLiveAnnouncement: React.Dispatch<React.SetStateAction<string>>;
+	t: ReturnType<typeof useTranslations<"Ai.chat">>;
+}) {
 	const handleSubmitPrompt = async () => {
 		if (!canSubmit) {
 			return;
@@ -369,15 +422,13 @@ export function AiChatSessionPane({
 		isNearBottomRef.current = true;
 		const text = input.trim();
 		setInput("");
-		setLiveAnnouncement("Assistant responding.");
+		setLiveAnnouncement(t("live.responding"));
 		try {
 			await sendMessage({ text });
 		} catch (sendError) {
 			setInput((current) => current || text);
 			setLiveAnnouncement(
-				sendError instanceof Error
-					? sendError.message
-					: "Assistant request failed."
+				sendError instanceof Error ? sendError.message : t("live.requestFailed")
 			);
 		}
 	};
@@ -400,6 +451,88 @@ export function AiChatSessionPane({
 			}
 		}
 	};
+	return { handleFormSubmit, handleTextareaKeyDown };
+}
+
+export function AiChatSessionPane({
+	activeOrgId,
+	activeOrgName,
+	agentId,
+	apiKeyEnvVars,
+	canExecuteAi,
+	canReadStorage,
+	initialMessages,
+	isConfigured,
+	isImpersonated = false,
+	isRoleResolved,
+	isStatusPending,
+	modelId,
+	onConversationFinished,
+	onThreadTitleGenerated,
+	providerLabel,
+	statusError,
+	threadDetailUpdatedAt,
+	threadId,
+}: AiChatSessionPaneProps) {
+	const t = useTranslations("Ai.chat");
+	const [input, setInput] = useState("");
+	const [liveAnnouncement, setLiveAnnouncement] = useState("");
+	const isNearBottomRef = useRef<boolean>(true);
+	const lastSyncedAtRef = useRef(0);
+	const messagesScrollRef = useRef<HTMLDivElement | null>(null);
+	const scrollBottomRef = useRef<HTMLDivElement | null>(null);
+	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+	const { citationLabels, messagePartLabels } = useChatContentLabels({ t });
+
+	const {
+		canSubmit,
+		error,
+		isInputDisabled,
+		isStreaming,
+		messages,
+		sendMessage,
+		setMessages,
+		stop,
+	} = useAiChatConversation({
+		activeOrgId,
+		agentId,
+		canExecuteAi,
+		initialMessages,
+		input,
+		isConfigured,
+		isImpersonated,
+		isRoleResolved,
+		modelId,
+		onConversationFinished,
+		onThreadTitleGenerated,
+		setLiveAnnouncement,
+		t,
+		threadId,
+	});
+
+	const { handleMessagesScroll } = useChatScroll({
+		initialMessages,
+		isNearBottomRef,
+		isStreaming,
+		lastSyncedAtRef,
+		messages,
+		messagesScrollRef,
+		scrollBottomRef,
+		setMessages,
+		threadDetailUpdatedAt,
+	});
+
+	const { handleFormSubmit, handleTextareaKeyDown } =
+		createChatComposerHandlers({
+			canSubmit,
+			input,
+			isNearBottomRef,
+			sendMessage,
+			setInput,
+			setLiveAnnouncement,
+			t,
+		});
 
 	return (
 		<Card className="border-border/60 bg-card/80 flex h-[calc(100dvh-14rem)] max-h-192 min-h-120 flex-col gap-0 overflow-hidden py-0 shadow-xs backdrop-blur-xs">
@@ -409,19 +542,19 @@ export function AiChatSessionPane({
 						<Bot aria-hidden="true" className="text-primary h-4 w-4 shrink-0" />
 						<span className="truncate">
 							{activeOrgName
-								? `${activeOrgName} Assistant`
-								: "Workspace Assistant"}
+								? t("orgAssistantTitle", { organization: activeOrgName })
+								: t("defaultAssistantTitle")}
 						</span>
 					</CardTitle>
 				</div>
 				<div className="flex items-center gap-2">
 					{isStreaming ? (
 						<Badge appearance="light" size="sm" variant="info">
-							Streaming
+							{t("badgeStreaming")}
 						</Badge>
 					) : (
 						<Badge appearance="light" size="sm" variant="secondary">
-							Ready
+							{t("badgeReady")}
 						</Badge>
 					)}
 				</div>
@@ -451,8 +584,8 @@ export function AiChatSessionPane({
 						/>
 						<p className="text-muted-foreground leading-relaxed">
 							{isImpersonated
-								? "AI chat and workspace mutations are disabled during impersonation sessions."
-								: "Your current workspace role has read-only AI access. Ask an admin to grant member or higher access to send prompts."}
+								? t("impersonationDisabled")
+								: t("readOnlyAccess")}
 						</p>
 					</div>
 				) : null}
@@ -466,122 +599,34 @@ export function AiChatSessionPane({
 					</p>
 				) : null}
 
-				<div
-					className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-5"
-					onScroll={handleMessagesScroll}
-					ref={messagesScrollRef}
-				>
-					{messages.length === 0 ? (
-						<div className="flex h-full min-h-64 flex-col items-center justify-center gap-5 py-6 text-center">
-							<div className="bg-primary/10 text-primary flex h-12 w-12 items-center justify-center rounded-2xl">
-								<Sparkles aria-hidden="true" className="h-6 w-6" />
-							</div>
-							<div className="max-w-md space-y-1.5">
-								<h2 className="text-foreground text-base font-semibold">
-									Ask about your active workspace
-								</h2>
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									Conversations stay scoped to your active workspace and can
-									search saved files, RAG documents, members, and earlier
-									messages.
-								</p>
-							</div>
-							<div className="flex max-w-xl flex-wrap items-center justify-center gap-2">
-								{STARTER_PROMPTS.map((prompt) => (
-									<Button
-										disabled={isInputDisabled || isStreaming}
-										key={prompt}
-										onClick={() => {
-											setInput(prompt);
-											textareaRef.current?.focus();
-										}}
-										size="sm"
-										type="button"
-										variant="outline"
-									>
-										{prompt}
-									</Button>
-								))}
-							</div>
-						</div>
-					) : (
-						<ul aria-label="Conversation messages" className="space-y-4">
-							{messages.map((message, index) => (
-								<ChatMessageItem
-									isActiveStream={isStreaming && index === messages.length - 1}
-									key={message.id}
-									message={message}
-								/>
-							))}
-							{isStreaming && messages.at(-1)?.role !== "assistant" ? (
-								<li className="flex flex-col items-start gap-1.5">
-									<span className="text-muted-foreground px-1 text-[11px] font-medium">
-										Workspace Assistant
-									</span>
-									<div
-										aria-busy="true"
-										className="border-border/70 bg-muted/40 inline-flex rounded-2xl border px-4 py-2.5 text-sm"
-									>
-										<StreamingStatusIndicator label="Thinking..." />
-									</div>
-								</li>
-							) : null}
-						</ul>
-					)}
-					<div ref={scrollBottomRef} />
-				</div>
+				<ChatMessageHistory
+					activeOrgId={activeOrgId}
+					canReadStorage={canReadStorage}
+					citationLabels={citationLabels}
+					handleMessagesScroll={handleMessagesScroll}
+					isInputDisabled={isInputDisabled}
+					isStreaming={isStreaming}
+					messagePartLabels={messagePartLabels}
+					messages={messages}
+					messagesScrollRef={messagesScrollRef}
+					scrollBottomRef={scrollBottomRef}
+					setInput={setInput}
+					t={t}
+					textareaRef={textareaRef}
+				/>
 
-				<form
-					className="border-border/60 bg-background/60 border-t px-5 py-4"
-					onSubmit={handleFormSubmit}
-				>
-					<label className="sr-only" htmlFor="ai-prompt-input">
-						Message Workspace Assistant
-					</label>
-					<div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
-						<div className="flex-1 space-y-1.5">
-							<textarea
-								aria-describedby="ai-prompt-hint"
-								className="border-input bg-background placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex min-h-14 w-full resize-y rounded-lg border px-3.5 py-2.5 text-sm shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-60"
-								disabled={isInputDisabled}
-								id="ai-prompt-input"
-								onChange={(event) => setInput(event.target.value)}
-								onKeyDown={handleTextareaKeyDown}
-								placeholder="Ask about workspace quota, members, or indexed files..."
-								ref={textareaRef}
-								rows={2}
-								value={input}
-							/>
-							<p
-								className="text-muted-foreground text-[11px]"
-								id="ai-prompt-hint"
-							>
-								Press Enter to send, Shift + Enter for a new line.
-							</p>
-						</div>
-
-						<div className="flex shrink-0 items-center justify-end gap-2 sm:pb-5">
-							{isStreaming ? (
-								<Button
-									onClick={() => {
-										void stop();
-									}}
-									size="md"
-									type="button"
-									variant="outline"
-								>
-									<Square aria-hidden="true" className="h-3.5 w-3.5" />
-									Stop
-								</Button>
-							) : (
-								<Button disabled={!canSubmit} size="md" type="submit">
-									<Send aria-hidden="true" className="h-4 w-4" />
-									Send
-								</Button>
-							)}
-						</div>
-					</div>
-				</form>
+				<ChatComposer
+					canSubmit={canSubmit}
+					handleFormSubmit={handleFormSubmit}
+					handleTextareaKeyDown={handleTextareaKeyDown}
+					input={input}
+					isInputDisabled={isInputDisabled}
+					isStreaming={isStreaming}
+					setInput={setInput}
+					stop={stop}
+					t={t}
+					textareaRef={textareaRef}
+				/>
 			</CardContent>
 		</Card>
 	);

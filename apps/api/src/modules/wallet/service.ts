@@ -270,201 +270,216 @@ export async function clawbackCreditsInTx(
 	return { applied: true, clawedBack, entryId: inserted.id, shortfall };
 }
 
-export function createWalletService(database: Database = db) {
+async function getAiChargeStatus(
+	database: Database,
+	params: {
+		actorId: string;
+		operationId: string;
+		organizationId: string;
+	}
+) {
+	const [charge] = await database
+		.select({
+			requestId: walletEntry.requestId,
+			reversalEntryId: reversalEntry.id,
+		})
+		.from(walletEntry)
+		.leftJoin(reversalEntry, reversalJoinCondition())
+		.where(
+			and(
+				eq(walletEntry.organizationId, params.organizationId),
+				eq(walletEntry.kind, "workspace_brief"),
+				lt(walletEntry.delta, 0),
+				eq(
+					walletEntry.operationKey,
+					SPEND_OPERATION_PREFIX + params.operationId
+				),
+				eq(walletEntry.actorId, params.actorId)
+			)
+		)
+		.limit(1);
+	if (!charge) {
+		return { requestId: null, status: "not_recorded" } as const;
+	}
 	return {
-		async getAiChargeStatus(params: {
-			actorId: string;
-			operationId: string;
-			organizationId: string;
-		}) {
-			const [charge] = await database
-				.select({
-					requestId: walletEntry.requestId,
-					reversalEntryId: reversalEntry.id,
-				})
-				.from(walletEntry)
-				.leftJoin(reversalEntry, reversalJoinCondition())
-				.where(
-					and(
-						eq(walletEntry.organizationId, params.organizationId),
-						eq(walletEntry.kind, "workspace_brief"),
-						lt(walletEntry.delta, 0),
-						eq(
-							walletEntry.operationKey,
-							SPEND_OPERATION_PREFIX + params.operationId
-						),
-						eq(walletEntry.actorId, params.actorId)
-					)
-				)
-				.limit(1);
-			if (!charge) {
-				return { requestId: null, status: "not_recorded" } as const;
-			}
-			return {
-				requestId: charge.requestId,
-				status: charge.reversalEntryId ? "reversed" : "charged",
-			} as const;
-		},
+		requestId: charge.requestId,
+		status: charge.reversalEntryId ? "reversed" : "charged",
+	} as const;
+}
 
-		async findChargesByRequestId(organizationId: string, requestId: string) {
-			return await database
+async function findChargesByRequestId(
+	database: Database,
+	organizationId: string,
+	requestId: string
+) {
+	return await database
+		.select({
+			actorEmail: user.email,
+			actorId: walletEntry.actorId,
+			createdAt: walletEntry.createdAt,
+			delta: walletEntry.delta,
+			entryId: walletEntry.id,
+			requestId: walletEntry.requestId,
+			reversalEntryId: reversalEntry.id,
+		})
+		.from(walletEntry)
+		.leftJoin(user, eq(user.id, walletEntry.actorId))
+		.leftJoin(reversalEntry, reversalJoinCondition())
+		.where(
+			and(
+				eq(walletEntry.organizationId, organizationId),
+				eq(walletEntry.kind, "workspace_brief"),
+				lt(walletEntry.delta, 0),
+				eq(walletEntry.requestId, requestId)
+			)
+		)
+		.orderBy(desc(walletEntry.createdAt), desc(walletEntry.id))
+		.limit(50);
+}
+
+async function getWallet(database: Database, organizationId: string) {
+	// One snapshot keeps the balance and recent entries consistent during writes.
+	return await database.transaction(
+		async (tx) => {
+			const [wallet] = await tx
+				.select({ balance: workspaceWallet.balance })
+				.from(organization)
+				.leftJoin(
+					workspaceWallet,
+					eq(workspaceWallet.organizationId, organization.id)
+				)
+				.where(eq(organization.id, organizationId));
+			if (!wallet) {
+				throw new NotFoundError("Organization");
+			}
+			const entries = await tx
 				.select({
-					actorEmail: user.email,
-					actorId: walletEntry.actorId,
 					createdAt: walletEntry.createdAt,
 					delta: walletEntry.delta,
-					entryId: walletEntry.id,
-					requestId: walletEntry.requestId,
-					reversalEntryId: reversalEntry.id,
+					id: walletEntry.id,
+					kind: walletEntry.kind,
 				})
 				.from(walletEntry)
-				.leftJoin(user, eq(user.id, walletEntry.actorId))
-				.leftJoin(reversalEntry, reversalJoinCondition())
-				.where(
-					and(
-						eq(walletEntry.organizationId, organizationId),
-						eq(walletEntry.kind, "workspace_brief"),
-						lt(walletEntry.delta, 0),
-						eq(walletEntry.requestId, requestId)
-					)
-				)
+				.where(eq(walletEntry.organizationId, organizationId))
 				.orderBy(desc(walletEntry.createdAt), desc(walletEntry.id))
-				.limit(50);
+				.limit(20);
+			return {
+				balance: wallet.balance ?? 0,
+				entries,
+				prices: { workspace_brief: WORKSPACE_BRIEF_CREDIT_COST },
+			};
 		},
+		{ accessMode: "read only", isolationLevel: "repeatable read" }
+	);
+}
 
-		async getWallet(organizationId: string) {
-			// One snapshot keeps the balance and recent entries consistent during writes.
-			return await database.transaction(
-				async (tx) => {
-					const [wallet] = await tx
-						.select({ balance: workspaceWallet.balance })
-						.from(organization)
-						.leftJoin(
-							workspaceWallet,
-							eq(workspaceWallet.organizationId, organization.id)
-						)
-						.where(eq(organization.id, organizationId));
-					if (!wallet) {
-						throw new NotFoundError("Organization");
-					}
-					const entries = await tx
-						.select({
-							createdAt: walletEntry.createdAt,
-							delta: walletEntry.delta,
-							id: walletEntry.id,
-							kind: walletEntry.kind,
-						})
-						.from(walletEntry)
-						.where(eq(walletEntry.organizationId, organizationId))
-						.orderBy(desc(walletEntry.createdAt), desc(walletEntry.id))
-						.limit(20);
-					return {
-						balance: wallet.balance ?? 0,
-						entries,
-						prices: { workspace_brief: WORKSPACE_BRIEF_CREDIT_COST },
-					};
-				},
-				{ accessMode: "read only", isolationLevel: "repeatable read" }
-			);
-		},
-
-		async grantCredits(params: {
-			actorId: string;
-			credits: number;
-			operationId: string;
-			organizationId: string;
-			reason: string;
-		}) {
-			try {
-				return await database.transaction((tx) =>
-					postEntryInTx(tx, {
-						actorId: params.actorId,
-						delta: params.credits,
-						kind: "grant",
-						operationKey: `grant:${params.operationId}`,
-						organizationId: params.organizationId,
-						reason: params.reason,
-					})
-				);
-			} catch (error) {
-				if (isPgErrorCode(error, "23503")) {
-					throw new NotFoundError("Organization or grant actor", {
-						cause: error,
-					});
-				}
-				throw error;
-			}
-		},
-
-		async chargeWorkspaceBrief(params: {
-			actorId: string;
-			operationId: string;
-			organizationId: string;
-		}) {
-			const entry = await database.transaction((tx) =>
-				postEntryInTx(tx, {
-					actorId: params.actorId,
-					delta: -WORKSPACE_BRIEF_CREDIT_COST,
-					kind: "workspace_brief",
-					operationKey: SPEND_OPERATION_PREFIX + params.operationId,
-					organizationId: params.organizationId,
-					requestId: params.operationId,
-				})
-			);
-			if (!entry.applied) {
-				throw new ConflictError(
-					"This AI request was already charged or reversed",
-					{
-						code: "AI_REQUEST_ALREADY_CHARGED",
-					}
-				);
-			}
-			return entry.entryId;
-		},
-
-		async reverseCharge(params: {
-			actorId?: string;
-			entryId: string;
-			organizationId: string;
-			reason: string;
-		}) {
-			return await database.transaction(async (tx) => {
-				const wallet = await lockWalletForUpdate(
-					tx,
-					params.organizationId,
-					false
-				);
-				if (!wallet) {
-					throw new NotFoundError("Wallet charge");
-				}
-
-				const [charge] = await tx
-					.select({ delta: walletEntry.delta })
-					.from(walletEntry)
-					.where(
-						and(
-							eq(walletEntry.organizationId, params.organizationId),
-							eq(walletEntry.id, params.entryId),
-							eq(walletEntry.kind, "workspace_brief"),
-							lt(walletEntry.delta, 0)
-						)
-					);
-				if (!charge) {
-					throw new NotFoundError("Wallet charge");
-				}
-
-				const entry = await applyEntryInTx(tx, wallet, {
-					actorId: params.actorId,
-					delta: -charge.delta,
-					kind: "reversal",
-					operationKey:
-						REVERSAL_OPERATION_PREFIX + params.entryId.toLowerCase(),
-					organizationId: params.organizationId,
-					reason: params.reason,
-				});
-				return { ...entry, credits: -charge.delta };
+async function grantCredits(
+	database: Database,
+	params: {
+		actorId: string;
+		credits: number;
+		operationId: string;
+		organizationId: string;
+		reason: string;
+	}
+) {
+	try {
+		return await database.transaction((tx) =>
+			postEntryInTx(tx, {
+				actorId: params.actorId,
+				delta: params.credits,
+				kind: "grant",
+				operationKey: `grant:${params.operationId}`,
+				organizationId: params.organizationId,
+				reason: params.reason,
+			})
+		);
+	} catch (error) {
+		if (isPgErrorCode(error, "23503")) {
+			throw new NotFoundError("Organization or grant actor", {
+				cause: error,
 			});
-		},
+		}
+		throw error;
+	}
+}
+
+async function chargeWorkspaceBrief(
+	database: Database,
+	params: {
+		actorId: string;
+		operationId: string;
+		organizationId: string;
+	}
+) {
+	const entry = await database.transaction((tx) =>
+		postEntryInTx(tx, {
+			actorId: params.actorId,
+			delta: -WORKSPACE_BRIEF_CREDIT_COST,
+			kind: "workspace_brief",
+			operationKey: SPEND_OPERATION_PREFIX + params.operationId,
+			organizationId: params.organizationId,
+			requestId: params.operationId,
+		})
+	);
+	if (!entry.applied) {
+		throw new ConflictError("This AI request was already charged or reversed", {
+			code: "AI_REQUEST_ALREADY_CHARGED",
+		});
+	}
+	return entry.entryId;
+}
+
+async function reverseCharge(
+	database: Database,
+	params: {
+		actorId?: string;
+		entryId: string;
+		organizationId: string;
+		reason: string;
+	}
+) {
+	return await database.transaction(async (tx) => {
+		const wallet = await lockWalletForUpdate(tx, params.organizationId, false);
+		if (!wallet) {
+			throw new NotFoundError("Wallet charge");
+		}
+
+		const [charge] = await tx
+			.select({ delta: walletEntry.delta })
+			.from(walletEntry)
+			.where(
+				and(
+					eq(walletEntry.organizationId, params.organizationId),
+					eq(walletEntry.id, params.entryId),
+					eq(walletEntry.kind, "workspace_brief"),
+					lt(walletEntry.delta, 0)
+				)
+			);
+		if (!charge) {
+			throw new NotFoundError("Wallet charge");
+		}
+
+		const entry = await applyEntryInTx(tx, wallet, {
+			actorId: params.actorId,
+			delta: -charge.delta,
+			kind: "reversal",
+			operationKey: REVERSAL_OPERATION_PREFIX + params.entryId.toLowerCase(),
+			organizationId: params.organizationId,
+			reason: params.reason,
+		});
+		return { ...entry, credits: -charge.delta };
+	});
+}
+
+export function createWalletService(database: Database = db) {
+	return {
+		getAiChargeStatus: getAiChargeStatus.bind(null, database),
+		findChargesByRequestId: findChargesByRequestId.bind(null, database),
+		getWallet: getWallet.bind(null, database),
+		grantCredits: grantCredits.bind(null, database),
+		chargeWorkspaceBrief: chargeWorkspaceBrief.bind(null, database),
+		reverseCharge: reverseCharge.bind(null, database),
 	};
 }
 

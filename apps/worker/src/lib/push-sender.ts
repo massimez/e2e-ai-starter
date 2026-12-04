@@ -13,13 +13,6 @@ export const pushTransport = {
 	sendNotification,
 };
 
-export interface PushMessagePayload {
-	body: string;
-	data?: Record<string, unknown>;
-	link?: string;
-	title: string;
-}
-
 export interface PushSubscriptionTarget {
 	auth: string;
 	endpoint: string;
@@ -93,8 +86,7 @@ function createPinnedPushAgent(addresses: LookupAddress[]): HttpsAgent {
 }
 
 export async function sendWebPush(
-	sub: PushSubscriptionTarget,
-	payload: PushMessagePayload
+	sub: PushSubscriptionTarget
 ): Promise<{ simulated: boolean; statusCode: number }> {
 	const { addresses, url } = await resolveSafePushAddresses(sub.endpoint);
 
@@ -109,7 +101,8 @@ export async function sendWebPush(
 						p256dh: sub.p256dh,
 					},
 				},
-				JSON.stringify(payload),
+				// A browser subscription can outlive the account session.
+				null,
 				{
 					TTL: 86_400,
 					agent: pinnedAgent,
@@ -164,7 +157,6 @@ export async function sendWebPush(
 
 	logWarning("PushSender:Simulator", "Simulated Web Push dispatch (dev mode)", {
 		endpointOrigin: url.origin,
-		title: payload.title,
 	});
 
 	return { simulated: true, statusCode: 202 };

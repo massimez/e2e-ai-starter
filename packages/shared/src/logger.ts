@@ -361,8 +361,7 @@ function loadPrettyFactory(
 	}
 }
 
-/** Creates a structured logger backed by Pino with lazy dev-only pino-pretty formatting. */
-export function createLogger(options: LoggerOptions = {}): Logger {
+function resolveLoggerOptions(options: LoggerOptions) {
 	const format =
 		options.format ??
 		resolveOption(
@@ -386,9 +385,20 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 			? false
 			: Boolean(process.env.FORCE_COLOR || process.stdout?.isTTY));
 
-	const sink = options.sink ?? DEFAULT_SINK;
-	const formatPretty = format === "pretty" ? loadPrettyFactory(colors) : null;
+	return { colors, format, includeStack, level };
+}
 
+function createPinoEmitter({
+	formatPretty,
+	level,
+	service,
+	sink,
+}: {
+	formatPretty: ReturnType<typeof loadPrettyFactory>;
+	level: LogLevel;
+	service?: string;
+	sink: LoggerSink;
+}) {
 	let activeEmitLevel: ActiveLogLevel = "info";
 	const destination: DestinationStream = {
 		write(chunk: string): void {
@@ -404,7 +414,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
 	const pinoInstance = pino(
 		{
-			base: options.service ? { service: options.service } : null,
+			base: service ? { service } : null,
 			formatters: {
 				level: (label) => ({ level: label }),
 			},
@@ -418,7 +428,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 		destination
 	);
 
-	function emit(
+	return function emit(
 		emitLevel: ActiveLogLevel,
 		context: string,
 		message: string,
@@ -438,7 +448,47 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 			},
 			scrubString(message)
 		);
+	};
+}
+
+function formatHttpEntry(entry: HttpRequestLog, format: LogFormat) {
+	const safePath = sanitizeRequestPath(entry.path);
+	const method = entry.method.toUpperCase();
+	const summary = `${method} ${safePath} ${entry.status} (${formatDuration(entry.durationMs)})`;
+	const metadata: LogMetadata =
+		format === "json"
+			? {
+					durationMs: Math.round(entry.durationMs * 10) / 10,
+					method,
+					organizationId: entry.organizationId,
+					path: safePath,
+					requestId: entry.requestId,
+					status: entry.status,
+					userId: entry.userId,
+				}
+			: {
+					organizationId: entry.organizationId,
+					requestId: entry.requestId,
+					userId: entry.userId,
+				};
+	let httpLevel: ActiveLogLevel = entry.method === "OPTIONS" ? "debug" : "info";
+	if (entry.status >= 500) {
+		httpLevel = "error";
+	} else if (entry.status >= 400) {
+		httpLevel = "warn";
 	}
+	return { httpLevel, metadata, summary };
+}
+
+/** Creates a structured logger backed by Pino with lazy dev-only pino-pretty formatting. */
+export function createLogger(options: LoggerOptions = {}): Logger {
+	const { colors, format, includeStack, level } = resolveLoggerOptions(options);
+	const emit = createPinoEmitter({
+		formatPretty: format === "pretty" ? loadPrettyFactory(colors) : null,
+		level,
+		service: options.service,
+		sink: options.sink ?? DEFAULT_SINK,
+	});
 
 	return {
 		logDebug: (context, message, metadata) =>
@@ -452,32 +502,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 			emit("error", context, serialized.message, metadata, serialized);
 		},
 		logHttp: (entry) => {
-			const safePath = sanitizeRequestPath(entry.path);
-			const method = entry.method.toUpperCase();
-			const summary = `${method} ${safePath} ${entry.status} (${formatDuration(entry.durationMs)})`;
-			const metadata: LogMetadata =
-				format === "json"
-					? {
-							durationMs: Math.round(entry.durationMs * 10) / 10,
-							method,
-							organizationId: entry.organizationId,
-							path: safePath,
-							requestId: entry.requestId,
-							status: entry.status,
-							userId: entry.userId,
-						}
-					: {
-							organizationId: entry.organizationId,
-							requestId: entry.requestId,
-							userId: entry.userId,
-						};
-			let httpLevel: ActiveLogLevel =
-				entry.method === "OPTIONS" ? "debug" : "info";
-			if (entry.status >= 500) {
-				httpLevel = "error";
-			} else if (entry.status >= 400) {
-				httpLevel = "warn";
-			}
+			const { httpLevel, metadata, summary } = formatHttpEntry(entry, format);
 			emit(httpLevel, "HTTP", summary, metadata);
 		},
 	};

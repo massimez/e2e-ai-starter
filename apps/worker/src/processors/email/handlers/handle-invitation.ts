@@ -1,5 +1,6 @@
 import { APP_CONFIG } from "@workspace/shared/config";
 import { sendEmail } from "../../../lib/email-sender";
+import { createEmailTranslator } from "../messages";
 import {
 	escapeHtml,
 	renderEmailLayout,
@@ -8,34 +9,54 @@ import {
 } from "../templates";
 import type { EmailJobData } from "../types";
 
+type InvitationEmail = Extract<EmailJobData, { template: "invitation" }>;
+
+export function renderInvitationEmail({
+	locale,
+	payload,
+	subject: queuedSubject,
+}: InvitationEmail) {
+	const t = createEmailTranslator(locale);
+	const organization =
+		payload.organizationName?.trim() || t("invitation.organization");
+	const inviter = payload.inviterName?.trim() || "";
+	const description = t("invitation.description", {
+		app: APP_CONFIG.name,
+		inviter,
+		inviterKnown: inviter ? "yes" : "no",
+		organization,
+	});
+	const role = payload.role?.trim();
+	const roleLabel = role ? t("invitation.role", { role }) : "";
+	const accept = t("invitation.accept");
+	const inviteUrl = sanitizeHttpUrl(payload.url ?? payload.link);
+	const html = renderEmailLayout(
+		`
+		<h2 style="color: #111827; margin-bottom: 16px;">${escapeHtml(t("invitation.title"))}</h2>
+		<p style="color: #4b5563; font-size: 15px; line-height: 1.5;">${escapeHtml(description)}</p>
+		${roleLabel ? `<p>${escapeHtml(roleLabel)}</p>` : ""}
+		${renderPrimaryButton(inviteUrl.href, escapeHtml(accept))}
+	`,
+		locale
+	);
+
+	return {
+		html,
+		subject: locale ? t("invitation.subject", { organization }) : queuedSubject,
+		text: [description, roleLabel, accept, inviteUrl.rawText]
+			.filter(Boolean)
+			.join("\n"),
+	};
+}
+
 export async function handleInvitation(
-	data: Extract<EmailJobData, { template: "invitation" }>,
+	data: InvitationEmail,
 	idempotencyKey?: string
 ): Promise<void> {
-	const { to, payload, subject } = data;
-	const orgName = payload.organizationName?.trim() || "an organization";
-	const safeOrgName = escapeHtml(orgName);
-	const safeAppName = escapeHtml(APP_CONFIG.name);
-	const inviterLabel = payload.inviterName?.trim()
-		? ` by <strong>${escapeHtml(payload.inviterName.trim())}</strong>`
-		: "";
-	const roleLabel = payload.role?.trim()
-		? ` as <strong>${escapeHtml(payload.role.trim())}</strong>`
-		: "";
-	const inviteUrl = sanitizeHttpUrl(payload.url ?? payload.link);
-
-	const html = renderEmailLayout(`
-		<h2 style="color: #111827; margin-bottom: 16px;">You've been invited!</h2>
-		<p style="color: #4b5563; font-size: 15px; line-height: 1.5;">You have been invited${inviterLabel} to join <strong>${safeOrgName}</strong>${roleLabel} on ${safeAppName}.</p>
-		${renderPrimaryButton(inviteUrl.href, "Accept Invitation")}
-	`);
-
 	await sendEmail({
-		html,
+		...renderInvitationEmail(data),
 		idempotencyKey,
 		redactBodyInLogs: true,
-		subject: subject || `You're invited to join ${orgName}`,
-		text: `You have been invited to join ${orgName}. Accept invitation here: ${inviteUrl.rawText}`,
-		to,
+		to: data.to,
 	});
 }

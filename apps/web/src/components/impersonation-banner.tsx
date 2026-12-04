@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@workspace/ui/components/button";
 import { ShieldAlert, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -20,6 +21,7 @@ import {
 export function ImpersonationBanner() {
 	const router = useRouter();
 	const queryClient = useQueryClient();
+	const t = useTranslations("Shell");
 	const { data: sessionData, refetch } = useSession();
 	const [isStopping, setIsStopping] = useState(false);
 
@@ -34,17 +36,17 @@ export function ImpersonationBanner() {
 		try {
 			const result = await authClient.admin.stopImpersonating();
 			if (result.error) {
-				toast.error(result.error.message || "Failed to stop impersonation");
+				toast.error(result.error.message || t("impersonation.stopError"));
 				return;
 			}
 			queryClient.clear();
 			await refetch();
-			toast.success("Returned to your platform administrator session");
+			toast.success(t("impersonation.stoppedSuccess"));
 			router.push("/admin/users");
 			router.refresh();
 		} catch (error) {
 			toast.error(
-				error instanceof Error ? error.message : "Failed to stop impersonation"
+				error instanceof Error ? error.message : t("impersonation.stopError")
 			);
 		} finally {
 			setIsStopping(false);
@@ -63,14 +65,18 @@ export function ImpersonationBanner() {
 						className="size-4 shrink-0 text-amber-700 dark:text-amber-300"
 					/>
 					<span>
-						Impersonating{" "}
-						<strong className="font-semibold">
-							{sessionData.user.name || sessionData.user.email}
-						</strong>{" "}
-						<span className="font-mono text-xs opacity-80">
-							({sessionData.user.email})
-						</span>
-						. All actions are recorded in the audit log.
+						{t.rich("impersonation.banner", {
+							email: (chunks) => (
+								<span className="font-mono text-xs opacity-80" dir="ltr">
+									{chunks}
+								</span>
+							),
+							name: (chunks) => (
+								<strong className="font-semibold">{chunks}</strong>
+							),
+							userEmail: sessionData.user.email ?? "",
+							userName: sessionData.user.name || sessionData.user.email || "",
+						})}
 					</span>
 				</div>
 				<Button
@@ -80,8 +86,11 @@ export function ImpersonationBanner() {
 					type="button"
 					variant="outline"
 				>
-					<Undo2 aria-hidden="true" className="mr-1.5 size-3.5" />
-					{isStopping ? "Restoring..." : "Stop Impersonating"}
+					<Undo2
+						aria-hidden="true"
+						className="me-1.5 size-3.5 rtl:-scale-x-100"
+					/>
+					{isStopping ? t("impersonation.restoring") : t("impersonation.stop")}
 				</Button>
 			</div>
 		</div>

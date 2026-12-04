@@ -6,6 +6,7 @@ import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { type ComponentProps, useState } from "react";
+import { useAuthFeedback } from "./auth-feedback";
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
@@ -107,6 +108,7 @@ export function PasswordField({
 	placeholder,
 	...inputProps
 }: PasswordFieldProps) {
+	const feedback = useAuthFeedback();
 	const [showPassword, setShowPassword] = useState(false);
 
 	return (
@@ -133,7 +135,9 @@ export function PasswordField({
 					type={showPassword ? "text" : "password"}
 				/>
 				<button
-					aria-label={showPassword ? "Hide password" : "Show password"}
+					aria-label={
+						showPassword ? feedback.hide_password : feedback.show_password
+					}
 					aria-pressed={showPassword}
 					className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute inset-e-1 top-1/2 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
 					onClick={() => setShowPassword((prev) => !prev)}

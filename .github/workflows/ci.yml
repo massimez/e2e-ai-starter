@@ -88,8 +88,17 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Verify Drizzle migration history
+        run: bun run db:check
+
       - name: Run database migrations
         run: bun run db:migrate
 
-      - name: Test wallet and billing transactions against PostgreSQL
-        run: WALLET_TEST_DATABASE_URL="$DATABASE_URL" bun run test apps/api/src/modules/wallet/wallet.test.ts apps/api/src/modules/billing/billing.test.ts
+      - name: Test audit and storage migrations against PostgreSQL
+        run: >-
+          DB_MIGRATION_TEST_DATABASE_URL="$DATABASE_URL" bun run test
+          packages/db/test/audit-migration.test.ts
+          packages/db/test/storage-object-deletion.test.ts
+
+      - name: Test wallet, billing, and RAG hybrid retrieval against PostgreSQL
+        run: WALLET_TEST_DATABASE_URL="$DATABASE_URL" RAG_TEST_DATABASE_URL="$DATABASE_URL" bun run test apps/api/src/modules/wallet/wallet.test.ts apps/api/src/modules/billing/billing.test.ts packages/ai-core/test/rag-integration.test.ts

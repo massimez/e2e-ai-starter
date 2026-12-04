@@ -1,6 +1,9 @@
 import { Loader2 } from "lucide-react";
+import { getScopedTranslations } from "@/i18n/server";
 
-export default function DashboardLoading() {
+export default async function DashboardLoading() {
+	const t = await getScopedTranslations("Dashboard");
+
 	return (
 		<div
 			aria-live="polite"
@@ -8,8 +11,11 @@ export default function DashboardLoading() {
 			role="status"
 		>
 			<div className="text-muted-foreground flex items-center gap-2.5 text-sm font-medium">
-				<Loader2 className="text-primary h-5 w-5 animate-spin" />
-				<span>Loading workspace...</span>
+				<Loader2
+					aria-hidden="true"
+					className="text-primary h-5 w-5 animate-spin"
+				/>
+				<span>{t("loading")}</span>
 			</div>
 		</div>
 	);

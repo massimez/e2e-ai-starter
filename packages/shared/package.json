@@ -20,6 +20,10 @@
       "types": "./src/logger.ts",
       "default": "./src/logger.ts"
     },
+    "./locales": {
+      "types": "./src/locales.ts",
+      "default": "./src/locales.ts"
+    },
     "./network": {
       "types": "./src/network.ts",
       "default": "./src/network.ts"

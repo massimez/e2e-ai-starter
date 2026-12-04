@@ -4,7 +4,7 @@ import {
 	sanitizeRequestPath,
 } from "@workspace/shared/logger";
 import { withTimeout } from "@workspace/shared/queues";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import {
 	API_PREFIX_REGEX,
@@ -254,6 +254,130 @@ function resolveOrganizationId(params: {
 	return params.session?.activeOrganizationId ?? null;
 }
 
+function queueAccessAuditWrite(
+	c: Context<AppEnv>,
+	{
+		action,
+		auditMeta,
+		durationMs,
+		entityId,
+		entityType,
+		method,
+		preCapturedActor,
+		requestId,
+		sanitizedPath,
+		sessionResolver,
+		status,
+		writer,
+	}: {
+		action: string;
+		auditMeta: AuditMetaOverride | undefined;
+		durationMs: number;
+		entityId: string | null;
+		entityType: string | null;
+		method: string;
+		preCapturedActor: Awaited<ReturnType<AuditSessionResolver>>;
+		requestId: string | undefined;
+		sanitizedPath: string;
+		sessionResolver: AuditSessionResolver;
+		status: number;
+		writer: AuditLogWriter;
+	}
+): void {
+	const contextSession = c.get("session") as SessionActor | null | undefined;
+	const contextUser = c.get("user") as UserActor | null | undefined;
+	const requestHeaders = new Headers(c.req.raw.headers);
+	const ipAddress = extractClientIp(c);
+	const userAgent = c.req.header("user-agent") ?? null;
+
+	const writePromise = Promise.resolve()
+		.then(async () => {
+			const { session, user } = await resolveActorContext({
+				contextSession,
+				contextUser,
+				headers: requestHeaders,
+				preCapturedActor,
+				sessionResolver,
+			});
+
+			const record: AuditLogRecord = {
+				action: action.slice(0, MAX_ACTION_LENGTH),
+				details: {
+					...auditMeta?.details,
+					durationMs,
+					...(session?.impersonatedBy
+						? { impersonatedBy: session.impersonatedBy }
+						: {}),
+					method,
+					path: sanitizedPath,
+					...(requestId ? { requestId } : {}),
+					status,
+				},
+				entityId,
+				entityType,
+				ipAddress,
+				organizationId: resolveOrganizationId({
+					auditMeta,
+					sanitizedPath,
+					session,
+				}),
+				userAgent,
+				userId: user?.id ?? session?.userId ?? null,
+			};
+
+			await writer(record);
+		})
+		.catch((error) => {
+			logError("AuditMiddleware", error, {
+				action: action.slice(0, MAX_ACTION_LENGTH),
+				requestId,
+			});
+		})
+		.finally(() => {
+			pendingAuditWrites.delete(writePromise);
+		});
+
+	pendingAuditWrites.add(writePromise);
+}
+
+function resolveAccessAuditRecord({
+	auditMeta,
+	method,
+	sanitizedPath,
+	scope,
+	securityEvent,
+	sensitivePrefixes,
+	status,
+}: {
+	auditMeta: AuditMetaOverride | undefined;
+	method: string;
+	sanitizedPath: string;
+	scope: string;
+	securityEvent: TenantMismatchSecurityEvent | null;
+	sensitivePrefixes: readonly string[];
+	status: number;
+}) {
+	const extracted = extractEntityFromPath(sanitizedPath);
+	const entityType = auditMeta?.entityType ?? extracted.entityType;
+	const entityId =
+		auditMeta && "entityId" in auditMeta
+			? (auditMeta.entityId ?? null)
+			: extracted.entityId;
+	const sensitiveRead =
+		method === "GET" && isSensitiveReadPath(sanitizedPath, sensitivePrefixes);
+
+	const action = resolveAuditAction({
+		auditMeta,
+		entityType,
+		method,
+		scope,
+		securityEvent,
+		sensitiveRead,
+		status,
+	});
+	return { action, entityId, entityType };
+}
+
 export function createAccessAuditMiddleware(
 	options: AccessAuditMiddlewareOptions = {}
 ): MiddlewareHandler<AppEnv> {
@@ -289,22 +413,13 @@ export function createAccessAuditMiddleware(
 			return;
 		}
 
-		const extracted = extractEntityFromPath(sanitizedPath);
-		const entityType = auditMeta?.entityType ?? extracted.entityType;
-		const entityId =
-			auditMeta && "entityId" in auditMeta
-				? (auditMeta.entityId ?? null)
-				: extracted.entityId;
-		const sensitiveRead =
-			method === "GET" && isSensitiveReadPath(sanitizedPath, sensitivePrefixes);
-
-		const action = resolveAuditAction({
+		const { action, entityId, entityType } = resolveAccessAuditRecord({
 			auditMeta,
-			entityType,
 			method,
+			sanitizedPath,
 			scope,
 			securityEvent,
-			sensitiveRead,
+			sensitivePrefixes,
 			status,
 		});
 
@@ -325,60 +440,20 @@ export function createAccessAuditMiddleware(
 			return;
 		}
 
-		const contextSession = c.get("session") as SessionActor | null | undefined;
-		const contextUser = c.get("user") as UserActor | null | undefined;
-		const requestHeaders = new Headers(c.req.raw.headers);
-		const ipAddress = extractClientIp(c);
-		const userAgent = c.req.header("user-agent") ?? null;
-
-		const writePromise = Promise.resolve()
-			.then(async () => {
-				const { session, user } = await resolveActorContext({
-					contextSession,
-					contextUser,
-					headers: requestHeaders,
-					preCapturedActor,
-					sessionResolver,
-				});
-
-				const record: AuditLogRecord = {
-					action: action.slice(0, MAX_ACTION_LENGTH),
-					details: {
-						...auditMeta?.details,
-						durationMs,
-						...(session?.impersonatedBy
-							? { impersonatedBy: session.impersonatedBy }
-							: {}),
-						method,
-						path: sanitizedPath,
-						...(requestId ? { requestId } : {}),
-						status,
-					},
-					entityId,
-					entityType,
-					ipAddress,
-					organizationId: resolveOrganizationId({
-						auditMeta,
-						sanitizedPath,
-						session,
-					}),
-					userAgent,
-					userId: user?.id ?? session?.userId ?? null,
-				};
-
-				await writer(record);
-			})
-			.catch((error) => {
-				logError("AuditMiddleware", error, {
-					action: action.slice(0, MAX_ACTION_LENGTH),
-					requestId,
-				});
-			})
-			.finally(() => {
-				pendingAuditWrites.delete(writePromise);
-			});
-
-		pendingAuditWrites.add(writePromise);
+		queueAccessAuditWrite(c, {
+			action,
+			auditMeta,
+			durationMs,
+			entityId,
+			entityType,
+			method,
+			preCapturedActor,
+			requestId,
+			sanitizedPath,
+			sessionResolver,
+			status,
+			writer,
+		});
 	});
 }
 

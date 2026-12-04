@@ -1,8 +1,10 @@
 "use client";
 
-import { AuthModalProvider } from "@workspace/ui/components/auth/auth-modal-provider";
+import { useQueryClient } from "@tanstack/react-query";
 import { sanitizeInternalRedirect } from "@workspace/ui/lib/utils";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
 	createContext,
 	Suspense,
@@ -15,7 +17,28 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { publicWebEnv } from "@/env";
+import type { AppLocale } from "@/i18n/locales";
 import { authClient, useSession } from "@/lib/auth-client";
+
+const AuthModalProvider = dynamic(
+	() =>
+		import("@workspace/ui/components/auth/auth-modal-provider").then(
+			(module) => module.AuthModalProvider
+		),
+	{ loading: AuthModalLoading, ssr: false }
+);
+
+function AuthModalLoading() {
+	const t = useTranslations("Shell");
+	return (
+		<div
+			className="border-border bg-background text-foreground fixed inset-x-0 bottom-4 z-50 mx-auto w-fit rounded-md border px-4 py-2 text-sm shadow-sm"
+			role="status"
+		>
+			{t("authLoading")}
+		</div>
+	);
+}
 
 interface AuthOpenOptions {
 	onSuccess?: () => Promise<void> | void;
@@ -98,12 +121,15 @@ function AuthSearchParamsSync({
 
 export function AuthProvider({
 	children,
+	locale,
 	nonce,
 }: {
 	children: React.ReactNode;
+	locale: AppLocale;
 	nonce?: string;
 }) {
-	const [isOpen, setIsOpen] = useState(false);
+	// Keep the provider mounted after its first open so it can finish closing.
+	const [isOpen, setIsOpen] = useState<boolean | null>(null);
 	const [view, setView] = useState<"signIn" | "signUp" | "forgetPassword">(
 		"signIn"
 	);
@@ -142,18 +168,19 @@ export function AuthProvider({
 		setIsOpen(true);
 	}, []);
 
+	const queryClient = useQueryClient();
 	const handleSuccess = useCallback(async () => {
 		setIsOpen(false);
+		queryClient.clear();
 		if (successHandler) {
 			await successHandler();
 			setSuccessHandler(undefined);
 		}
 		if (redirectTo) {
 			router.push(redirectTo);
-		} else {
-			router.refresh();
 		}
-	}, [redirectTo, router, successHandler]);
+		router.refresh();
+	}, [queryClient, redirectTo, router, successHandler]);
 
 	const value = useMemo(
 		() => ({
@@ -170,20 +197,23 @@ export function AuthProvider({
 				<AuthSearchParamsSync openSignIn={openSignIn} openSignUp={openSignUp} />
 			</Suspense>
 			{children}
-			<AuthModalProvider
-				authClient={authClient}
-				cspNonce={nonce}
-				defaultView={view}
-				googleAuthEnabled={publicWebEnv.googleAuthEnabled}
-				onOpenChange={setIsOpen}
-				onSignInSuccess={handleSuccess}
-				onSignUpSuccess={handleSuccess}
-				open={isOpen}
-				redirectTo={redirectTo}
-				socialRedirectTo={socialRedirectTo}
-				toast={toast}
-				turnstileSiteKey={publicWebEnv.turnstileSiteKey || undefined}
-			/>
+			{isOpen !== null && (
+				<AuthModalProvider
+					authClient={authClient}
+					cspNonce={nonce}
+					defaultView={view}
+					googleAuthEnabled={publicWebEnv.googleAuthEnabled}
+					locale={locale}
+					onOpenChange={setIsOpen}
+					onSignInSuccess={handleSuccess}
+					onSignUpSuccess={handleSuccess}
+					open={isOpen}
+					redirectTo={redirectTo}
+					socialRedirectTo={socialRedirectTo}
+					toast={toast}
+					turnstileSiteKey={publicWebEnv.turnstileSiteKey || undefined}
+				/>
+			)}
 		</AuthContext.Provider>
 	);
 }

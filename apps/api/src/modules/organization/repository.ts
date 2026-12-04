@@ -6,96 +6,112 @@ import { createDrizzleDefaultOrganizationStore } from "./default-organization";
 
 export type OrganizationInsert = typeof organization.$inferInsert;
 
+async function clearActiveOrganizationOnSessions(
+	tx: typeof db,
+	userId: string,
+	organizationId: string,
+	fallbackOrganizationId: string | null
+): Promise<string[]> {
+	const updatedSessions = await tx
+		.update(session)
+		.set({ activeOrganizationId: fallbackOrganizationId })
+		.where(
+			and(
+				eq(session.userId, userId),
+				eq(session.activeOrganizationId, organizationId)
+			)
+		)
+		.returning({ token: session.token });
+
+	return updatedSessions.map((row) => row.token);
+}
+
+async function deleteMemberWithRoleCheck(
+	tx: typeof db,
+	organizationId: string,
+	memberId: string,
+	expectedRole: string
+) {
+	const [deleted] = await tx
+		.delete(member)
+		.where(
+			and(
+				scopedWhere(member, organizationId),
+				eq(member.id, memberId),
+				eq(member.role, expectedRole)
+			)
+		)
+		.returning();
+	return deleted ?? null;
+}
+
+async function findLockedMemberById(
+	tx: typeof db,
+	organizationId: string,
+	memberId: string
+) {
+	const [lockedMember] = await tx
+		.select()
+		.from(member)
+		.where(and(scopedWhere(member, organizationId), eq(member.id, memberId)))
+		.for("update")
+		.limit(1);
+	return lockedMember ?? null;
+}
+
+async function findLockedMembersByUserIds(
+	tx: typeof db,
+	organizationId: string,
+	userIds: string[]
+) {
+	// Lock rows in deterministic member.id order to avoid deadlocks
+	return await tx
+		.select()
+		.from(member)
+		.where(
+			and(scopedWhere(member, organizationId), inArray(member.userId, userIds))
+		)
+		.orderBy(asc(member.id))
+		.for("update");
+}
+
+async function updateMemberRoleWithCheck(
+	tx: typeof db,
+	organizationId: string,
+	memberId: string,
+	expectedRole: string,
+	nextRole: string
+) {
+	const [updated] = await tx
+		.update(member)
+		.set({ role: nextRole })
+		.where(
+			and(
+				scopedWhere(member, organizationId),
+				eq(member.id, memberId),
+				eq(member.role, expectedRole)
+			)
+		)
+		.returning();
+	return updated ?? null;
+}
+
 function createDrizzleOrganizationTxRepository(tx: typeof db) {
 	return {
-		async clearActiveOrganizationOnSessions(
-			userId: string,
-			organizationId: string,
-			fallbackOrganizationId: string | null
-		): Promise<string[]> {
-			const updatedSessions = await tx
-				.update(session)
-				.set({ activeOrganizationId: fallbackOrganizationId })
-				.where(
-					and(
-						eq(session.userId, userId),
-						eq(session.activeOrganizationId, organizationId)
-					)
-				)
-				.returning({ token: session.token });
-
-			return updatedSessions.map((row) => row.token);
-		},
+		clearActiveOrganizationOnSessions: clearActiveOrganizationOnSessions.bind(
+			null,
+			tx
+		),
 
 		defaultOrgStore: createDrizzleDefaultOrganizationStore(tx),
 
-		async deleteMemberWithRoleCheck(
-			organizationId: string,
-			memberId: string,
-			expectedRole: string
-		) {
-			const [deleted] = await tx
-				.delete(member)
-				.where(
-					and(
-						scopedWhere(member, organizationId),
-						eq(member.id, memberId),
-						eq(member.role, expectedRole)
-					)
-				)
-				.returning();
-			return deleted ?? null;
-		},
+		deleteMemberWithRoleCheck: deleteMemberWithRoleCheck.bind(null, tx),
 
-		async findLockedMemberById(organizationId: string, memberId: string) {
-			const [lockedMember] = await tx
-				.select()
-				.from(member)
-				.where(
-					and(scopedWhere(member, organizationId), eq(member.id, memberId))
-				)
-				.for("update")
-				.limit(1);
-			return lockedMember ?? null;
-		},
+		findLockedMemberById: findLockedMemberById.bind(null, tx),
 
-		async findLockedMembersByUserIds(
-			organizationId: string,
-			userIds: string[]
-		) {
-			// Lock rows in deterministic member.id order to avoid deadlocks
-			return await tx
-				.select()
-				.from(member)
-				.where(
-					and(
-						scopedWhere(member, organizationId),
-						inArray(member.userId, userIds)
-					)
-				)
-				.orderBy(asc(member.id))
-				.for("update");
-		},
+		findLockedMembersByUserIds: findLockedMembersByUserIds.bind(null, tx),
 
-		async updateMemberRoleWithCheck(
-			organizationId: string,
-			memberId: string,
-			expectedRole: string,
-			nextRole: string
-		) {
-			const [updated] = await tx
-				.update(member)
-				.set({ role: nextRole })
-				.where(
-					and(
-						scopedWhere(member, organizationId),
-						eq(member.id, memberId),
-						eq(member.role, expectedRole)
-					)
-				)
-				.returning();
-			return updated ?? null;
-		},
+		updateMemberRoleWithCheck: updateMemberRoleWithCheck.bind(null, tx),
 	};
 }
 

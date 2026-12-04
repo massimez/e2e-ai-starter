@@ -3,6 +3,30 @@ import { BlockList, isIP } from "node:net";
 
 const TRAILING_DOTS_PATTERN = /\.+$/u;
 
+export function isValidHttpUrl(value: string): boolean {
+	try {
+		const parsed = new URL(value);
+		return (
+			(parsed.protocol === "http:" || parsed.protocol === "https:") &&
+			parsed.hostname.length > 0
+		);
+	} catch {
+		return false;
+	}
+}
+
+export function isValidRedisUrl(value: string): boolean {
+	try {
+		const parsed = new URL(value);
+		return (
+			(parsed.protocol === "redis:" || parsed.protocol === "rediss:") &&
+			parsed.hostname.length > 0
+		);
+	} catch {
+		return false;
+	}
+}
+
 export function isLocalHostname(hostname: string): boolean {
 	const normalized = hostname.trim().toLowerCase();
 	return (

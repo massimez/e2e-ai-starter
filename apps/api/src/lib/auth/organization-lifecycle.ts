@@ -104,36 +104,10 @@ export interface OrganizationLifecycleOptions {
 	onOrganizationCreated?: (organizationId: string) => Promise<void>;
 }
 
-/**
- * Builds Better Auth middleware, database hooks, and organization plugin hooks
- * that enforce active-on-create and persisted default organization across logins and switches.
- */
-export function createOrganizationLifecycleHooks(
-	store?: DefaultOrganizationStore,
-	options?: OrganizationLifecycleOptions
-) {
-	const before = createAuthMiddleware(async (ctx) => {
-		if (ctx.path === "/organization/create") {
-			const updatedBody = enforceActiveOnOrganizationCreateBody(ctx.body);
-			if (!updatedBody) {
-				return;
-			}
-
-			return {
-				context: {
-					body: updatedBody,
-				},
-			};
-		}
-
-		// Capture pre-mutation session (including pre-cleared activeOrganizationId)
-		// so hooks.after knows both the acting user and whether the lost org was active.
-		if (MEMBERSHIP_LOSS_PATHS.has(ctx.path)) {
-			await getSessionFromCtx(ctx).catch(() => null);
-		}
-	});
-
-	async function applyMembershipLossEffects(params: {
+async function applyMembershipLossEffects(
+	store: DefaultOrganizationStore | undefined,
+	options: OrganizationLifecycleOptions | undefined,
+	params: {
 		actingSession: HookSession;
 		internalAdapter?: {
 			updateSession: (
@@ -143,34 +117,39 @@ export function createOrganizationLifecycleHooks(
 		};
 		lostOrganizationId: string;
 		path: string;
-	}) {
-		const { actingSession, internalAdapter, lostOrganizationId, path } = params;
-		const fallbackOrganizationId =
-			await healDefaultOrganizationAfterMembershipLoss(
-				{
-					lostOrganizationId,
-					userId: actingSession.user.id,
-				},
-				store
-			);
-
-		await reactivateFallbackOnActingSession({
-			activeOrganizationId: actingSession.session.activeOrganizationId,
-			fallbackOrganizationId,
-			internalAdapter,
-			lostOrganizationId,
-			sessionToken: actingSession.session.token,
-		});
-
-		if (path === "/organization/leave" && options?.onMembershipLost) {
-			await options.onMembershipLost({
-				organizationId: lostOrganizationId,
-				userId: actingSession.user.id,
-			});
-		}
 	}
+) {
+	const { actingSession, internalAdapter, lostOrganizationId, path } = params;
+	const fallbackOrganizationId =
+		await healDefaultOrganizationAfterMembershipLoss(
+			{
+				lostOrganizationId,
+				userId: actingSession.user.id,
+			},
+			store
+		);
 
-	const after = createAuthMiddleware(async (ctx) => {
+	await reactivateFallbackOnActingSession({
+		activeOrganizationId: actingSession.session.activeOrganizationId,
+		fallbackOrganizationId,
+		internalAdapter,
+		lostOrganizationId,
+		sessionToken: actingSession.session.token,
+	});
+
+	if (path === "/organization/leave" && options?.onMembershipLost) {
+		await options.onMembershipLost({
+			organizationId: lostOrganizationId,
+			userId: actingSession.user.id,
+		});
+	}
+}
+
+function createMembershipLossAfterHook(
+	store?: DefaultOrganizationStore,
+	options?: OrganizationLifecycleOptions
+) {
+	return createAuthMiddleware(async (ctx) => {
 		if (!MEMBERSHIP_LOSS_PATHS.has(ctx.path)) {
 			return;
 		}
@@ -207,7 +186,7 @@ export function createOrganizationLifecycleHooks(
 		}
 
 		try {
-			await applyMembershipLossEffects({
+			await applyMembershipLossEffects(store, options, {
 				actingSession,
 				internalAdapter: ctx.context.internalAdapter,
 				lostOrganizationId,
@@ -221,8 +200,10 @@ export function createOrganizationLifecycleHooks(
 			});
 		}
 	});
+}
 
-	const sessionDatabaseHooks = {
+function createSessionDatabaseHooks(store?: DefaultOrganizationStore) {
+	return {
 		create: {
 			before: async (session: {
 				activeOrganizationId?: string | null;
@@ -288,8 +269,53 @@ export function createOrganizationLifecycleHooks(
 			},
 		},
 	};
+}
 
-	const organizationHooks = {
+async function afterRemoveMember(
+	store: DefaultOrganizationStore | undefined,
+	options: OrganizationLifecycleOptions | undefined,
+	{
+		organization,
+		user,
+	}: {
+		organization: { id: string };
+		user: { id: string };
+	}
+) {
+	try {
+		await healDefaultOrganizationAfterMembershipLoss(
+			{
+				lostOrganizationId: organization.id,
+				userId: user.id,
+			},
+			store
+		);
+	} catch (error) {
+		logError("AuthOrganizationLifecycle:afterRemoveMember", error, {
+			organizationId: organization.id,
+			userId: user.id,
+		});
+	}
+	if (options?.onMembershipLost) {
+		try {
+			await options.onMembershipLost({
+				organizationId: organization.id,
+				userId: user.id,
+			});
+		} catch (error) {
+			logError("AuthOrganizationLifecycle:removeMemberMemoryCleanup", error, {
+				organizationId: organization.id,
+				userId: user.id,
+			});
+		}
+	}
+}
+
+function createOrganizationPluginHooks(
+	store?: DefaultOrganizationStore,
+	options?: OrganizationLifecycleOptions
+) {
+	return {
 		afterCreateOrganization: async ({
 			organization,
 			user,
@@ -317,45 +343,7 @@ export function createOrganizationLifecycleHooks(
 		},
 		// Delete & leave are healed once in `hooks.after` (which also restores any fallback active org);
 		// `afterRemoveMember` remains here so admin-initiated removal heals another member's default.
-		afterRemoveMember: async ({
-			organization,
-			user,
-		}: {
-			organization: { id: string };
-			user: { id: string };
-		}) => {
-			try {
-				await healDefaultOrganizationAfterMembershipLoss(
-					{
-						lostOrganizationId: organization.id,
-						userId: user.id,
-					},
-					store
-				);
-			} catch (error) {
-				logError("AuthOrganizationLifecycle:afterRemoveMember", error, {
-					organizationId: organization.id,
-					userId: user.id,
-				});
-			}
-			if (options?.onMembershipLost) {
-				try {
-					await options.onMembershipLost({
-						organizationId: organization.id,
-						userId: user.id,
-					});
-				} catch (error) {
-					logError(
-						"AuthOrganizationLifecycle:removeMemberMemoryCleanup",
-						error,
-						{
-							organizationId: organization.id,
-							userId: user.id,
-						}
-					);
-				}
-			}
-		},
+		afterRemoveMember: afterRemoveMember.bind(null, store, options),
 		beforeDeleteOrganization: async ({
 			organization,
 		}: {
@@ -373,11 +361,41 @@ export function createOrganizationLifecycleHooks(
 			}
 		},
 	};
+}
+
+/**
+ * Builds Better Auth middleware, database hooks, and organization plugin hooks
+ * that enforce active-on-create and persisted default organization across logins and switches.
+ */
+export function createOrganizationLifecycleHooks(
+	store?: DefaultOrganizationStore,
+	options?: OrganizationLifecycleOptions
+) {
+	const before = createAuthMiddleware(async (ctx) => {
+		if (ctx.path === "/organization/create") {
+			const updatedBody = enforceActiveOnOrganizationCreateBody(ctx.body);
+			if (!updatedBody) {
+				return;
+			}
+
+			return {
+				context: {
+					body: updatedBody,
+				},
+			};
+		}
+
+		// Capture pre-mutation session (including pre-cleared activeOrganizationId)
+		// so hooks.after knows both the acting user and whether the lost org was active.
+		if (MEMBERSHIP_LOSS_PATHS.has(ctx.path)) {
+			await getSessionFromCtx(ctx).catch(() => null);
+		}
+	});
 
 	return {
-		after,
+		after: createMembershipLossAfterHook(store, options),
 		before,
-		organizationHooks,
-		sessionDatabaseHooks,
+		organizationHooks: createOrganizationPluginHooks(store, options),
+		sessionDatabaseHooks: createSessionDatabaseHooks(store),
 	};
 }

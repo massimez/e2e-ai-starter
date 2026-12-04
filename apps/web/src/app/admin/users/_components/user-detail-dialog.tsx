@@ -283,6 +283,104 @@ function UserStatusSummary({
 	);
 }
 
+function UserAccountActions({
+	handleImpersonate,
+	handleToggleRole,
+	isImpersonating,
+	isSelf,
+	isTargetAdmin,
+	onClose,
+	setShowBanForm,
+	unbanUser,
+	updateRole,
+	user,
+}: {
+	handleImpersonate: () => Promise<void>;
+	handleToggleRole: () => void;
+	isImpersonating: boolean;
+	isSelf: boolean;
+	isTargetAdmin: boolean;
+	onClose: () => void;
+	setShowBanForm: React.Dispatch<React.SetStateAction<boolean>>;
+	unbanUser: Pick<
+		ReturnType<typeof useUnbanAdminUser>,
+		"isPending" | "mutateAsync"
+	>;
+	updateRole: Pick<ReturnType<typeof useUpdateAdminUserRole>, "isPending">;
+	user: AdminUserDetailResponse["user"];
+}) {
+	return (
+		<div className="border-border flex flex-wrap gap-2 border-y py-3">
+			<Button
+				disabled={isSelf || updateRole.isPending}
+				onClick={handleToggleRole}
+				size="sm"
+				type="button"
+				variant="outline"
+			>
+				{isTargetAdmin ? (
+					<>
+						<ShieldOff aria-hidden="true" className="mr-1.5 size-3.5" />
+						Demote to User
+					</>
+				) : (
+					<>
+						<ShieldCheck aria-hidden="true" className="mr-1.5 size-3.5" />
+						Promote to Admin
+					</>
+				)}
+			</Button>
+			{user.banned ? (
+				<Button
+					disabled={unbanUser.isPending}
+					onClick={() =>
+						void runAdminAction(() => unbanUser.mutateAsync(user.id), {
+							errorFallback: "Failed to unban user",
+							successMessage: `${user.email} has been unbanned.`,
+						})
+					}
+					size="sm"
+					type="button"
+					variant="outline"
+				>
+					<UserCheck aria-hidden="true" className="mr-1.5 size-3.5" />
+					{unbanUser.isPending ? "Unbanning..." : "Unban User"}
+				</Button>
+			) : (
+				<Button
+					disabled={isSelf || isTargetAdmin}
+					onClick={() => setShowBanForm((prev) => !prev)}
+					size="sm"
+					type="button"
+					variant="destructive"
+				>
+					<Ban aria-hidden="true" className="mr-1.5 size-3.5" />
+					Ban User
+				</Button>
+			)}
+			<Button
+				disabled={isSelf || isTargetAdmin || user.banned || isImpersonating}
+				onClick={() => void handleImpersonate()}
+				size="sm"
+				type="button"
+				variant="secondary"
+			>
+				<UserCog aria-hidden="true" className="mr-1.5 size-3.5" />
+				{isImpersonating ? "Starting..." : "Impersonate"}
+			</Button>
+			<Button asChild size="sm" variant="ghost">
+				<Link
+					href={`/admin/audit?userId=${encodeURIComponent(user.id)}`}
+					onClick={onClose}
+				>
+					<ScrollText aria-hidden="true" className="mr-1.5 size-3.5" />
+					Audit Trail
+				</Link>
+			</Button>
+		</div>
+	);
+}
+
 function UserDetailContent({
 	data,
 	isSelf,
@@ -365,74 +463,18 @@ function UserDetailContent({
 		<div className="space-y-5 text-sm">
 			<UserStatusSummary isTargetAdmin={isTargetAdmin} user={user} />
 
-			<div className="border-border flex flex-wrap gap-2 border-y py-3">
-				<Button
-					disabled={isSelf || updateRole.isPending}
-					onClick={handleToggleRole}
-					size="sm"
-					type="button"
-					variant="outline"
-				>
-					{isTargetAdmin ? (
-						<>
-							<ShieldOff aria-hidden="true" className="mr-1.5 size-3.5" />
-							Demote to User
-						</>
-					) : (
-						<>
-							<ShieldCheck aria-hidden="true" className="mr-1.5 size-3.5" />
-							Promote to Admin
-						</>
-					)}
-				</Button>
-				{user.banned ? (
-					<Button
-						disabled={unbanUser.isPending}
-						onClick={() =>
-							void runAdminAction(() => unbanUser.mutateAsync(user.id), {
-								errorFallback: "Failed to unban user",
-								successMessage: `${user.email} has been unbanned.`,
-							})
-						}
-						size="sm"
-						type="button"
-						variant="outline"
-					>
-						<UserCheck aria-hidden="true" className="mr-1.5 size-3.5" />
-						{unbanUser.isPending ? "Unbanning..." : "Unban User"}
-					</Button>
-				) : (
-					<Button
-						disabled={isSelf || isTargetAdmin}
-						onClick={() => setShowBanForm((prev) => !prev)}
-						size="sm"
-						type="button"
-						variant="destructive"
-					>
-						<Ban aria-hidden="true" className="mr-1.5 size-3.5" />
-						Ban User
-					</Button>
-				)}
-				<Button
-					disabled={isSelf || isTargetAdmin || user.banned || isImpersonating}
-					onClick={() => void handleImpersonate()}
-					size="sm"
-					type="button"
-					variant="secondary"
-				>
-					<UserCog aria-hidden="true" className="mr-1.5 size-3.5" />
-					{isImpersonating ? "Starting..." : "Impersonate"}
-				</Button>
-				<Button asChild size="sm" variant="ghost">
-					<Link
-						href={`/admin/audit?userId=${encodeURIComponent(user.id)}`}
-						onClick={onClose}
-					>
-						<ScrollText aria-hidden="true" className="mr-1.5 size-3.5" />
-						Audit Trail
-					</Link>
-				</Button>
-			</div>
+			<UserAccountActions
+				handleImpersonate={handleImpersonate}
+				handleToggleRole={handleToggleRole}
+				isImpersonating={isImpersonating}
+				isSelf={isSelf}
+				isTargetAdmin={isTargetAdmin}
+				onClose={onClose}
+				setShowBanForm={setShowBanForm}
+				unbanUser={unbanUser}
+				updateRole={updateRole}
+				user={user}
+			/>
 
 			{showBanForm && !user.banned ? (
 				<UserBanForm

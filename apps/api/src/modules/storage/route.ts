@@ -169,9 +169,9 @@ export const storageRoutes = createRouter()
 		}
 	)
 
-	// 4c. Index a committed PDF/Markdown/text/CSV/JSON upload into pgvector RAG knowledge
+	// 4e. Queue or retry RAG knowledge indexing for a committed PDF/Markdown/text/CSV/JSON upload
 	.post(
-		"/files/:id/index",
+		"/files/:id/reindex",
 		hasOrgPermission("storage:create"),
 		rateLimiter(60_000, 15, {
 			identity: "actor",
@@ -179,14 +179,13 @@ export const storageRoutes = createRouter()
 		}),
 		paramValidator(uploadIdParamSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId } = getActiveOrgContext(c);
 			const { id } = c.req.valid("param");
 			const result = await indexUploadKnowledge({
 				id,
 				organizationId,
-				userId,
 			});
-			return c.json(createSuccessResponse(result));
+			return c.json(createSuccessResponse(result), 202);
 		}
 	)
 
@@ -213,7 +212,7 @@ export const storageRoutes = createRouter()
 			const { id } = c.req.valid("param");
 			const file = await getUploadFileStream({ id, organizationId });
 			return c.body(file.stream, 200, {
-				"Cache-Control": "private, max-age=300",
+				"Cache-Control": "private, no-store",
 				"Content-Disposition": file.disposition,
 				"Content-Type": file.contentType,
 				"X-Content-Type-Options": "nosniff",

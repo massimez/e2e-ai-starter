@@ -1,16 +1,22 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { IntlScope } from "@/i18n/intl-scope";
+import { getScopedTranslations } from "@/i18n/server";
 import { getServerOrganizations, getServerSession } from "@/lib/auth-server";
 import { resolveSafeOnboardingRedirect } from "./_components/onboarding-redirect";
 import { OnboardingWorkspaceForm } from "./_components/onboarding-workspace-form";
 
-export const metadata: Metadata = {
-	robots: {
-		follow: false,
-		index: false,
-	},
-	title: "Create workspace",
-};
+export async function generateMetadata(): Promise<Metadata> {
+	const t = await getScopedTranslations("Onboarding.metadata");
+	return {
+		description: t("description"),
+		robots: {
+			follow: false,
+			index: false,
+		},
+		title: t("title"),
+	};
+}
 
 export default async function OnboardingPage({
 	searchParams,
@@ -34,10 +40,12 @@ export default async function OnboardingPage({
 	}
 
 	return (
-		<OnboardingWorkspaceForm
-			nextPath={nextPath}
-			userEmail={session.user.email}
-			userName={session.user.name}
-		/>
+		<IntlScope namespaces={["Onboarding"]}>
+			<OnboardingWorkspaceForm
+				nextPath={nextPath}
+				userEmail={session.user.email}
+				userName={session.user.name}
+			/>
+		</IntlScope>
 	);
 }

@@ -24,8 +24,9 @@ import {
 	TableRow,
 } from "@workspace/ui/components/table";
 import { LogOut, Trash2, Users } from "lucide-react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { RoleBadge } from "@/components/role-badge";
-import { formatUtcDate } from "@/lib/format";
+import { getLocaleDirection } from "@/i18n/locales";
 import type { OrganizationMember } from "@/lib/organization-hooks";
 
 interface MembersTableProps {
@@ -38,6 +39,40 @@ interface MembersTableProps {
 	onRemove: (member: OrganizationMember) => void;
 	onRoleChange: (memberId: string, role: string) => void;
 	roleNameBySlug?: ReadonlyMap<string, string>;
+}
+
+function getLocalizedRoleLabel(
+	slug: string,
+	tRoles: ReturnType<typeof useTranslations<"WorkspaceSettings.common.roles">>,
+	fallback?: string
+): string | undefined {
+	switch (slug) {
+		case "owner":
+			return tRoles("owner");
+		case "admin":
+			return tRoles("admin");
+		case "member":
+			return tRoles("member");
+		case "viewer":
+			return tRoles("viewer");
+		default:
+			return fallback;
+	}
+}
+
+function formatLocalizedUtcDate(
+	format: ReturnType<typeof useFormatter>,
+	value: string | Date,
+	unknownLabel: string
+): string {
+	const parsed = value instanceof Date ? value : new Date(value);
+	if (Number.isNaN(parsed.getTime())) {
+		return unknownLabel;
+	}
+	return format.dateTime(parsed, {
+		dateStyle: "medium",
+		timeZone: "UTC",
+	});
 }
 
 function MemberRoleCell({
@@ -55,15 +90,26 @@ function MemberRoleCell({
 	role: string;
 	roleLabel?: string;
 }) {
+	const tRoles = useTranslations("WorkspaceSettings.common.roles");
+	const locale = useLocale();
+
 	if (role === "owner" || !canEdit) {
 		return (
-			<RoleBadge className="px-2.5 py-0.5" label={roleLabel} role={role} />
+			<RoleBadge
+				className="px-2.5 py-0.5"
+				label={getLocalizedRoleLabel(role, tRoles, roleLabel)}
+				role={role}
+			/>
 		);
 	}
 
 	return (
 		<div className="w-40">
-			<Select onValueChange={(val) => onRoleChange(memberId, val)} value={role}>
+			<Select
+				dir={getLocaleDirection(locale)}
+				onValueChange={(val) => onRoleChange(memberId, val)}
+				value={role}
+			>
 				<SelectTrigger className="h-8 text-xs font-medium">
 					<SelectValue />
 				</SelectTrigger>
@@ -71,14 +117,14 @@ function MemberRoleCell({
 					{assignableRoles.length > 0 ? (
 						assignableRoles.map((option) => (
 							<SelectItem key={option.id} value={option.slug}>
-								{option.name}
+								{getLocalizedRoleLabel(option.slug, tRoles, option.name)}
 							</SelectItem>
 						))
 					) : (
 						<>
-							<SelectItem value="admin">Admin</SelectItem>
-							<SelectItem value="member">Member</SelectItem>
-							<SelectItem value="viewer">Viewer</SelectItem>
+							<SelectItem value="admin">{tRoles("admin")}</SelectItem>
+							<SelectItem value="member">{tRoles("member")}</SelectItem>
+							<SelectItem value="viewer">{tRoles("viewer")}</SelectItem>
 						</>
 					)}
 				</SelectContent>
@@ -102,6 +148,8 @@ function MemberActionsCell({
 	onLeave: () => void;
 	onRemove: (member: OrganizationMember) => void;
 }) {
+	const t = useTranslations("WorkspaceSettings.members.membersTable");
+
 	if (canRemove) {
 		return (
 			<Button
@@ -111,7 +159,7 @@ function MemberActionsCell({
 				variant="ghost"
 			>
 				<Trash2 className="h-4 w-4" />
-				<span className="sr-only">Remove member</span>
+				<span className="sr-only">{t("removeMember")}</span>
 			</Button>
 		);
 	}
@@ -124,8 +172,8 @@ function MemberActionsCell({
 				size="sm"
 				variant="ghost"
 			>
-				<LogOut className="h-3.5 w-3.5" />
-				Leave Workspace
+				<LogOut className="h-3.5 w-3.5 rtl:rotate-180" />
+				{t("leaveWorkspace")}
 			</Button>
 		);
 	}
@@ -144,15 +192,21 @@ export function MembersTable({
 	onRoleChange,
 	roleNameBySlug,
 }: MembersTableProps) {
+	const t = useTranslations("WorkspaceSettings.members.membersTable");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const format = useFormatter();
+
 	return (
 		<div className="border-border/60 overflow-hidden rounded-2xl border">
 			<Table>
 				<TableHeader>
 					<TableRow className="bg-muted/20">
-						<TableHead className="px-6">Member Identity</TableHead>
-						<TableHead>Assigned Role</TableHead>
-						<TableHead className="hidden md:table-cell">Joined Date</TableHead>
-						<TableHead className="text-right">Actions</TableHead>
+						<TableHead className="px-6">{t("memberIdentity")}</TableHead>
+						<TableHead>{t("assignedRole")}</TableHead>
+						<TableHead className="hidden md:table-cell">
+							{t("joinedDate")}
+						</TableHead>
+						<TableHead className="text-end">{t("actions")}</TableHead>
 					</TableRow>
 				</TableHeader>
 				<TableBody>
@@ -164,7 +218,7 @@ export function MembersTable({
 							>
 								<div className="flex flex-col items-center justify-center gap-2">
 									<Users className="text-muted-foreground/40 h-6 w-6" />
-									<span>No team members found matching your search.</span>
+									<span>{t("empty")}</span>
 								</div>
 							</TableCell>
 						</TableRow>
@@ -201,12 +255,12 @@ export function MembersTable({
 															className="border-primary/20 bg-primary/10 text-primary px-1.5 py-0 text-[10px]"
 															variant="outline"
 														>
-															You
+															{t("you")}
 														</Badge>
 													) : null}
 												</div>
 												<div className="text-muted-foreground truncate text-xs">
-													{member.user.email}
+													<bdi dir="ltr">{member.user.email}</bdi>
 												</div>
 											</div>
 										</div>
@@ -222,9 +276,13 @@ export function MembersTable({
 										/>
 									</TableCell>
 									<TableCell className="text-muted-foreground hidden font-mono text-xs md:table-cell">
-										{formatUtcDate(member.createdAt)}
+										{formatLocalizedUtcDate(
+											format,
+											member.createdAt,
+											tCommon("unknownDate")
+										)}
 									</TableCell>
-									<TableCell className="text-right">
+									<TableCell className="text-end">
 										<MemberActionsCell
 											canRemove={canManageOther}
 											isMe={isMe}

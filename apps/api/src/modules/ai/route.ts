@@ -103,10 +103,12 @@ export const aiRoutes = createRouter()
 			const { organizationId, userId } = getActiveOrgContext(c);
 			const { id } = c.req.valid("param");
 			const result = await aiService.getAiThread({
+				headers: c.req.raw.headers,
 				organizationId,
 				threadId: id,
 				userId,
 			});
+			c.header("Cache-Control", "no-store");
 			return c.json(createSuccessResponse(result));
 		}
 	)

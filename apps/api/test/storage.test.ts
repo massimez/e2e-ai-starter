@@ -3,7 +3,12 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { db } from "@workspace/db";
 import { STORAGE_CONFIG } from "@workspace/shared/storage";
 import { env } from "../src/env";
+import { createApp } from "../src/lib/create-hono-app";
+import { AppError } from "../src/lib/errors";
 import { generateStorageKey, sanitizeFileName } from "../src/lib/storage";
+import * as aiRuntime from "../src/modules/ai/runtime";
+import * as knowledgeExtract from "../src/modules/knowledge/extract";
+import { drizzleStorageRepository } from "../src/modules/storage/repository";
 import {
 	commitUploadsSchema,
 	deleteUploadBodySchema,
@@ -18,6 +23,7 @@ import {
 	deleteUpload,
 	escapeIlikePattern,
 	getUploadSignedDownloadUrl,
+	indexUploadKnowledge,
 	presignUpload,
 	updateStorageFolder,
 	updateUpload,
@@ -47,6 +53,52 @@ const TENANT_STORAGE_KEY_REGEX =
 	/^org_org_123_+evil\/uploads\/42_+bad\/[a-f0-9]{8}-invoice_final\.pdf$/u;
 
 describe("storage utilities and schemas", () => {
+	test("serializes storage codes independently of validation paths", async () => {
+		const app = createApp()
+			.get("/api/example", () => {
+				throw new AppError("Storage provider error", {
+					code: "STORAGE_UNAVAILABLE",
+					statusCode: 503,
+				});
+			})
+			.get("/api/internal-with-path", () => {
+				throw new AppError("Sensitive internal database detail", {
+					code: "STORAGE_UNAVAILABLE",
+					path: ["fileKeys"],
+					statusCode: 502,
+				});
+			});
+		const response = await app.request("/api/example");
+		expect(response.status).toBe(503);
+		expect(await response.json()).toEqual({
+			error: {
+				code: "STORAGE_UNAVAILABLE",
+				issues: [],
+				message: "Service unavailable",
+				name: "AppError",
+			},
+			success: false,
+		});
+
+		const sanitizedResponse = await app.request("/api/internal-with-path");
+		expect(sanitizedResponse.status).toBe(502);
+		expect(await sanitizedResponse.json()).toEqual({
+			error: {
+				code: "STORAGE_UNAVAILABLE",
+				issues: [
+					{
+						code: "STORAGE_UNAVAILABLE",
+						message: "Internal server error",
+						path: ["fileKeys"],
+					},
+				],
+				message: "Internal server error",
+				name: "AppError",
+			},
+			success: false,
+		});
+	});
+
 	test("sanitizeFileName and generateStorageKey strip traversal and isolate tenant keys", () => {
 		expect(sanitizeFileName("../../etc/passwd")).toBe("passwd");
 		expect(sanitizeFileName("..hidden..file Name!!.png")).toBe(
@@ -101,6 +153,49 @@ describe("storage utilities and schemas", () => {
 describe("storage service controls and route guards", () => {
 	afterEach(() => {
 		mock.restore();
+	});
+
+	test("accepts an asynchronous RAG indexing request", async () => {
+		const id = "11111111-1111-4111-8111-111111111111";
+		const documentId = "99999999-9999-4999-8999-999999999999";
+		const record = {
+			bucket: "uploads",
+			contentType: "text/plain",
+			fileKey: "policy.txt",
+			id,
+			organizationId: "org_1",
+			status: "committed",
+		};
+		spyOn(
+			drizzleStorageRepository,
+			"findCommittedUploadById"
+		).mockResolvedValue(record as never);
+		const configured = spyOn(
+			aiRuntime,
+			"isSemanticRecallEnabled"
+		).mockReturnValue(true);
+		const scheduleSpy = spyOn(
+			knowledgeExtract,
+			"scheduleUploadExtraction"
+		).mockResolvedValue({
+			documentId,
+			status: "extracting",
+		});
+
+		const params = { id, organizationId: "org_1" };
+		const scheduled = await indexUploadKnowledge(params);
+		expect(scheduled).toEqual({ errorMessage: null, status: "accepted" });
+		expect(scheduleSpy).toHaveBeenCalledWith({
+			force: true,
+			organizationId: "org_1",
+			reason: "retry",
+			uploadId: id,
+		});
+		configured.mockReturnValue(false);
+		expect(await indexUploadKnowledge(params)).toMatchObject({
+			status: "unavailable",
+		});
+		expect(scheduleSpy).toHaveBeenCalledTimes(1);
 	});
 
 	test("presignUpload rejects SVG uploads immediately before hitting database", async () => {
@@ -231,6 +326,8 @@ describe("storage service controls and route guards", () => {
 			{} as never
 		);
 		let decrementedQuota = false;
+		let deletedKnowledgeDocs = 0;
+		const pendingDeletions = mock(() => createQueryChain(undefined));
 
 		const updatedSets: Record<string, unknown>[] = [];
 
@@ -238,6 +335,11 @@ describe("storage service controls and route guards", () => {
 			callback: (tx: unknown) => Promise<unknown>
 		) => {
 			const txMock = {
+				delete: () => {
+					deletedKnowledgeDocs += 1;
+					return createQueryChain(undefined);
+				},
+				insert: () => ({ values: pendingDeletions }),
 				select: () => createQueryChain([committedRow]),
 				update: () => ({
 					set: (vals: Record<string, unknown>) => {
@@ -261,6 +363,18 @@ describe("storage service controls and route guards", () => {
 
 		expect(s3Spy).toHaveBeenCalledTimes(1);
 		expect(decrementedQuota).toBe(true);
+		expect(deletedKnowledgeDocs).toBe(1);
+		expect(pendingDeletions).toHaveBeenCalledWith([
+			{
+				bucket: committedRow.bucket,
+				dueAt: new Date(
+					Number(updatedSets[0]?.deletedAt) +
+						STORAGE_CONFIG.PRESIGN_EXPIRY_SECONDS * 1000
+				),
+				fileKey: committedRow.fileKey,
+				uploadId: committedRow.id,
+			},
+		]);
 		expect(updatedSets[0]?.deletedAt).toBeInstanceOf(Date);
 		expect(updatedSets[0]?.updatedBy).toBe("user_deleter");
 		expect(res).toEqual({
@@ -396,12 +510,19 @@ describe("storage service controls and route guards", () => {
 		);
 		let decrementedQuota = false;
 		let softDeleteUpdates = 0;
+		let deletedKnowledgeDocs = 0;
+		const pendingDeletions = mock(() => createQueryChain(undefined));
 
 		spyOn(db, "transaction").mockImplementation((async (
 			callback: (tx: unknown) => Promise<unknown>
 		) => {
 			let selectCalls = 0;
 			const txMock = {
+				delete: () => {
+					deletedKnowledgeDocs += 1;
+					return createQueryChain(undefined);
+				},
+				insert: () => ({ values: pendingDeletions }),
 				select: () => {
 					selectCalls += 1;
 					if (selectCalls === 1) {
@@ -413,7 +534,11 @@ describe("storage service controls and route guards", () => {
 					set: (vals: Record<string, unknown>) => {
 						if ("deletedAt" in vals) {
 							softDeleteUpdates += 1;
-							return createQueryChain([{ id: folderId }]);
+							return createQueryChain(
+								softDeleteUpdates === 1
+									? [uploadA, uploadB]
+									: [{ id: folderId }]
+							);
 						}
 						decrementedQuota = true;
 						return createQueryChain(undefined);
@@ -430,6 +555,17 @@ describe("storage service controls and route guards", () => {
 		});
 
 		expect(softDeleteUpdates).toBe(2);
+		expect(deletedKnowledgeDocs).toBe(1);
+		expect(pendingDeletions).toHaveBeenCalledWith([
+			expect.objectContaining({
+				uploadId: uploadA.id,
+				fileKey: uploadA.fileKey,
+			}),
+			expect.objectContaining({
+				uploadId: uploadB.id,
+				fileKey: uploadB.fileKey,
+			}),
+		]);
 		expect(decrementedQuota).toBe(true);
 		expect(s3Spy).toHaveBeenCalledTimes(2);
 		expect(result).toEqual({

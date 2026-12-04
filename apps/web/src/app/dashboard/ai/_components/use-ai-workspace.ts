@@ -23,14 +23,30 @@ export function syncThreadQueryParam(threadId: string | null) {
 	window.history.replaceState(null, "", `${url.pathname}${url.search}`);
 }
 
+export interface AgentStatusLabels {
+	checkingModel: string;
+	defaultProvider: string;
+	notConfigured: string;
+	statusUnavailable: string;
+}
+
+const DEFAULT_AGENT_STATUS_LABELS: AgentStatusLabels = {
+	checkingModel: "Checking model…",
+	defaultProvider: "AI provider",
+	notConfigured: "Not configured",
+	statusUnavailable: "Status unavailable",
+};
+
 export function resolveAgentStatus({
 	data,
 	isError,
 	isPending,
+	labels = DEFAULT_AGENT_STATUS_LABELS,
 }: {
 	data: AiAgentsResponse | undefined;
 	isError: boolean;
 	isPending: boolean;
+	labels?: AgentStatusLabels;
 }) {
 	if (isError) {
 		return {
@@ -38,8 +54,8 @@ export function resolveAgentStatus({
 			availableModels: [] as AiModelOption[],
 			defaultAgentId: "workspace-assistant",
 			isConfigured: false,
-			modelLabel: "Status unavailable",
-			providerLabel: "AI provider",
+			modelLabel: labels.statusUnavailable,
+			providerLabel: labels.defaultProvider,
 			semanticRecall: false,
 		};
 	}
@@ -50,8 +66,8 @@ export function resolveAgentStatus({
 			availableModels: [] as AiModelOption[],
 			defaultAgentId: "workspace-assistant",
 			isConfigured: false,
-			modelLabel: isPending ? "Checking model..." : "Not configured",
-			providerLabel: "AI provider",
+			modelLabel: isPending ? labels.checkingModel : labels.notConfigured,
+			providerLabel: labels.defaultProvider,
 			semanticRecall: false,
 		};
 	}
@@ -67,38 +83,13 @@ export function resolveAgentStatus({
 	};
 }
 
-export function useAiWorkspaceData({
-	activeOrgId,
-	activeThreadId,
-	canReadWallet,
-	currentUserId,
-	onDeletedActiveThread,
-	page,
-	selectedExistingThreadId,
-}: {
-	activeOrgId: string | undefined;
-	activeThreadId: string | null;
-	canReadWallet: boolean;
-	currentUserId: string | undefined;
-	onDeletedActiveThread: () => void;
-	page: number;
-	selectedExistingThreadId: string | null;
-}) {
-	const queryClient = useQueryClient();
-	const orgScope = activeOrgId ?? "none";
-
-	const walletQuery = useWorkspaceWallet({
-		activeOrgId,
-		enabled: canReadWallet,
-		userId: currentUserId,
-	});
-
-	const invalidateWallet = () => {
-		void queryClient.invalidateQueries({
-			queryKey: organizationKeys.wallet(orgScope),
-		});
-	};
-
+function useAiConversationQueries(
+	activeOrgId: string | undefined,
+	orgScope: string,
+	userScope: string,
+	page: number,
+	selectedExistingThreadId: string | null
+) {
 	const agentsQuery = useQuery<AiAgentsResponse>({
 		enabled: Boolean(activeOrgId),
 		queryFn: async () =>
@@ -110,7 +101,7 @@ export function useAiWorkspaceData({
 	});
 
 	const threadsQuery = useQuery<AiThreadsResponse>({
-		enabled: Boolean(activeOrgId),
+		enabled: Boolean(activeOrgId && userScope !== "anon"),
 		queryFn: async () =>
 			parseApiResponse<AiThreadsResponse>(
 				await client.api.ai.threads.$get(
@@ -118,11 +109,13 @@ export function useAiWorkspaceData({
 					orgHeadersInit(activeOrgId)
 				)
 			),
-		queryKey: ["ai", "threads", orgScope, page],
+		queryKey: ["ai", "threads", orgScope, userScope, page],
 	});
 
 	const threadDetailQuery = useQuery<AiThreadDetailResponse>({
-		enabled: Boolean(activeOrgId && selectedExistingThreadId),
+		enabled: Boolean(
+			activeOrgId && userScope !== "anon" && selectedExistingThreadId
+		),
 		queryFn: async () => {
 			if (!selectedExistingThreadId) {
 				throw new Error("No thread selected");
@@ -134,14 +127,35 @@ export function useAiWorkspaceData({
 				)
 			);
 		},
-		queryKey: ["ai", "thread", orgScope, selectedExistingThreadId ?? "none"],
+		queryKey: [
+			"ai",
+			"thread",
+			orgScope,
+			userScope,
+			selectedExistingThreadId ?? "none",
+		],
 	});
+	return { agentsQuery, threadDetailQuery, threadsQuery };
+}
 
-	const deleteThreadMutation = useMutation<
-		{ deleted: boolean; id: string },
-		Error,
-		string
-	>({
+function useDeleteAiThreadMutation({
+	activeOrgId,
+	activeThreadId,
+	onDeletedActiveThread,
+	orgScope,
+	queryClient,
+	selectedExistingThreadId,
+	userScope,
+}: {
+	activeOrgId: string | undefined;
+	activeThreadId: string | null;
+	onDeletedActiveThread: () => void;
+	orgScope: string;
+	queryClient: ReturnType<typeof useQueryClient>;
+	selectedExistingThreadId: string | null;
+	userScope: string;
+}) {
+	return useMutation<{ deleted: boolean; id: string }, Error, string>({
 		mutationFn: async (threadIdToDelete) => {
 			const response = await client.api.ai.threads[":id"].$delete(
 				{ param: { id: threadIdToDelete } },
@@ -151,10 +165,10 @@ export function useAiWorkspaceData({
 		},
 		onSuccess: (_data, deletedId) => {
 			void queryClient.invalidateQueries({
-				queryKey: ["ai", "threads", orgScope],
+				queryKey: ["ai", "threads", orgScope, userScope],
 			});
 			queryClient.removeQueries({
-				queryKey: ["ai", "thread", orgScope, deletedId],
+				queryKey: ["ai", "thread", orgScope, userScope, deletedId],
 			});
 			if (
 				selectedExistingThreadId === deletedId ||
@@ -164,22 +178,70 @@ export function useAiWorkspaceData({
 			}
 		},
 	});
+}
 
-	const invalidateConversation = () => {
+interface AiWorkspaceDataParams {
+	activeOrgId: string | undefined;
+	activeThreadId: string | null;
+	canReadWallet: boolean;
+	currentUserId: string | undefined;
+	onDeletedActiveThread: () => void;
+	page: number;
+	selectedExistingThreadId: string | null;
+}
+
+export function useAiWorkspaceData({
+	activeOrgId,
+	activeThreadId,
+	canReadWallet,
+	currentUserId,
+	onDeletedActiveThread,
+	page,
+	selectedExistingThreadId,
+}: AiWorkspaceDataParams) {
+	const queryClient = useQueryClient();
+	const orgScope = activeOrgId ?? "none";
+	const userScope = currentUserId ?? "anon";
+	const walletQuery = useWorkspaceWallet({
+		activeOrgId,
+		enabled: canReadWallet,
+		userId: currentUserId,
+	});
+	const { agentsQuery, threadsQuery, threadDetailQuery } =
+		useAiConversationQueries(
+			activeOrgId,
+			orgScope,
+			userScope,
+			page,
+			selectedExistingThreadId
+		);
+	const deleteThreadMutation = useDeleteAiThreadMutation({
+		activeOrgId,
+		activeThreadId,
+		onDeletedActiveThread,
+		orgScope,
+		queryClient,
+		selectedExistingThreadId,
+		userScope,
+	});
+
+	const invalidateWallet = () => {
 		void queryClient.invalidateQueries({
-			queryKey: ["ai", "threads", orgScope],
+			queryKey: organizationKeys.wallet(orgScope),
 		});
-		if (activeThreadId) {
-			void queryClient.invalidateQueries({
-				queryKey: ["ai", "thread", orgScope, activeThreadId],
-			});
-		}
 	};
-
 	const invalidateThreadsList = () => {
 		void queryClient.invalidateQueries({
-			queryKey: ["ai", "threads", orgScope],
+			queryKey: ["ai", "threads", orgScope, userScope],
 		});
+	};
+	const invalidateConversation = () => {
+		invalidateThreadsList();
+		if (activeThreadId) {
+			void queryClient.invalidateQueries({
+				queryKey: ["ai", "thread", orgScope, userScope, activeThreadId],
+			});
+		}
 	};
 
 	return {

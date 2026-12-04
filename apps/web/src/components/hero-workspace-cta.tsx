@@ -3,10 +3,12 @@
 import { Button } from "@workspace/ui/components/button";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useSession } from "@/lib/auth-client";
 import { useAuthModal } from "@/providers/auth-provider";
 
 export function HeroWorkspaceCta() {
+	const t = useTranslations("Shell");
 	const { data: session, isPending } = useSession();
 	const { openSignIn } = useAuthModal();
 
@@ -14,8 +16,8 @@ export function HeroWorkspaceCta() {
 		return (
 			<Button asChild autoHeight size="md" variant="primary">
 				<Link href="/dashboard">
-					<span>Open Workspace</span>
-					<ArrowRight aria-hidden="true" />
+					<span>{t("heroWorkspaceCta.openWorkspace")}</span>
+					<ArrowRight aria-hidden="true" className="rtl:rotate-180" />
 				</Link>
 			</Button>
 		);
@@ -34,8 +36,8 @@ export function HeroWorkspaceCta() {
 			type="button"
 			variant="primary"
 		>
-			<span>Open Workspace</span>
-			<ArrowRight aria-hidden="true" />
+			<span>{t("heroWorkspaceCta.openWorkspace")}</span>
+			<ArrowRight aria-hidden="true" className="rtl:rotate-180" />
 		</Button>
 	);
 }

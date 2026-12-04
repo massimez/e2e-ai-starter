@@ -26,7 +26,9 @@ import {
 	Pencil,
 	Trash2,
 } from "lucide-react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import type { FormEvent } from "react";
+import { getLocaleDirection } from "@/i18n/locales";
 import type { StorageFolderItem } from "./files-workspace-dialogs";
 import type { StorageUsageData } from "./use-storage-workspace";
 
@@ -45,6 +47,8 @@ export function StorageQuotaCard({
 }: {
 	usage: StorageUsageData | undefined;
 }) {
+	const t = useTranslations("Files.sidebar");
+	const format = useFormatter();
 	const usagePercent = usage?.usagePercent ?? 0;
 
 	return (
@@ -52,10 +56,15 @@ export function StorageQuotaCard({
 			<CardHeader className="border-border/60 flex flex-row items-center justify-between border-b px-4 py-3">
 				<CardTitle className="flex items-center gap-2 text-sm font-semibold">
 					<HardDrive aria-hidden="true" className="text-primary h-4 w-4" />
-					Storage Quota
+					{t("quota")}
 				</CardTitle>
 				<span className="text-muted-foreground text-xs font-medium">
-					{usage ? `${usage.usagePercent}%` : "..."}
+					{usage
+						? format.number(usagePercent / 100, {
+								style: "percent",
+								maximumFractionDigits: 2,
+							})
+						: "…"}
 				</span>
 			</CardHeader>
 			<CardContent className="space-y-2.5 p-4 text-xs">
@@ -68,8 +77,12 @@ export function StorageQuotaCard({
 					/>
 				</div>
 				<div className="text-muted-foreground flex items-center justify-between">
-					<span>{usage?.formattedCurrentUsage ?? "0 Bytes"} used</span>
-					<span>{usage?.formattedStorageLimit ?? "1 GB"} limit</span>
+					<span>
+						{t("used", { size: usage?.formattedCurrentUsage ?? "0 Bytes" })}
+					</span>
+					<span>
+						{t("limit", { size: usage?.formattedStorageLimit ?? "1 GB" })}
+					</span>
 				</div>
 			</CardContent>
 		</Card>
@@ -107,6 +120,9 @@ export function FoldersSidebarCard({
 	onSelectFolder,
 	selectedFolderId,
 }: FoldersSidebarCardProps) {
+	const t = useTranslations("Files");
+	const locale = useLocale();
+	const format = useFormatter();
 	const hasFolderActions = canUpdateStorage || canDeleteStorage;
 
 	return (
@@ -114,11 +130,11 @@ export function FoldersSidebarCard({
 			<CardHeader className="border-border/60 flex flex-row items-center justify-between border-b px-4 py-3">
 				<CardTitle className="flex items-center gap-2 text-sm font-semibold">
 					<Folder aria-hidden="true" className="text-primary h-4 w-4" />
-					Folders
+					{t("sidebar.folders")}
 				</CardTitle>
 				{folders.length > 0 ? (
 					<span className="text-muted-foreground text-xs font-medium">
-						{folders.length}
+						{format.number(folders.length)}
 					</span>
 				) : null}
 			</CardHeader>
@@ -126,7 +142,7 @@ export function FoldersSidebarCard({
 				<ul className="space-y-1 text-xs">
 					<li>
 						<button
-							className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
+							className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start transition-colors ${
 								selectedFolderId === null
 									? "bg-primary/10 text-primary font-semibold"
 									: "text-foreground hover:bg-muted/60"
@@ -135,7 +151,7 @@ export function FoldersSidebarCard({
 							type="button"
 						>
 							<Layers aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-							<span className="truncate">All Files</span>
+							<span className="truncate">{t("common.allFiles")}</span>
 						</button>
 					</li>
 
@@ -145,7 +161,7 @@ export function FoldersSidebarCard({
 
 						return (
 							<li
-								className={`group flex items-center justify-between gap-1 rounded-lg pr-1.5 transition-colors ${
+								className={`group flex items-center justify-between gap-1 rounded-lg pe-1.5 transition-colors ${
 									isSelected
 										? "bg-primary/10 text-primary"
 										: "text-foreground hover:bg-muted/60"
@@ -153,7 +169,7 @@ export function FoldersSidebarCard({
 								key={folder.id}
 							>
 								<button
-									className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-left ${
+									className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-start ${
 										isSelected ? "font-semibold" : "font-normal"
 									}`}
 									onClick={() => onSelectFolder(folder.id)}
@@ -170,19 +186,21 @@ export function FoldersSidebarCard({
 											className="h-3.5 w-3.5 shrink-0"
 										/>
 									)}
-									<span className="truncate">{folder.name}</span>
+									<bdi className="truncate">{folder.name}</bdi>
 								</button>
 
 								<div className="flex shrink-0 items-center gap-1">
 									<span className="text-muted-foreground text-[11px] tabular-nums">
-										{fileCount}
+										{format.number(fileCount)}
 									</span>
 
 									{hasFolderActions ? (
-										<DropdownMenu>
+										<DropdownMenu dir={getLocaleDirection(locale)}>
 											<DropdownMenuTrigger asChild>
 												<button
-													aria-label={`Folder actions for ${folder.name}`}
+													aria-label={t("sidebar.folderActions", {
+														name: folder.name,
+													})}
 													className="text-muted-foreground hover:text-foreground hover:bg-background/80 rounded p-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
 													type="button"
 												>
@@ -201,7 +219,7 @@ export function FoldersSidebarCard({
 															aria-hidden="true"
 															className="h-3.5 w-3.5"
 														/>
-														Rename folder
+														{t("sidebar.renameFolder")}
 													</DropdownMenuItem>
 												) : null}
 												{canDeleteStorage ? (
@@ -213,7 +231,7 @@ export function FoldersSidebarCard({
 															aria-hidden="true"
 															className="h-3.5 w-3.5"
 														/>
-														Delete folder
+														{t("sidebar.deleteFolder")}
 													</DropdownMenuItem>
 												) : null}
 											</DropdownMenuContent>
@@ -231,18 +249,19 @@ export function FoldersSidebarCard({
 						onSubmit={onCreateFolder}
 					>
 						<Label className="sr-only" htmlFor={folderInputId}>
-							New folder name
+							{t("sidebar.newFolderName")}
 						</Label>
 						<Input
 							className="h-8 text-xs"
+							dir="auto"
 							id={folderInputId}
 							maxLength={120}
 							onChange={(event) => onNewFolderNameChange(event.target.value)}
-							placeholder="New folder..."
+							placeholder={t("sidebar.newFolderPlaceholder")}
 							value={newFolderName}
 						/>
 						<Button
-							aria-label="Create folder"
+							aria-label={t("sidebar.createFolder")}
 							className="size-8 shrink-0"
 							disabled={!newFolderName.trim() || isCreatingFolder}
 							size="icon"

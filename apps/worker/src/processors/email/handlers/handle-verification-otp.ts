@@ -1,30 +1,61 @@
 import { sendEmail } from "../../../lib/email-sender";
+import { createEmailTranslator } from "../messages";
 import { escapeHtml, renderEmailLayout } from "../templates";
 import type { EmailJobData } from "../types";
 
+type VerificationEmail = Extract<
+	EmailJobData,
+	{ template: "verification-otp" }
+>;
+
+function getPurpose(type: string) {
+	switch (type) {
+		case "sign-in":
+			return "signIn";
+		case "forget-password":
+			return "reset";
+		case "change-email":
+			return "change";
+		default:
+			return "verify";
+	}
+}
+
+export function renderVerificationOtpEmail({
+	locale,
+	payload,
+	subject: queuedSubject,
+}: VerificationEmail) {
+	const t = createEmailTranslator(locale);
+	const heading = t("otp.subject", { purpose: getPurpose(payload.type) });
+	const note = t("otp.note");
+	const html = renderEmailLayout(
+		`
+		<h2 style="color: #111827; margin-bottom: 16px;">${escapeHtml(heading)}</h2>
+		<p style="color: #4b5563; font-size: 15px; line-height: 1.5;">${escapeHtml(t("otp.intro"))}</p>
+		<div dir="ltr" style="direction: ltr; unicode-bidi: isolate; margin: 24px 0; padding: 16px; background-color: #f3f4f6; border-radius: 6px; text-align: center; letter-spacing: 6px; font-size: 28px; font-weight: bold; color: #1f2937;">
+			${escapeHtml(payload.code)}
+		</div>
+		<p style="color: #9ca3af; font-size: 13px;">${escapeHtml(note)}</p>
+	`,
+		locale
+	);
+
+	return {
+		html,
+		subject: locale ? heading : queuedSubject,
+		text: `${t("otp.text", { code: payload.code })} ${note}`,
+	};
+}
+
 export async function handleVerificationOtp(
-	data: Extract<EmailJobData, { template: "verification-otp" }>,
+	data: VerificationEmail,
 	idempotencyKey?: string
 ): Promise<void> {
-	const { to, payload, subject } = data;
-	const safeCode = escapeHtml(payload.code);
-	const safeType = escapeHtml(payload.type || "verification");
-
-	const html = renderEmailLayout(`
-		<h2 style="color: #111827; margin-bottom: 16px;">Your Authentication Code</h2>
-		<p style="color: #4b5563; font-size: 15px; line-height: 1.5;">Use the one-time code below to complete your ${safeType} request:</p>
-		<div style="margin: 24px 0; padding: 16px; background-color: #f3f4f6; border-radius: 6px; text-align: center; letter-spacing: 6px; font-size: 28px; font-weight: bold; color: #1f2937;">
-			${safeCode}
-		</div>
-		<p style="color: #9ca3af; font-size: 13px;">This code expires in 10 minutes. If you did not request this, please disregard this email.</p>
-	`);
-
 	await sendEmail({
-		html,
+		...renderVerificationOtpEmail(data),
 		idempotencyKey,
 		redactBodyInLogs: true,
-		subject: subject || "Your One-Time Verification Code",
-		text: `Your verification code is: ${payload.code}. It expires in 10 minutes.`,
-		to,
+		to: data.to,
 	});
 }

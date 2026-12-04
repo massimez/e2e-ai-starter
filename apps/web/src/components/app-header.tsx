@@ -2,6 +2,7 @@ import { APP_CONFIG } from "@workspace/shared/config";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandMark } from "./brand-mark";
+import { LanguageSwitcher } from "./language-switcher";
 
 interface AppHeaderProps {
 	actions?: ReactNode;
@@ -25,9 +26,10 @@ export function AppHeader({ actions, brandHref = "/", nav }: AppHeaderProps) {
 					{nav}
 				</div>
 
-				{actions ? (
-					<div className="flex shrink-0 items-center gap-2">{actions}</div>
-				) : null}
+				<div className="flex shrink-0 items-center gap-2">
+					<LanguageSwitcher />
+					{actions}
+				</div>
 			</div>
 		</header>
 	);

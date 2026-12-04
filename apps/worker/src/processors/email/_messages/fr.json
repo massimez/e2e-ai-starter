@@ -1,0 +1,30 @@
+{
+  "otp": {
+    "subject": "{purpose, select, signIn {Votre code de connexion} reset {Votre code de réinitialisation du mot de passe} change {Votre code de changement d’adresse e-mail} other {Votre code de vérification}}",
+    "intro": "Utilisez le code à usage unique ci-dessous pour terminer votre demande.",
+    "text": "Votre code à usage unique est {code}.",
+    "note": "Si vous n’avez pas demandé ce code, vous pouvez ignorer cet e-mail."
+  },
+  "invitation": {
+    "subject": "Vous êtes invité à rejoindre {organization}",
+    "title": "Vous avez reçu une invitation !",
+    "organization": "un espace de travail",
+    "description": "{inviterKnown, select, yes {{inviter} vous invite à rejoindre {organization} sur {app}.} other {Vous avez reçu une invitation à rejoindre {organization} sur {app}.}}",
+    "role": "Rôle : {role, select, owner {Propriétaire} admin {Administrateur} member {Membre} viewer {Observateur} other {{role}}}",
+    "accept": "Accepter l’invitation"
+  },
+  "welcome": {
+    "subject": "Bienvenue sur {app} !",
+    "heading": "{nameKnown, select, yes {Bienvenue sur {app}, {name} !} other {Bienvenue sur {app} !}}",
+    "intro": "Nous sommes ravis de vous accueillir. Votre compte est prêt et entièrement configuré.",
+    "details": "Vous pouvez désormais vous connecter, rejoindre ou créer des organisations, gérer votre équipe et accéder au stockage de fichiers."
+  },
+  "passwordReset": {
+    "subject": "Réinitialisez votre mot de passe",
+    "heading": "Réinitialiser votre mot de passe",
+    "intro": "{nameKnown, select, yes {Bonjour {name}, nous avons reçu une demande de réinitialisation de votre mot de passe. Cliquez sur le bouton ci-dessous pour définir un nouveau mot de passe :} other {Nous avons reçu une demande de réinitialisation de votre mot de passe. Cliquez sur le bouton ci-dessous pour définir un nouveau mot de passe :}}",
+    "action": "Réinitialiser le mot de passe",
+    "note": "Si vous n’avez pas demandé de réinitialisation de mot de passe, vous pouvez ignorer cet e-mail en toute sécurité.",
+    "text": "Réinitialisez votre mot de passe en visitant : {url}"
+  }
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { isPlatformAdminRole } from "@workspace/shared/permissions";
 import {
 	Avatar,
@@ -27,7 +28,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { getLocaleDirection } from "@/i18n/locales";
 import { signOut } from "@/lib/auth-client";
 
 export interface AccountMenuUser {
@@ -43,38 +46,69 @@ interface UserAccountMenuProps {
 	user?: AccountMenuUser | null;
 }
 
+const BUILT_IN_ROLE_KEYS = {
+	admin: "roles.admin",
+	member: "roles.member",
+	owner: "roles.owner",
+	viewer: "roles.viewer",
+} as const;
+
+type BuiltInRoleKey = keyof typeof BUILT_IN_ROLE_KEYS;
+
+function isBuiltInRole(role: string): role is BuiltInRoleKey {
+	return Object.hasOwn(BUILT_IN_ROLE_KEYS, role);
+}
+
 /** Shared profile dropdown rendered in both landing and dashboard headers. */
 export function UserAccountMenu({
 	redirectAfterSignOut,
 	role,
 	user,
 }: UserAccountMenuProps) {
+	const queryClient = useQueryClient();
 	const router = useRouter();
+	const locale = useLocale();
+	const t = useTranslations("Shell");
 	const isPlatformAdmin = isPlatformAdminRole(user?.role);
 
+	let roleLabel: string | null = null;
+	if (role) {
+		roleLabel = isBuiltInRole(role) ? t(BUILT_IN_ROLE_KEYS[role]) : role;
+	}
+
 	const handleSignOut = async () => {
-		const res = await signOut();
-		if (res.error) {
-			toast.error(res.error.message || "Failed to sign out");
-			return;
+		try {
+			const res = await signOut();
+			if (res.error) {
+				toast.error(res.error.message || t("accountMenu.signOutError"));
+				return;
+			}
+			queryClient.clear();
+			if (redirectAfterSignOut) {
+				router.push(redirectAfterSignOut);
+			}
+			router.refresh();
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : t("accountMenu.signOutError")
+			);
 		}
-		if (redirectAfterSignOut) {
-			router.push(redirectAfterSignOut);
-		}
-		router.refresh();
 	};
 
 	return (
-		<DropdownMenu>
+		<DropdownMenu dir={getLocaleDirection(locale)}>
 			<DropdownMenuTrigger asChild>
 				<button
-					aria-label="Account menu"
+					aria-label={t("accountMenu.triggerLabel")}
 					className="group border-border/60 bg-muted/40 hover:border-primary/40 focus-visible:ring-ring relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border p-0 shadow-xs transition-transform duration-200 hover:scale-105 focus-visible:ring-2 focus-visible:outline-hidden"
 					type="button"
 				>
 					<Avatar className="h-full w-full">
 						{user?.image ? (
-							<AvatarImage alt={user.name || "User avatar"} src={user.image} />
+							<AvatarImage
+								alt={user.name || t("accountMenu.avatarAlt")}
+								src={user.image}
+							/>
 						) : null}
 						<AvatarFallback className="from-primary/15 to-primary/5 text-primary bg-linear-to-br text-xs font-bold">
 							{user?.name ? (
@@ -84,7 +118,7 @@ export function UserAccountMenu({
 							)}
 						</AvatarFallback>
 					</Avatar>
-					<span className="border-background absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 bg-emerald-500 ring-1 ring-emerald-500/20" />
+					<span className="border-background absolute inset-e-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 bg-emerald-500 ring-1 ring-emerald-500/20" />
 				</button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
@@ -94,20 +128,20 @@ export function UserAccountMenu({
 				<DropdownMenuLabel className="p-2">
 					<div className="flex items-center justify-between gap-2">
 						<div className="truncate text-sm font-semibold">
-							{user?.name || "User Account"}
+							{user?.name || t("accountMenu.defaultUserName")}
 						</div>
-						{role ? (
+						{roleLabel ? (
 							<Badge
 								className="bg-primary/10 text-primary shrink-0 text-[10px] capitalize"
 								variant="outline"
 							>
-								{role}
+								{roleLabel}
 							</Badge>
 						) : null}
 					</div>
 					{user?.email ? (
 						<div className="text-muted-foreground truncate text-xs font-normal">
-							{user.email}
+							<bdi dir="ltr">{user.email}</bdi>
 						</div>
 					) : null}
 				</DropdownMenuLabel>
@@ -119,7 +153,7 @@ export function UserAccountMenu({
 						href="/dashboard"
 					>
 						<LayoutDashboard className="text-muted-foreground h-4 w-4" />
-						Dashboard
+						{t("accountMenu.dashboard")}
 					</Link>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
@@ -128,7 +162,7 @@ export function UserAccountMenu({
 						href="/dashboard/files"
 					>
 						<FolderOpen className="text-muted-foreground h-4 w-4" />
-						Files & Knowledge
+						{t("accountMenu.filesKnowledge")}
 					</Link>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
@@ -137,7 +171,7 @@ export function UserAccountMenu({
 						href="/dashboard/ai"
 					>
 						<Sparkles className="text-muted-foreground h-4 w-4" />
-						AI Assistant
+						{t("accountMenu.aiAssistant")}
 					</Link>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
@@ -146,7 +180,7 @@ export function UserAccountMenu({
 						href="/settings/workspace"
 					>
 						<Settings className="text-muted-foreground h-4 w-4" />
-						Workspace Settings
+						{t("accountMenu.workspaceSettings")}
 					</Link>
 				</DropdownMenuItem>
 
@@ -156,7 +190,7 @@ export function UserAccountMenu({
 						href="/settings/account"
 					>
 						<UserRoundCog className="text-muted-foreground h-4 w-4" />
-						Account Settings
+						{t("accountMenu.accountSettings")}
 					</Link>
 				</DropdownMenuItem>
 
@@ -169,7 +203,7 @@ export function UserAccountMenu({
 								href="/admin"
 							>
 								<ShieldAlert className="text-primary h-4 w-4" />
-								Platform Backoffice
+								{t("accountMenu.platformBackoffice")}
 							</Link>
 						</DropdownMenuItem>
 					</>
@@ -180,8 +214,8 @@ export function UserAccountMenu({
 					className="text-destructive focus:bg-destructive/10 focus:text-destructive flex cursor-pointer items-center gap-2.5 rounded-lg p-2 text-sm"
 					onClick={() => void handleSignOut()}
 				>
-					<LogOut className="h-4 w-4" />
-					Sign out
+					<LogOut className="h-4 w-4 rtl:rotate-180" />
+					{t("accountMenu.signOut")}
 				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>

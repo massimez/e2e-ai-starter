@@ -16,13 +16,27 @@ import {
 	type WorkspaceBriefResponse,
 	workspaceBriefResponseSchema,
 } from "@workspace/ai-core";
+import {
+	isWorkspaceDocumentSectionToolName,
+	isWorkspaceKnowledgeToolName,
+	workspaceDocumentSectionOutputSchema,
+	workspaceKnowledgeOutputSchema,
+} from "@workspace/ai-core/contracts";
 import { logError, logWarning } from "@workspace/shared/logger";
 import { isOrgAdminRole } from "@workspace/shared/permissions";
-import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
+import {
+	createUIMessageStreamResponse,
+	getToolName,
+	isToolUIPart,
+	type UIMessageChunk,
+} from "ai";
+import { z } from "zod";
 import { type AuditLogWriter, persistAuditLog } from "../../lib/audit";
 import { auth } from "../../lib/auth/index";
 import { AppError, ForbiddenError, NotFoundError } from "../../lib/errors";
+import { drizzleStorageRepository } from "../storage/repository";
 import { type WalletService, walletService } from "../wallet/service";
+import { reverseWorkspaceBriefCharge } from "./brief-wallet-reversal";
 import { type AiRepository, drizzleAiRepository } from "./repository";
 import {
 	assertModelProviderConfigured,
@@ -182,7 +196,7 @@ async function resolveTenantAiContext(
 
 function sanitizeUserMessages(messages: AiChatRequest["messages"]) {
 	return messages.map((msg) => ({
-		...(msg.id ? { id: msg.id } : {}),
+		id: crypto.randomUUID(),
 		parts: msg.parts.map((part) => ({
 			...(part.state ? { state: part.state } : {}),
 			text: part.text,
@@ -408,10 +422,11 @@ export async function createAiChatResponse(
 		defaultOptions: {
 			maxSteps: 5,
 			modelSettings: { maxOutputTokens: 2048, maxRetries: 1 },
+			tracingOptions: { hideInput: true, hideOutput: true },
 		},
 		mastra: runtime.mastra,
 		onError: (error) => {
-			logError("AIService:ChatStream", error, {
+			logError("AIService:ChatStream", "Chat stream failed", {
 				agentId,
 				organizationId: params.organizationId,
 				requestId: params.requestId,
@@ -490,9 +505,66 @@ export async function listAiThreads(
 }
 
 export interface GetAiThreadParams {
+	headers: Headers;
 	organizationId: string;
 	threadId: string;
 	userId: string;
+}
+
+type StoredChatPart = ReturnType<
+	typeof toAISdkMessages
+>[number]["parts"][number];
+type StoredDocumentPart = Extract<
+	StoredChatPart,
+	{ type: `tool-${string}` | "dynamic-tool" }
+>;
+const storedUploadIdSchema = z.uuid();
+
+function isStoredDocumentPart(
+	part: StoredChatPart
+): part is StoredDocumentPart {
+	if (!isToolUIPart(part)) {
+		return false;
+	}
+	const name = getToolName(part);
+	return (
+		isWorkspaceKnowledgeToolName(name) ||
+		isWorkspaceDocumentSectionToolName(name)
+	);
+}
+
+function parseStoredDocumentPart(
+	part: StoredDocumentPart,
+	organizationId: string
+) {
+	if (part.state !== "output-available") {
+		return;
+	}
+	const schema = isWorkspaceDocumentSectionToolName(getToolName(part))
+		? workspaceDocumentSectionOutputSchema
+		: workspaceKnowledgeOutputSchema;
+	const output = schema.safeParse(part.output);
+	if (output.success && output.data.organizationId === organizationId) {
+		return output.data;
+	}
+}
+
+function keepVisibleDocumentPart(
+	part: StoredDocumentPart,
+	output: ReturnType<typeof parseStoredDocumentPart>,
+	visibleIds: ReadonlySet<string>
+): boolean {
+	if (!output) {
+		return false;
+	}
+	if (!("chunks" in output)) {
+		return visibleIds.has(output.uploadId);
+	}
+	const chunks = output.chunks.filter((chunk) =>
+		visibleIds.has(chunk.uploadId)
+	);
+	part.output = { ...output, chunks, returnedCount: chunks.length };
+	return chunks.length > 0;
 }
 
 export async function getAiThread(
@@ -514,6 +586,60 @@ export async function getAiThread(
 		threadId: params.threadId,
 	});
 	const messages = toAISdkMessages(recalled.messages, { version: "v7" });
+	const parts = messages.flatMap((message) => message.parts);
+	const storedSources = parts.filter(isStoredDocumentPart);
+	const canReadStorage =
+		storedSources.length > 0 &&
+		(await checkAiOrgPermission({
+			action: "read",
+			headers: params.headers,
+			organizationId: params.organizationId,
+			resource: "storage",
+		}));
+	const sources = new Map(
+		canReadStorage
+			? storedSources.map(
+					(part) =>
+						[
+							part,
+							parseStoredDocumentPart(part, params.organizationId),
+						] as const
+				)
+			: []
+	);
+	const uploadIds = new Set(
+		Array.from(sources.values()).flatMap((output) => {
+			if (!output) {
+				return [];
+			}
+			const ids =
+				"chunks" in output
+					? output.chunks.map((chunk) => chunk.uploadId)
+					: [output.uploadId];
+			return ids.filter((id) => storedUploadIdSchema.safeParse(id).success);
+		})
+	);
+	const visibleIds = new Set(
+		await drizzleStorageRepository.findCommittedUploadIds(
+			params.organizationId,
+			Array.from(uploadIds)
+		)
+	);
+	for (const message of messages) {
+		message.parts = message.parts.filter((part) => {
+			if (!isToolUIPart(part)) {
+				return true;
+			}
+			const name = getToolName(part);
+			if (name === "workspaceFilesTool" || name === "search-workspace-files") {
+				return false;
+			}
+			return (
+				!isStoredDocumentPart(part) ||
+				keepVisibleDocumentPart(part, sources.get(part), visibleIds)
+			);
+		});
+	}
 
 	return {
 		messages: messages as unknown as Record<string, unknown>[],
@@ -617,34 +743,7 @@ export async function runWorkspaceBrief(
 
 		return workspaceBriefResponseSchema.parse(result.result);
 	} catch (error) {
-		try {
-			await wallet.reverseCharge({
-				entryId,
-				organizationId: params.organizationId,
-				reason: "Workspace summary failed",
-			});
-		} catch (reversalError) {
-			logError("AIService:WalletReversal", reversalError, {
-				entryId,
-				event: "wallet.reversal_failed",
-				operationId: params.operationId,
-				organizationId: params.organizationId,
-				requestId: params.requestId,
-			});
-			await writeAuditLog({
-				action: "ai.workspace_brief.reversal_failed",
-				details: {
-					chargeEntryId: entryId,
-					operationId: params.operationId,
-					requestId: params.requestId,
-					reversalFailed: true,
-				},
-				entityId: entryId,
-				entityType: "wallet_entry",
-				organizationId: params.organizationId,
-				userId: params.userId,
-			});
-		}
+		await reverseWorkspaceBriefCharge(entryId, params, wallet, writeAuditLog);
 		throw error;
 	}
 }

@@ -1,14 +1,19 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { SiteHeader } from "@/components/site-header";
+import { getScopedTranslations } from "@/i18n/server";
 import { getServerSession } from "@/lib/auth-server";
 
-export const metadata = {
-	title: "Settings",
-	robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+	const t = await getScopedTranslations("AccountSettings.overview.settings");
+	return {
+		title: t("metadataTitle"),
+		robots: { index: false, follow: false },
+	};
+}
 
-export default async function AccountSettingsLayout({
+export default async function SettingsLayout({
 	children,
 }: {
 	children: ReactNode;
