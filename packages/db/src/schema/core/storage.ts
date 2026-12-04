@@ -12,7 +12,7 @@ import {
 	uuid,
 	varchar,
 } from "drizzle-orm/pg-core";
-import { softAudit } from "./helpers/common";
+import { softAudit } from "../helpers/common";
 import { organization } from "./organization";
 import { user } from "./user";
 

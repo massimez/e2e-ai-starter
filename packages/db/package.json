@@ -11,6 +11,14 @@
       "types": "./src/schema/index.ts",
       "import": "./src/schema/index.ts"
     },
+    "./schema/core": {
+      "types": "./src/schema/core/index.ts",
+      "import": "./src/schema/core/index.ts"
+    },
+    "./schema/custom": {
+      "types": "./src/schema/custom/index.ts",
+      "import": "./src/schema/custom/index.ts"
+    },
     "./schema/*": {
       "types": "./src/schema/*.ts",
       "import": "./src/schema/*.ts"

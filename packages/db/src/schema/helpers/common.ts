@@ -1,5 +1,5 @@
 import { text, timestamp } from "drizzle-orm/pg-core";
-import { user } from "../user";
+import { user } from "../core/user";
 
 const SQL_LIKE_SPECIAL_CHARS_REGEX = /[\\%_]/gu;
 
