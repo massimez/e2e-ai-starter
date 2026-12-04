@@ -50,6 +50,7 @@ export interface MastraRuntimeConfig {
 	ragReranker?: RagReranker;
 	ragRerankModel?: string;
 	schemaName?: string;
+	serviceName?: string;
 }
 
 export interface MastraRuntime {
@@ -260,7 +261,7 @@ export function createMastraRuntime(
 								AI_CONTEXT_KEYS.userRole,
 								AI_CONTEXT_KEYS.requestId,
 							],
-							serviceName: "e2e-ai-starter",
+							serviceName: config.serviceName?.trim() || "e2e-ai-starter",
 						},
 					},
 				})

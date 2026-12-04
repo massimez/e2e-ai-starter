@@ -9,6 +9,7 @@ import {
 	type MastraRuntime,
 	RAG_CONFIG,
 } from "@workspace/ai-core";
+import { APP_CONFIG } from "@workspace/shared/config";
 import { logInfo, logWarning } from "@workspace/shared/logger";
 import { env } from "../../env";
 import { AppError, ValidationError } from "../../lib/errors";
@@ -117,6 +118,7 @@ export function getAiRuntime(): MastraRuntime {
 			ragRerankDriver: RAG_CONFIG.rerankDriver,
 			ragRerankModel: RAG_CONFIG.rerankModel ?? env.MASTRA_DEFAULT_MODEL,
 			schemaName: env.MASTRA_DB_SCHEMA,
+			serviceName: APP_CONFIG.defaultRedisPrefix,
 		});
 	}
 	return globalForAi._aiRuntime;
