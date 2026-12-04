@@ -37,6 +37,12 @@ describe("API environment validation", () => {
 		expect(parsed.TRUSTED_PROXY_CIDRS_LIST).toEqual([]);
 	});
 
+	test("rejects a Redis URL without a hostname", () => {
+		expect(() => parseApiEnv({ REDIS_URL: "redis://" })).toThrow(
+			"Invalid API environment variables"
+		);
+	});
+
 	test("normalizes blank .env.example AI provider key placeholders to undefined", () => {
 		const parsed = parseApiEnv({
 			ANTHROPIC_API_KEY: "",

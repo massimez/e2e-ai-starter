@@ -8,6 +8,8 @@ import {
 import {
 	hasDatabaseSslOrLocal,
 	isHttpsOrLocalUrl,
+	isValidHttpUrl,
+	isValidRedisUrl,
 } from "@workspace/shared/network";
 import { z } from "zod";
 
@@ -34,24 +36,6 @@ function parseBillingProvidersCsv(raw: string): string[] {
 		unique.add(normalized);
 	}
 	return [...unique];
-}
-
-function isValidHttpUrl(value: string): boolean {
-	try {
-		const parsed = new URL(value);
-		return parsed.protocol === "http:" || parsed.protocol === "https:";
-	} catch {
-		return false;
-	}
-}
-
-function isValidRedisUrl(value: string): boolean {
-	try {
-		const parsed = new URL(value);
-		return parsed.protocol === "redis:" || parsed.protocol === "rediss:";
-	} catch {
-		return false;
-	}
 }
 
 const optionalTrimmedStringSchema = z

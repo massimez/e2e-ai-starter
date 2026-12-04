@@ -5,7 +5,10 @@ import {
 	LOG_LEVELS,
 	normalizeOptionalLogEnv,
 } from "@workspace/shared/logger";
-import { hasDatabaseSslOrLocal } from "@workspace/shared/network";
+import {
+	hasDatabaseSslOrLocal,
+	isValidRedisUrl,
+} from "@workspace/shared/network";
 import { z } from "zod";
 
 const DEFAULT_DEV_SECRET =
@@ -20,18 +23,6 @@ const optionalTrimmedStringSchema = z
 		const trimmed = value?.trim();
 		return trimmed ? trimmed : undefined;
 	});
-
-function isValidRedisUrl(value: string): boolean {
-	try {
-		const parsed = new URL(value);
-		return (
-			(parsed.protocol === "redis:" || parsed.protocol === "rediss:") &&
-			parsed.hostname.length > 0
-		);
-	} catch {
-		return false;
-	}
-}
 
 const workerEnvSchema = z
 	.object({
