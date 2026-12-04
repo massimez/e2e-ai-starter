@@ -226,63 +226,107 @@ function TwoFactorBackupCodesPanel({
 	);
 }
 
-export function TwoFactorSection() {
-	const t = useTranslations("AccountSettings.security.twoFactor");
-	const tCommon = useTranslations("AccountSettings.common");
-	const { data: session, refetch: refreshSession } = useSession();
-	const isEnabled = Boolean(
-		(session?.user as { twoFactorEnabled?: boolean | null } | undefined)
-			?.twoFactorEnabled
-	);
-
-	const [panel, setPanel] = useState<
-		"idle" | "enable" | "verify" | "disable" | "backupCodes"
-	>("idle");
-	const [password, setPassword] = useState("");
-	const [totpCode, setTotpCode] = useState("");
-	const [enrollment, setEnrollment] = useState<EnrollmentState | null>(null);
-	const [backupCodes, setBackupCodes] = useState<string[]>([]);
-	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [copiedKey, setCopiedKey] = useState<string | null>(null);
-	const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const passwordId = useId();
-
-	useEffect(
-		() => () => {
-			if (copyTimerRef.current) {
-				clearTimeout(copyTimerRef.current);
-			}
-		},
-		[]
-	);
-
-	const copyText = async (
-		value: string,
-		successMessage: string,
-		key: string
-	) => {
+function createTwoFactorManagementActions({
+	password,
+	refreshSession,
+	resetFlow,
+	setBackupCodes,
+	setIsSubmitting,
+	setPanel,
+	setPassword,
+	t,
+}: {
+	password: string;
+	refreshSession: ReturnType<typeof useSession>["refetch"];
+	resetFlow: () => void;
+	setBackupCodes: React.Dispatch<React.SetStateAction<string[]>>;
+	setIsSubmitting: React.Dispatch<React.SetStateAction<boolean>>;
+	setPanel: React.Dispatch<
+		React.SetStateAction<
+			"backupCodes" | "enable" | "disable" | "verify" | "idle"
+		>
+	>;
+	setPassword: React.Dispatch<React.SetStateAction<string>>;
+	t: ReturnType<typeof useTranslations<"AccountSettings.security.twoFactor">>;
+}) {
+	const handleDisable = async (event: React.FormEvent) => {
+		event.preventDefault();
+		if (!password) {
+			return;
+		}
+		setIsSubmitting(true);
 		try {
-			await navigator.clipboard.writeText(value);
-			setCopiedKey(key);
-			toast.success(successMessage);
-			if (copyTimerRef.current) {
-				clearTimeout(copyTimerRef.current);
+			const result = await authClient.twoFactor.disable({ password });
+			if (result.error) {
+				toast.error(result.error.message || t("disableError"));
+				return;
 			}
-			copyTimerRef.current = setTimeout(() => {
-				setCopiedKey((current) => (current === key ? null : current));
-			}, 2000);
-		} catch {
-			toast.error(t("copyError"));
+			await refreshSession();
+			setBackupCodes([]);
+			resetFlow();
+			toast.success(t("disabledSuccess"));
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : t("disableError"));
+		} finally {
+			setIsSubmitting(false);
 		}
 	};
 
-	const resetFlow = () => {
-		setPanel("idle");
-		setPassword("");
-		setTotpCode("");
-		setEnrollment(null);
+	const handleRegenerateBackupCodes = async () => {
+		if (!password) {
+			return;
+		}
+		setIsSubmitting(true);
+		try {
+			const result = await authClient.twoFactor.generateBackupCodes({
+				password,
+			});
+			if (result.error) {
+				toast.error(result.error.message || t("regenerateError"));
+				return;
+			}
+			setBackupCodes(result.data?.backupCodes ?? []);
+			setPassword("");
+			setPanel("backupCodes");
+			toast.success(t("regeneratedSuccess"));
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : t("regenerateError")
+			);
+		} finally {
+			setIsSubmitting(false);
+		}
 	};
+	return { handleDisable, handleRegenerateBackupCodes };
+}
 
+function createTwoFactorEnrollmentActions({
+	password,
+	refreshSession,
+	setBackupCodes,
+	setEnrollment,
+	setIsSubmitting,
+	setPanel,
+	setPassword,
+	setTotpCode,
+	t,
+	totpCode,
+}: {
+	password: string;
+	refreshSession: ReturnType<typeof useSession>["refetch"];
+	setBackupCodes: React.Dispatch<React.SetStateAction<string[]>>;
+	setEnrollment: React.Dispatch<React.SetStateAction<EnrollmentState | null>>;
+	setIsSubmitting: React.Dispatch<React.SetStateAction<boolean>>;
+	setPanel: React.Dispatch<
+		React.SetStateAction<
+			"backupCodes" | "enable" | "disable" | "verify" | "idle"
+		>
+	>;
+	setPassword: React.Dispatch<React.SetStateAction<string>>;
+	setTotpCode: React.Dispatch<React.SetStateAction<string>>;
+	t: ReturnType<typeof useTranslations<"AccountSettings.security.twoFactor">>;
+	totpCode: string;
+}) {
 	const handleStartEnrollment = async (event: React.FormEvent) => {
 		event.preventDefault();
 		if (!password) {
@@ -350,55 +394,217 @@ export function TwoFactorSection() {
 			setIsSubmitting(false);
 		}
 	};
+	return { handleStartEnrollment, handleVerifyEnrollment };
+}
 
-	const handleDisable = async (event: React.FormEvent) => {
-		event.preventDefault();
-		if (!password) {
-			return;
-		}
-		setIsSubmitting(true);
-		try {
-			const result = await authClient.twoFactor.disable({ password });
-			if (result.error) {
-				toast.error(result.error.message || t("disableError"));
-				return;
+function DisableTwoFactorForm({
+	handleDisable,
+	handleRegenerateBackupCodes,
+	isSubmitting,
+	password,
+	passwordId,
+	resetFlow,
+	setPassword,
+	t,
+	tCommon,
+}: {
+	handleDisable: (event: React.FormEvent) => Promise<void>;
+	handleRegenerateBackupCodes: () => Promise<void>;
+	isSubmitting: boolean;
+	password: string;
+	passwordId: string;
+	resetFlow: () => void;
+	setPassword: React.Dispatch<React.SetStateAction<string>>;
+	t: ReturnType<typeof useTranslations<"AccountSettings.security.twoFactor">>;
+	tCommon: ReturnType<typeof useTranslations<"AccountSettings.common">>;
+}) {
+	return (
+		<form className="space-y-4 p-5" onSubmit={handleDisable}>
+			<p className="text-muted-foreground text-sm">{t("disableDescription")}</p>
+			<div className="max-w-sm space-y-2">
+				<Label htmlFor={passwordId}>{t("currentPassword")}</Label>
+				<Input
+					autoComplete="current-password"
+					id={passwordId}
+					onChange={(event) => setPassword(event.target.value)}
+					required
+					type="password"
+					value={password}
+				/>
+			</div>
+			<div className="flex flex-wrap items-center gap-2">
+				<Button
+					disabled={isSubmitting || !password}
+					onClick={() => void handleRegenerateBackupCodes()}
+					size="sm"
+					type="button"
+					variant="outline"
+				>
+					{t("regenerateCodesButton")}
+				</Button>
+				<Button
+					disabled={isSubmitting || !password}
+					size="sm"
+					type="submit"
+					variant="destructive"
+				>
+					{isSubmitting ? t("disabling") : t("disableButton")}
+				</Button>
+				<Button
+					disabled={isSubmitting}
+					onClick={resetFlow}
+					size="sm"
+					type="button"
+					variant="ghost"
+				>
+					{tCommon("cancel")}
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+function EnableTwoFactorForm({
+	handleStartEnrollment,
+	isSubmitting,
+	password,
+	passwordId,
+	resetFlow,
+	setPassword,
+	t,
+	tCommon,
+}: {
+	handleStartEnrollment: (event: React.FormEvent) => Promise<void>;
+	isSubmitting: boolean;
+	password: string;
+	passwordId: string;
+	resetFlow: () => void;
+	setPassword: React.Dispatch<React.SetStateAction<string>>;
+	t: ReturnType<typeof useTranslations<"AccountSettings.security.twoFactor">>;
+	tCommon: ReturnType<typeof useTranslations<"AccountSettings.common">>;
+}) {
+	return (
+		<form className="space-y-4 p-5" onSubmit={handleStartEnrollment}>
+			<p className="text-muted-foreground text-sm">{t("enableDescription")}</p>
+			<div className="max-w-sm space-y-2">
+				<Label htmlFor={passwordId}>{t("currentPassword")}</Label>
+				<Input
+					autoComplete="current-password"
+					id={passwordId}
+					onChange={(event) => setPassword(event.target.value)}
+					required
+					type="password"
+					value={password}
+				/>
+			</div>
+			<div className="flex items-center gap-2">
+				<Button disabled={isSubmitting || !password} size="sm" type="submit">
+					{isSubmitting ? t("preparingSetup") : t("continueButton")}
+				</Button>
+				<Button
+					disabled={isSubmitting}
+					onClick={resetFlow}
+					size="sm"
+					type="button"
+					variant="ghost"
+				>
+					{tCommon("cancel")}
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+function useTwoFactorClipboard(
+	t: ReturnType<typeof useTranslations<"AccountSettings.security.twoFactor">>
+) {
+	const [copiedKey, setCopiedKey] = useState<string | null>(null);
+	const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	useEffect(
+		() => () => {
+			if (copyTimerRef.current) {
+				clearTimeout(copyTimerRef.current);
 			}
-			await refreshSession();
-			setBackupCodes([]);
-			resetFlow();
-			toast.success(t("disabledSuccess"));
-		} catch (error) {
-			toast.error(error instanceof Error ? error.message : t("disableError"));
-		} finally {
-			setIsSubmitting(false);
+		},
+		[]
+	);
+
+	const copyText = async (
+		value: string,
+		successMessage: string,
+		key: string
+	) => {
+		try {
+			await navigator.clipboard.writeText(value);
+			setCopiedKey(key);
+			toast.success(successMessage);
+			if (copyTimerRef.current) {
+				clearTimeout(copyTimerRef.current);
+			}
+			copyTimerRef.current = setTimeout(() => {
+				setCopiedKey((current) => (current === key ? null : current));
+			}, 2000);
+		} catch {
+			toast.error(t("copyError"));
 		}
 	};
+	return { copiedKey, copyText };
+}
 
-	const handleRegenerateBackupCodes = async () => {
-		if (!password) {
-			return;
-		}
-		setIsSubmitting(true);
-		try {
-			const result = await authClient.twoFactor.generateBackupCodes({
-				password,
-			});
-			if (result.error) {
-				toast.error(result.error.message || t("regenerateError"));
-				return;
-			}
-			setBackupCodes(result.data?.backupCodes ?? []);
-			setPassword("");
-			setPanel("backupCodes");
-			toast.success(t("regeneratedSuccess"));
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : t("regenerateError")
-			);
-		} finally {
-			setIsSubmitting(false);
-		}
+export function TwoFactorSection() {
+	const t = useTranslations("AccountSettings.security.twoFactor");
+	const tCommon = useTranslations("AccountSettings.common");
+	const { data: session, refetch: refreshSession } = useSession();
+	const isEnabled = Boolean(
+		(session?.user as { twoFactorEnabled?: boolean | null } | undefined)
+			?.twoFactorEnabled
+	);
+
+	const [panel, setPanel] = useState<
+		"idle" | "enable" | "verify" | "disable" | "backupCodes"
+	>("idle");
+	const [password, setPassword] = useState("");
+	const [totpCode, setTotpCode] = useState("");
+	const [enrollment, setEnrollment] = useState<EnrollmentState | null>(null);
+	const [backupCodes, setBackupCodes] = useState<string[]>([]);
+	const [isSubmitting, setIsSubmitting] = useState(false);
+
+	const passwordId = useId();
+
+	const { copiedKey, copyText } = useTwoFactorClipboard(t);
+
+	const resetFlow = () => {
+		setPanel("idle");
+		setPassword("");
+		setTotpCode("");
+		setEnrollment(null);
 	};
+
+	const { handleStartEnrollment, handleVerifyEnrollment } =
+		createTwoFactorEnrollmentActions({
+			password,
+			refreshSession,
+			setBackupCodes,
+			setEnrollment,
+			setIsSubmitting,
+			setPanel,
+			setPassword,
+			setTotpCode,
+			t,
+			totpCode,
+		});
+
+	const { handleDisable, handleRegenerateBackupCodes } =
+		createTwoFactorManagementActions({
+			password,
+			refreshSession,
+			resetFlow,
+			setBackupCodes,
+			setIsSubmitting,
+			setPanel,
+			setPassword,
+			t,
+		});
 
 	return (
 		<SettingsSection>
@@ -435,40 +641,16 @@ export function TwoFactorSection() {
 			/>
 
 			{panel === "enable" ? (
-				<form className="space-y-4 p-5" onSubmit={handleStartEnrollment}>
-					<p className="text-muted-foreground text-sm">
-						{t("enableDescription")}
-					</p>
-					<div className="max-w-sm space-y-2">
-						<Label htmlFor={passwordId}>{t("currentPassword")}</Label>
-						<Input
-							autoComplete="current-password"
-							id={passwordId}
-							onChange={(event) => setPassword(event.target.value)}
-							required
-							type="password"
-							value={password}
-						/>
-					</div>
-					<div className="flex items-center gap-2">
-						<Button
-							disabled={isSubmitting || !password}
-							size="sm"
-							type="submit"
-						>
-							{isSubmitting ? t("preparingSetup") : t("continueButton")}
-						</Button>
-						<Button
-							disabled={isSubmitting}
-							onClick={resetFlow}
-							size="sm"
-							type="button"
-							variant="ghost"
-						>
-							{tCommon("cancel")}
-						</Button>
-					</div>
-				</form>
+				<EnableTwoFactorForm
+					handleStartEnrollment={handleStartEnrollment}
+					isSubmitting={isSubmitting}
+					password={password}
+					passwordId={passwordId}
+					resetFlow={resetFlow}
+					setPassword={setPassword}
+					t={t}
+					tCommon={tCommon}
+				/>
 			) : null}
 
 			{panel === "verify" && enrollment ? (
@@ -498,50 +680,17 @@ export function TwoFactorSection() {
 			) : null}
 
 			{panel === "disable" ? (
-				<form className="space-y-4 p-5" onSubmit={handleDisable}>
-					<p className="text-muted-foreground text-sm">
-						{t("disableDescription")}
-					</p>
-					<div className="max-w-sm space-y-2">
-						<Label htmlFor={passwordId}>{t("currentPassword")}</Label>
-						<Input
-							autoComplete="current-password"
-							id={passwordId}
-							onChange={(event) => setPassword(event.target.value)}
-							required
-							type="password"
-							value={password}
-						/>
-					</div>
-					<div className="flex flex-wrap items-center gap-2">
-						<Button
-							disabled={isSubmitting || !password}
-							onClick={() => void handleRegenerateBackupCodes()}
-							size="sm"
-							type="button"
-							variant="outline"
-						>
-							{t("regenerateCodesButton")}
-						</Button>
-						<Button
-							disabled={isSubmitting || !password}
-							size="sm"
-							type="submit"
-							variant="destructive"
-						>
-							{isSubmitting ? t("disabling") : t("disableButton")}
-						</Button>
-						<Button
-							disabled={isSubmitting}
-							onClick={resetFlow}
-							size="sm"
-							type="button"
-							variant="ghost"
-						>
-							{tCommon("cancel")}
-						</Button>
-					</div>
-				</form>
+				<DisableTwoFactorForm
+					handleDisable={handleDisable}
+					handleRegenerateBackupCodes={handleRegenerateBackupCodes}
+					isSubmitting={isSubmitting}
+					password={password}
+					passwordId={passwordId}
+					resetFlow={resetFlow}
+					setPassword={setPassword}
+					t={t}
+					tCommon={tCommon}
+				/>
 			) : null}
 		</SettingsSection>
 	);

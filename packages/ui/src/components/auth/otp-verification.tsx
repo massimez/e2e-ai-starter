@@ -62,6 +62,181 @@ export interface OtpVerificationProps {
 	translations: OtpVerificationTranslations;
 }
 
+function getOtpResendControls({
+	formatTime,
+	isResending,
+	isTimeoutActive,
+	locale,
+	maxResendAttempts,
+	resendAttempts,
+	timeLeft,
+	translations,
+}: {
+	formatTime: (seconds: number) => string;
+	isResending: boolean;
+	isTimeoutActive: boolean;
+	locale: string | undefined;
+	maxResendAttempts: number;
+	resendAttempts: number;
+	timeLeft: number;
+	translations: NonNullable<OtpVerificationProps["translations"]>;
+}) {
+	const isResendDisabled =
+		isResending || isTimeoutActive || resendAttempts >= maxResendAttempts;
+
+	// Generate resend button text
+	const getResendButtonText = (): string => {
+		if (isResending) {
+			return translations.sending;
+		}
+		if (resendAttempts >= maxResendAttempts) {
+			return translations.max_attempts;
+		}
+		if (isTimeoutActive) {
+			return translations.resend_wait.replace("{time}", formatTime(timeLeft));
+		}
+		return translations.resend;
+	};
+
+	// Generate helper text for resend attempts
+	const getResendHelperText = (): string | null => {
+		if (maxResendAttempts && resendAttempts > 0) {
+			const remaining = maxResendAttempts - resendAttempts;
+			if (remaining > 0) {
+				let category: Intl.LDMLPluralRule;
+				try {
+					category = new Intl.PluralRules(locale || "en").select(remaining);
+				} catch {
+					category = new Intl.PluralRules("en").select(remaining);
+				}
+				const pluralTemplates: Partial<Record<Intl.LDMLPluralRule, string>> = {
+					few: translations.attempts_remaining_few,
+					many: translations.attempts_remaining_many,
+					one: translations.attempts_remaining_one,
+					other: translations.attempts_remaining_other,
+					two: translations.attempts_remaining_two,
+				};
+				const template =
+					pluralTemplates[category] ??
+					translations.attempts_remaining_other ??
+					translations.attempts_remaining;
+				return template.replace("{count}", remaining.toString());
+			}
+			return translations.no_attempts;
+		}
+		return null;
+	};
+	return { getResendButtonText, getResendHelperText, isResendDisabled };
+}
+
+function useOtpSubmission({
+	activeLoading,
+	autoSubmit,
+	errorMessage,
+	feedback,
+	focusFirstOtpInput,
+	length,
+	onComplete,
+	onSubmit,
+	otp,
+	setErrorMessage,
+	setInternalLoading,
+	setOtp,
+}: {
+	activeLoading: boolean;
+	autoSubmit: boolean;
+	errorMessage: string | null;
+	feedback: ReturnType<typeof useAuthFeedback>;
+	focusFirstOtpInput: () => void;
+	length: number;
+	onComplete:
+		| ((
+				otp: string
+		  ) =>
+				| Promise<OtpVerificationSubmitResult | undefined>
+				| OtpVerificationSubmitResult
+				| undefined)
+		| undefined;
+	onSubmit: (
+		otp: string
+	) =>
+		| Promise<OtpVerificationSubmitResult | undefined>
+		| OtpVerificationSubmitResult
+		| undefined;
+	otp: string;
+	setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>;
+	setInternalLoading: React.Dispatch<React.SetStateAction<boolean>>;
+	setOtp: React.Dispatch<React.SetStateAction<string>>;
+}) {
+	const submitOtpCode = useCallback(
+		async (value: string, invokeComplete: boolean) => {
+			setErrorMessage(null);
+			setInternalLoading(true);
+			try {
+				const completeResult = invokeComplete
+					? await onComplete?.(value)
+					: undefined;
+				if (
+					completeResult &&
+					"error" in completeResult &&
+					completeResult.error
+				) {
+					setErrorMessage(completeResult.error);
+					setOtp("");
+					requestAnimationFrame(() => focusFirstOtpInput());
+					return;
+				}
+				if (!invokeComplete || onComplete !== onSubmit) {
+					const submitResult = await onSubmit(value);
+					if (submitResult && "error" in submitResult && submitResult.error) {
+						setErrorMessage(submitResult.error);
+						setOtp("");
+						requestAnimationFrame(() => focusFirstOtpInput());
+					}
+				}
+			} catch {
+				console.error("OTP verification request failed");
+				setErrorMessage(feedback.verification_failed);
+				setOtp("");
+				requestAnimationFrame(() => focusFirstOtpInput());
+			} finally {
+				setInternalLoading(false);
+			}
+		},
+		[
+			feedback.verification_failed,
+			focusFirstOtpInput,
+			onComplete,
+			onSubmit,
+			setErrorMessage,
+			setInternalLoading,
+			setOtp,
+		]
+	);
+
+	const handleOtpChange = async (value: string) => {
+		setOtp(value);
+		if (value.length > 0 && errorMessage) {
+			setErrorMessage(null);
+		}
+		if (value.length === length && !activeLoading) {
+			if (autoSubmit) {
+				await submitOtpCode(value, true);
+			} else {
+				onComplete?.(value);
+			}
+		}
+	};
+
+	const handleSubmit = async (e?: React.FormEvent) => {
+		e?.preventDefault();
+		if (otp.length === length && !activeLoading) {
+			await submitOtpCode(otp, false);
+		}
+	};
+	return { handleOtpChange, handleSubmit };
+}
+
 export const OtpVerification = ({
 	captchaSlot,
 	title,
@@ -117,64 +292,20 @@ export const OtpVerification = ({
 		return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 	}, []);
 
-	const submitOtpCode = useCallback(
-		async (value: string, invokeComplete: boolean) => {
-			setErrorMessage(null);
-			setInternalLoading(true);
-			try {
-				const completeResult = invokeComplete
-					? await onComplete?.(value)
-					: undefined;
-				if (
-					completeResult &&
-					"error" in completeResult &&
-					completeResult.error
-				) {
-					setErrorMessage(completeResult.error);
-					setOtp("");
-					requestAnimationFrame(() => focusFirstOtpInput());
-					return;
-				}
-				if (!invokeComplete || onComplete !== onSubmit) {
-					const submitResult = await onSubmit(value);
-					if (submitResult && "error" in submitResult && submitResult.error) {
-						setErrorMessage(submitResult.error);
-						setOtp("");
-						requestAnimationFrame(() => focusFirstOtpInput());
-					}
-				}
-			} catch {
-				console.error("OTP verification request failed");
-				setErrorMessage(feedback.verification_failed);
-				setOtp("");
-				requestAnimationFrame(() => focusFirstOtpInput());
-			} finally {
-				setInternalLoading(false);
-			}
-		},
-		[feedback.verification_failed, focusFirstOtpInput, onComplete, onSubmit]
-	);
-
-	const handleOtpChange = async (value: string) => {
-		setOtp(value);
-		if (value.length > 0 && errorMessage) {
-			setErrorMessage(null);
-		}
-		if (value.length === length && !activeLoading) {
-			if (autoSubmit) {
-				await submitOtpCode(value, true);
-			} else {
-				onComplete?.(value);
-			}
-		}
-	};
-
-	const handleSubmit = async (e?: React.FormEvent) => {
-		e?.preventDefault();
-		if (otp.length === length && !activeLoading) {
-			await submitOtpCode(otp, false);
-		}
-	};
+	const { handleOtpChange, handleSubmit } = useOtpSubmission({
+		activeLoading,
+		autoSubmit,
+		errorMessage,
+		feedback,
+		focusFirstOtpInput,
+		length,
+		onComplete,
+		onSubmit,
+		otp,
+		setErrorMessage,
+		setInternalLoading,
+		setOtp,
+	});
 
 	const handleResend = async () => {
 		if (!onResend || isResending || isTimeoutActive) {
@@ -203,51 +334,17 @@ export const OtpVerification = ({
 	};
 
 	// Determine if resend button should be disabled
-	const isResendDisabled =
-		isResending || isTimeoutActive || resendAttempts >= maxResendAttempts;
-
-	// Generate resend button text
-	const getResendButtonText = (): string => {
-		if (isResending) {
-			return translations.sending;
-		}
-		if (resendAttempts >= maxResendAttempts) {
-			return translations.max_attempts;
-		}
-		if (isTimeoutActive) {
-			return translations.resend_wait.replace("{time}", formatTime(timeLeft));
-		}
-		return translations.resend;
-	};
-
-	// Generate helper text for resend attempts
-	const getResendHelperText = (): string | null => {
-		if (maxResendAttempts && resendAttempts > 0) {
-			const remaining = maxResendAttempts - resendAttempts;
-			if (remaining > 0) {
-				let category: Intl.LDMLPluralRule;
-				try {
-					category = new Intl.PluralRules(locale || "en").select(remaining);
-				} catch {
-					category = new Intl.PluralRules("en").select(remaining);
-				}
-				const pluralTemplates: Partial<Record<Intl.LDMLPluralRule, string>> = {
-					few: translations.attempts_remaining_few,
-					many: translations.attempts_remaining_many,
-					one: translations.attempts_remaining_one,
-					other: translations.attempts_remaining_other,
-					two: translations.attempts_remaining_two,
-				};
-				const template =
-					pluralTemplates[category] ??
-					translations.attempts_remaining_other ??
-					translations.attempts_remaining;
-				return template.replace("{count}", remaining.toString());
-			}
-			return translations.no_attempts;
-		}
-		return null;
-	};
+	const { getResendButtonText, getResendHelperText, isResendDisabled } =
+		getOtpResendControls({
+			formatTime,
+			isResending,
+			isTimeoutActive,
+			locale,
+			maxResendAttempts,
+			resendAttempts,
+			timeLeft,
+			translations,
+		});
 
 	const resolvedTitle = title ?? translations.title;
 	const resolvedDescription = description ?? "";

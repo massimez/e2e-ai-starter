@@ -28,6 +28,8 @@ import {
 	useWorkspaceWallet,
 } from "@/lib/organization-hooks";
 import {
+	type BillingOrderListItem,
+	type BillingOrdersPagination,
 	deriveCatalogSelection,
 	getBillingStatusLabel,
 } from "./_components/billing-formatters";
@@ -98,170 +100,93 @@ function BalanceHeroStat({
 	);
 }
 
-function WorkspaceBillingContent() {
-	const t = useTranslations("WorkspaceSettings.billing");
-	const tStatuses = useTranslations("WorkspaceSettings.billing.statuses");
-	const tCommon = useTranslations("WorkspaceSettings.common");
-	const locale = useLocale();
-	const router = useRouter();
-	const searchParams = useSearchParams();
-	const checkoutState = searchParams.get("checkout");
-	const returnedOrderId = searchParams.get("orderId");
-
-	const {
-		activeOrgId,
-		hasPermission,
-		isLoading: orgLoading,
-		isPermissionsPending,
-		session,
-	} = useCurrentOrganization();
-	const [page, setPage] = useState(1);
-	const [selectedCurrency, setSelectedCurrency] = useState<string | null>(null);
-	const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
-	const [checkingOutPackId, setCheckingOutPackId] = useState<string | null>(
-		null
-	);
-	const pendingOpByKeyRef = useRef<Map<string, string>>(new Map());
-	const previousOrgRef = useRef<string | undefined>(undefined);
-
-	useEffect(() => {
-		if (!activeOrgId) {
-			return;
+function createPurchaseHistoryRenderer({
+	handleSyncOrder,
+	orders,
+	ordersQuery,
+	page,
+	pagination,
+	setPage,
+	syncOrderMutation,
+	t,
+}: {
+	handleSyncOrder: (orderId: string) => Promise<void>;
+	orders: BillingOrderListItem[];
+	ordersQuery: ReturnType<typeof useBillingOrders>;
+	page: number;
+	pagination: BillingOrdersPagination | undefined;
+	setPage: React.Dispatch<React.SetStateAction<number>>;
+	syncOrderMutation: ReturnType<typeof useSyncBillingOrder>;
+	t: ReturnType<typeof useTranslations<"WorkspaceSettings.billing">>;
+}) {
+	const renderOrdersBody = () => {
+		if (ordersQuery.isPending) {
+			return <Skeleton className="h-32 w-full rounded-lg" />;
 		}
-		const previousOrgId = previousOrgRef.current;
-		previousOrgRef.current = activeOrgId;
-		if (previousOrgId && previousOrgId !== activeOrgId) {
-			setPage(1);
-			setCheckingOutPackId(null);
-			pendingOpByKeyRef.current.clear();
-			if (checkoutState || returnedOrderId) {
-				router.replace("/settings/workspace/billing");
-			}
+		if (ordersQuery.isError) {
+			return (
+				<p className="text-destructive text-sm" role="alert">
+					{ordersQuery.error.message}
+				</p>
+			);
 		}
-	}, [activeOrgId, checkoutState, returnedOrderId, router]);
-
-	useEffect(() => {
-		const handlePageShow = (event: PageTransitionEvent) => {
-			if (event.persisted) {
-				setCheckingOutPackId(null);
-			}
-		};
-		window.addEventListener("pageshow", handlePageShow);
-		return () => window.removeEventListener("pageshow", handlePageShow);
-	}, []);
-
-	const impersonated = Boolean(getSessionImpersonatedBy(session));
-	const canReadBilling = hasPermission("billing:read");
-	const canManageBilling = !impersonated && hasPermission("billing:manage");
-	const canReadWallet = Boolean(
-		session?.user.id && (hasPermission("ai:read") || canReadBilling)
-	);
-
-	const walletQuery = useWorkspaceWallet({
-		activeOrgId,
-		enabled: canReadWallet,
-		userId: session?.user.id,
-	});
-
-	const catalogQuery = useBillingCatalog(activeOrgId, canReadBilling);
-	const ordersQuery = useBillingOrders(activeOrgId, page, canReadBilling);
-	const checkoutMutation = useCreateBillingCheckout(activeOrgId);
-	const syncOrderMutation = useSyncBillingOrder(activeOrgId);
-
-	if (orgLoading || isPermissionsPending) {
+		if (orders.length === 0) {
+			return (
+				<div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+					<div className="bg-muted/60 text-muted-foreground flex size-10 items-center justify-center rounded-full">
+						<Receipt aria-hidden="true" className="size-4" />
+					</div>
+					<p className="text-foreground text-sm font-medium">
+						{t("history.emptyTitle")}
+					</p>
+					<p className="text-muted-foreground max-w-xs text-xs">
+						{t("history.emptyDescription")}
+					</p>
+				</div>
+			);
+		}
 		return (
-			<BillingShell>
-				<Skeleton className="h-52 w-full rounded-2xl" />
-				<Skeleton className="h-44 w-full rounded-2xl" />
-			</BillingShell>
+			<PurchaseHistoryTable
+				isPlaceholderData={ordersQuery.isPlaceholderData}
+				onPageChange={setPage}
+				onSyncOrder={(orderId) => void handleSyncOrder(orderId)}
+				orders={orders}
+				page={page}
+				pagination={pagination}
+				syncingOrderId={
+					syncOrderMutation.isPending
+						? (syncOrderMutation.variables ?? null)
+						: null
+				}
+			/>
 		);
-	}
+	};
+	return { renderOrdersBody };
+}
 
-	if (!canReadBilling) {
-		return (
-			<BillingShell>
-				<SettingsSection>
-					<SettingsSectionContent>
-						<p className="text-muted-foreground text-sm">{t("noPermission")}</p>
-					</SettingsSectionContent>
-				</SettingsSection>
-			</BillingShell>
-		);
-	}
-
-	const catalog = catalogQuery.data;
-	const orders = ordersQuery.data?.items ?? [];
-	const pagination = ordersQuery.data?.pagination;
-	const {
-		activeCurrency,
-		activeProviderName,
-		availableCurrencies,
-		availableProviders,
-		providersByName,
-	} = deriveCatalogSelection(catalog, selectedCurrency, selectedProvider);
-
-	const handleCheckout = async (params: {
+function createCreditPackRenderer({
+	activeCurrency,
+	activeProviderName,
+	canManageBilling,
+	catalog,
+	catalogQuery,
+	checkingOutPackId,
+	handleCheckout,
+	t,
+}: {
+	activeCurrency: string | null;
+	activeProviderName: string | null;
+	canManageBilling: boolean;
+	catalog: ReturnType<typeof useBillingCatalog>["data"];
+	catalogQuery: ReturnType<typeof useBillingCatalog>;
+	checkingOutPackId: string | null;
+	handleCheckout: (params: {
 		currency: string;
 		packId: string;
 		provider: string;
-	}) => {
-		if (!canManageBilling) {
-			return;
-		}
-		const opKey = `${params.packId}:${params.currency}:${params.provider}`;
-		const operationId =
-			pendingOpByKeyRef.current.get(opKey) ?? crypto.randomUUID();
-		pendingOpByKeyRef.current.set(opKey, operationId);
-		setCheckingOutPackId(params.packId);
-		try {
-			const result = await checkoutMutation.mutateAsync({
-				currency: params.currency,
-				operationId,
-				packId: params.packId,
-				provider: params.provider,
-			});
-			const allowedHosts = providersByName.get(result.provider)?.checkoutHosts;
-			if (!isSafeCheckoutUrl(result.checkoutUrl, allowedHosts)) {
-				throw new Error(t("errors.invalidCheckoutUrl"));
-			}
-			pendingOpByKeyRef.current.delete(opKey);
-			window.location.assign(result.checkoutUrl);
-		} catch (error) {
-			if (error instanceof ApiError && error.status === 409) {
-				pendingOpByKeyRef.current.delete(opKey);
-			}
-			toast.error(
-				error instanceof Error ? error.message : t("errors.checkoutFailed")
-			);
-			setCheckingOutPackId(null);
-		}
-	};
-
-	const handleSyncOrder = async (orderId: string) => {
-		try {
-			const updated = await syncOrderMutation.mutateAsync(orderId);
-			if (updated.status === "paid") {
-				toast.success(
-					t("toasts.paymentConfirmed", { credits: updated.credits })
-				);
-			} else if (updated.status === "canceled") {
-				toast.info(t("toasts.checkoutExpired"));
-			} else if (updated.status === "pending") {
-				toast.info(t("toasts.paymentPending"));
-			} else {
-				const statusLabel = getBillingStatusLabel(
-					updated.status,
-					tStatuses
-				).toLocaleLowerCase(locale);
-				toast.info(t("toasts.statusUpdated", { status: statusLabel }));
-			}
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : t("errors.syncFailed")
-			);
-		}
-	};
-
+	}) => Promise<void>;
+	t: ReturnType<typeof useTranslations<"WorkspaceSettings.billing">>;
+}) {
 	const visiblePacks =
 		catalog?.enabled && catalog.packs.length > 0
 			? catalog.packs.flatMap((pack) => {
@@ -350,87 +275,263 @@ function WorkspaceBillingContent() {
 			</div>
 		);
 	};
+	return { renderPacksBody };
+}
 
-	const renderOrdersBody = () => {
-		if (ordersQuery.isPending) {
-			return <Skeleton className="h-32 w-full rounded-lg" />;
+function createBillingOrderActions({
+	canManageBilling,
+	checkoutMutation,
+	locale,
+	pendingOpByKeyRef,
+	providersByName,
+	setCheckingOutPackId,
+	syncOrderMutation,
+	t,
+	tStatuses,
+}: {
+	canManageBilling: boolean;
+	checkoutMutation: Pick<
+		ReturnType<typeof useCreateBillingCheckout>,
+		"mutateAsync"
+	>;
+	locale: "en" | "fr" | "ar";
+	pendingOpByKeyRef: React.RefObject<Map<string, string>>;
+	providersByName: ReturnType<typeof deriveCatalogSelection>["providersByName"];
+	setCheckingOutPackId: React.Dispatch<React.SetStateAction<string | null>>;
+	syncOrderMutation: Pick<
+		ReturnType<typeof useSyncBillingOrder>,
+		"mutateAsync"
+	>;
+	t: ReturnType<typeof useTranslations<"WorkspaceSettings.billing">>;
+	tStatuses: ReturnType<
+		typeof useTranslations<"WorkspaceSettings.billing.statuses">
+	>;
+}) {
+	const handleCheckout = async (params: {
+		currency: string;
+		packId: string;
+		provider: string;
+	}) => {
+		if (!canManageBilling) {
+			return;
 		}
-		if (ordersQuery.isError) {
-			return (
-				<p className="text-destructive text-sm" role="alert">
-					{ordersQuery.error.message}
-				</p>
+		const opKey = `${params.packId}:${params.currency}:${params.provider}`;
+		const operationId =
+			pendingOpByKeyRef.current.get(opKey) ?? crypto.randomUUID();
+		pendingOpByKeyRef.current.set(opKey, operationId);
+		setCheckingOutPackId(params.packId);
+		try {
+			const result = await checkoutMutation.mutateAsync({
+				currency: params.currency,
+				operationId,
+				packId: params.packId,
+				provider: params.provider,
+			});
+			const allowedHosts = providersByName.get(result.provider)?.checkoutHosts;
+			if (!isSafeCheckoutUrl(result.checkoutUrl, allowedHosts)) {
+				throw new Error(t("errors.invalidCheckoutUrl"));
+			}
+			pendingOpByKeyRef.current.delete(opKey);
+			window.location.assign(result.checkoutUrl);
+		} catch (error) {
+			if (error instanceof ApiError && error.status === 409) {
+				pendingOpByKeyRef.current.delete(opKey);
+			}
+			toast.error(
+				error instanceof Error ? error.message : t("errors.checkoutFailed")
 			);
+			setCheckingOutPackId(null);
 		}
-		if (orders.length === 0) {
-			return (
-				<div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
-					<div className="bg-muted/60 text-muted-foreground flex size-10 items-center justify-center rounded-full">
-						<Receipt aria-hidden="true" className="size-4" />
-					</div>
-					<p className="text-foreground text-sm font-medium">
-						{t("history.emptyTitle")}
-					</p>
-					<p className="text-muted-foreground max-w-xs text-xs">
-						{t("history.emptyDescription")}
-					</p>
-				</div>
-			);
-		}
-		return (
-			<PurchaseHistoryTable
-				isPlaceholderData={ordersQuery.isPlaceholderData}
-				onPageChange={setPage}
-				onSyncOrder={(orderId) => void handleSyncOrder(orderId)}
-				orders={orders}
-				page={page}
-				pagination={pagination}
-				syncingOrderId={
-					syncOrderMutation.isPending
-						? (syncOrderMutation.variables ?? null)
-						: null
-				}
-			/>
-		);
 	};
 
+	const handleSyncOrder = async (orderId: string) => {
+		try {
+			const updated = await syncOrderMutation.mutateAsync(orderId);
+			if (updated.status === "paid") {
+				toast.success(
+					t("toasts.paymentConfirmed", { credits: updated.credits })
+				);
+			} else if (updated.status === "canceled") {
+				toast.info(t("toasts.checkoutExpired"));
+			} else if (updated.status === "pending") {
+				toast.info(t("toasts.paymentPending"));
+			} else {
+				const statusLabel = getBillingStatusLabel(
+					updated.status,
+					tStatuses
+				).toLocaleLowerCase(locale);
+				toast.info(t("toasts.statusUpdated", { status: statusLabel }));
+			}
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : t("errors.syncFailed")
+			);
+		}
+	};
+	return { handleCheckout, handleSyncOrder };
+}
+
+function useWorkspaceBillingQueries({
+	activeOrgId,
+	checkoutState,
+	hasPermission,
+	returnedOrderId,
+	router,
+	session,
+}: {
+	activeOrgId: string | undefined;
+	checkoutState: string | null;
+	hasPermission: (permission: string) => boolean;
+	returnedOrderId: string | null;
+	router: ReturnType<typeof useRouter>;
+	session: ReturnType<typeof useCurrentOrganization>["session"];
+}) {
+	const [page, setPage] = useState(1);
+	const [selectedCurrency, setSelectedCurrency] = useState<string | null>(null);
+	const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
+	const [checkingOutPackId, setCheckingOutPackId] = useState<string | null>(
+		null
+	);
+	const pendingOpByKeyRef = useRef<Map<string, string>>(new Map());
+	const previousOrgRef = useRef<string | undefined>(undefined);
+
+	useEffect(() => {
+		if (!activeOrgId) {
+			return;
+		}
+		const previousOrgId = previousOrgRef.current;
+		previousOrgRef.current = activeOrgId;
+		if (previousOrgId && previousOrgId !== activeOrgId) {
+			setPage(1);
+			setCheckingOutPackId(null);
+			pendingOpByKeyRef.current.clear();
+			if (checkoutState || returnedOrderId) {
+				router.replace("/settings/workspace/billing");
+			}
+		}
+	}, [activeOrgId, checkoutState, returnedOrderId, router]);
+
+	useEffect(() => {
+		const handlePageShow = (event: PageTransitionEvent) => {
+			if (event.persisted) {
+				setCheckingOutPackId(null);
+			}
+		};
+		window.addEventListener("pageshow", handlePageShow);
+		return () => window.removeEventListener("pageshow", handlePageShow);
+	}, []);
+
+	const impersonated = Boolean(getSessionImpersonatedBy(session));
+	const canReadBilling = hasPermission("billing:read");
+	const canManageBilling = !impersonated && hasPermission("billing:manage");
+	const canReadWallet = Boolean(
+		session?.user.id && (hasPermission("ai:read") || canReadBilling)
+	);
+
+	const walletQuery = useWorkspaceWallet({
+		activeOrgId,
+		enabled: canReadWallet,
+		userId: session?.user.id,
+	});
+
+	const catalogQuery = useBillingCatalog(activeOrgId, canReadBilling);
+	const ordersQuery = useBillingOrders(activeOrgId, page, canReadBilling);
+	const checkoutMutation = useCreateBillingCheckout(activeOrgId);
+	const syncOrderMutation = useSyncBillingOrder(activeOrgId);
+	return {
+		canManageBilling,
+		canReadBilling,
+		catalogQuery,
+		checkingOutPackId,
+		checkoutMutation,
+		impersonated,
+		ordersQuery,
+		page,
+		pendingOpByKeyRef,
+		selectedCurrency,
+		selectedProvider,
+		setCheckingOutPackId,
+		setPage,
+		setSelectedCurrency,
+		setSelectedProvider,
+		syncOrderMutation,
+		walletQuery,
+	};
+}
+
+function WorkspaceBillingSections({
+	billing,
+}: {
+	billing: ReturnType<typeof useWorkspaceBillingQueries>;
+}) {
+	const t = useTranslations("WorkspaceSettings.billing");
+	const tStatuses = useTranslations("WorkspaceSettings.billing.statuses");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const locale = useLocale();
+	const {
+		canManageBilling,
+		catalogQuery,
+		checkingOutPackId,
+		checkoutMutation,
+		ordersQuery,
+		page,
+		pendingOpByKeyRef,
+		selectedCurrency,
+		selectedProvider,
+		setCheckingOutPackId,
+		setPage,
+		setSelectedCurrency,
+		setSelectedProvider,
+		syncOrderMutation,
+	} = billing;
+
+	const catalog = catalogQuery.data;
+	const orders = ordersQuery.data?.items ?? [];
+	const pagination = ordersQuery.data?.pagination;
+	const {
+		activeCurrency,
+		activeProviderName,
+		availableCurrencies,
+		availableProviders,
+		providersByName,
+	} = deriveCatalogSelection(catalog, selectedCurrency, selectedProvider);
+
+	const { handleCheckout, handleSyncOrder } = createBillingOrderActions({
+		canManageBilling,
+		checkoutMutation,
+		locale,
+		pendingOpByKeyRef,
+		providersByName,
+		setCheckingOutPackId,
+		syncOrderMutation,
+		t,
+		tStatuses,
+	});
+
+	const { renderPacksBody } = createCreditPackRenderer({
+		activeCurrency,
+		activeProviderName,
+		canManageBilling,
+		catalog,
+		catalogQuery,
+		checkingOutPackId,
+		handleCheckout,
+		t,
+	});
+
+	const { renderOrdersBody } = createPurchaseHistoryRenderer({
+		handleSyncOrder,
+		orders,
+		ordersQuery,
+		page,
+		pagination,
+		setPage,
+		syncOrderMutation,
+		t,
+	});
+
 	return (
-		<BillingShell
-			action={
-				<BalanceHeroStat
-					balance={walletQuery.data?.balance}
-					isLoading={walletQuery.isLoading}
-				/>
-			}
-			titleAccessory={
-				catalog?.hasMockProvider ? (
-					<Badge appearance="outline" size="sm" variant="warning">
-						{t("badges.mockMode")}
-					</Badge>
-				) : null
-			}
-		>
-			{activeOrgId ? (
-				<CheckoutReturnBanner
-					activeOrgId={activeOrgId}
-					checkoutState={checkoutState}
-					key={`${activeOrgId}:${returnedOrderId ?? "none"}`}
-					onDismiss={() =>
-						router.replace("/settings/workspace/billing", { scroll: false })
-					}
-					orderId={returnedOrderId}
-				/>
-			) : null}
-
-			{impersonated ? (
-				<div
-					className="border-border/70 bg-muted/40 rounded-xl border px-4 py-3 text-xs"
-					role="status"
-				>
-					{t("impersonatedNotice")}
-				</div>
-			) : null}
-
+		<>
 			<SettingsSection>
 				<SettingsSectionHeader
 					action={
@@ -476,6 +577,92 @@ function WorkspaceBillingContent() {
 					{renderOrdersBody()}
 				</SettingsSectionContent>
 			</SettingsSection>
+		</>
+	);
+}
+
+function WorkspaceBillingContent() {
+	const t = useTranslations("WorkspaceSettings.billing");
+	const router = useRouter();
+	const searchParams = useSearchParams();
+	const checkoutState = searchParams.get("checkout");
+	const returnedOrderId = searchParams.get("orderId");
+
+	const {
+		activeOrgId,
+		hasPermission,
+		isLoading: orgLoading,
+		isPermissionsPending,
+		session,
+	} = useCurrentOrganization();
+	const billing = useWorkspaceBillingQueries({
+		activeOrgId,
+		checkoutState,
+		hasPermission,
+		returnedOrderId,
+		router,
+		session,
+	});
+
+	if (orgLoading || isPermissionsPending) {
+		return (
+			<BillingShell>
+				<Skeleton className="h-52 w-full rounded-2xl" />
+				<Skeleton className="h-44 w-full rounded-2xl" />
+			</BillingShell>
+		);
+	}
+
+	if (!billing.canReadBilling) {
+		return (
+			<BillingShell>
+				<SettingsSection>
+					<SettingsSectionContent>
+						<p className="text-muted-foreground text-sm">{t("noPermission")}</p>
+					</SettingsSectionContent>
+				</SettingsSection>
+			</BillingShell>
+		);
+	}
+
+	return (
+		<BillingShell
+			action={
+				<BalanceHeroStat
+					balance={billing.walletQuery.data?.balance}
+					isLoading={billing.walletQuery.isLoading}
+				/>
+			}
+			titleAccessory={
+				billing.catalogQuery.data?.hasMockProvider ? (
+					<Badge appearance="outline" size="sm" variant="warning">
+						{t("badges.mockMode")}
+					</Badge>
+				) : null
+			}
+		>
+			{activeOrgId ? (
+				<CheckoutReturnBanner
+					activeOrgId={activeOrgId}
+					checkoutState={checkoutState}
+					key={`${activeOrgId}:${returnedOrderId ?? "none"}`}
+					onDismiss={() =>
+						router.replace("/settings/workspace/billing", { scroll: false })
+					}
+					orderId={returnedOrderId}
+				/>
+			) : null}
+
+			{billing.impersonated ? (
+				<div
+					className="border-border/70 bg-muted/40 rounded-xl border px-4 py-3 text-xs"
+					role="status"
+				>
+					{t("impersonatedNotice")}
+				</div>
+			) : null}
+
+			<WorkspaceBillingSections billing={billing} />
 		</BillingShell>
 	);
 }

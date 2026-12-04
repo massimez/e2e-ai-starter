@@ -81,6 +81,171 @@ async function fetchInvitationDetails(
 	return res.data as unknown as InvitationSummary;
 }
 
+function InvitationReview({
+	handleAccept,
+	handleDecline,
+	hasEmailMismatch,
+	invitation,
+	isProcessing,
+	signedInEmail,
+	t,
+}: {
+	handleAccept: () => void;
+	handleDecline: () => void;
+	hasEmailMismatch: boolean;
+	invitation: InvitationSummary | null;
+	isProcessing: boolean;
+	signedInEmail: string;
+	t: ReturnType<typeof useTranslations<"Invitation">>;
+}) {
+	return (
+		<Card className="w-full max-w-md">
+			<CardHeader>
+				<div className="bg-primary/10 text-primary mb-2 flex h-11 w-11 items-center justify-center rounded-xl">
+					<Building2 aria-hidden="true" className="h-6 w-6" />
+				</div>
+				<CardTitle className="text-xl">{t("title")}</CardTitle>
+				<CardDescription>
+					{invitation?.organizationName
+						? t("join", { organization: invitation.organizationName })
+						: t("review")}
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-3 text-sm">
+				<div className="bg-muted/40 space-y-2 rounded-xl border p-4">
+					{invitation?.organizationName ? (
+						<div className="flex items-center justify-between gap-3">
+							<span className="text-muted-foreground">{t("organization")}</span>
+							<span className="font-semibold">
+								{invitation.organizationName}
+							</span>
+						</div>
+					) : null}
+					{invitation?.email ? (
+						<div className="flex items-center justify-between gap-3">
+							<span className="text-muted-foreground">{t("invitedEmail")}</span>
+							<bdi className="truncate font-medium">{invitation.email}</bdi>
+						</div>
+					) : null}
+					<div className="flex items-center justify-between gap-3">
+						<span className="text-muted-foreground">{t("signedInAs")}</span>
+						<bdi className="truncate font-medium">{signedInEmail}</bdi>
+					</div>
+					{invitation?.role ? (
+						<div className="flex items-center justify-between gap-3">
+							<span className="text-muted-foreground">{t("assignedRole")}</span>
+							<Badge className="capitalize" variant="outline">
+								{t("role", { role: invitation.role })}
+							</Badge>
+						</div>
+					) : null}
+				</div>
+
+				{hasEmailMismatch ? (
+					<div
+						className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
+						role="alert"
+					>
+						<AlertTriangle
+							aria-hidden="true"
+							className="mt-0.5 h-4 w-4 shrink-0"
+						/>
+						<p className="leading-relaxed">
+							{t.rich("emailMismatch", {
+								invited: invitation?.email ?? "",
+								signedIn: signedInEmail,
+								address: (value) => (
+									<bdi className="font-semibold">{value}</bdi>
+								),
+							})}
+						</p>
+					</div>
+				) : null}
+			</CardContent>
+			<CardFooter className="flex flex-col gap-2.5 sm:flex-row">
+				<Button
+					className="w-full gap-2 sm:flex-1"
+					disabled={isProcessing}
+					onClick={() => void handleAccept()}
+					type="button"
+					variant="primary"
+				>
+					{isProcessing ? (
+						<Loader2 className="h-4 w-4 animate-spin" />
+					) : (
+						<CheckCircle2 className="h-4 w-4" />
+					)}
+					{t("accept")}
+				</Button>
+				<Button
+					className="w-full sm:w-auto"
+					disabled={isProcessing}
+					onClick={() => void handleDecline()}
+					type="button"
+					variant="ghost"
+				>
+					{t("decline")}
+				</Button>
+			</CardFooter>
+		</Card>
+	);
+}
+
+function SignInForInvitation({
+	callbackUrl,
+	openSignIn,
+	openSignUp,
+	router,
+	t,
+}: {
+	callbackUrl: string;
+	openSignIn: ReturnType<typeof useAuthModal>["openSignIn"];
+	openSignUp: ReturnType<typeof useAuthModal>["openSignUp"];
+	router: ReturnType<typeof useRouter>;
+	t: ReturnType<typeof useTranslations<"Invitation">>;
+}) {
+	return (
+		<Card className="w-full max-w-md">
+			<CardHeader>
+				<div className="bg-primary/10 text-primary mb-2 flex h-11 w-11 items-center justify-center rounded-xl">
+					<MailCheck className="h-6 w-6" />
+				</div>
+				<CardTitle className="text-xl">{t("signInTitle")}</CardTitle>
+				<CardDescription>{t("signInDescription")}</CardDescription>
+			</CardHeader>
+			<CardFooter className="flex flex-col gap-2.5 sm:flex-row">
+				<Button
+					className="w-full gap-2 sm:flex-1"
+					onClick={() =>
+						openSignIn({
+							onSuccess: () => router.refresh(),
+							socialRedirectTo: callbackUrl,
+						})
+					}
+					type="button"
+					variant="primary"
+				>
+					<LogIn aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+					{t("signIn")}
+				</Button>
+				<Button
+					className="w-full sm:flex-1"
+					onClick={() =>
+						openSignUp({
+							onSuccess: () => router.refresh(),
+							socialRedirectTo: callbackUrl,
+						})
+					}
+					type="button"
+					variant="outline"
+				>
+					{t("createAccount")}
+				</Button>
+			</CardFooter>
+		</Card>
+	);
+}
+
 export function AcceptInvitationContent() {
 	const t = useTranslations("Invitation");
 	const router = useRouter();
@@ -197,44 +362,13 @@ export function AcceptInvitationContent() {
 	if (!session?.user) {
 		const callbackUrl = `/accept-invitation?invitationId=${encodeURIComponent(invitationId)}`;
 		return (
-			<Card className="w-full max-w-md">
-				<CardHeader>
-					<div className="bg-primary/10 text-primary mb-2 flex h-11 w-11 items-center justify-center rounded-xl">
-						<MailCheck className="h-6 w-6" />
-					</div>
-					<CardTitle className="text-xl">{t("signInTitle")}</CardTitle>
-					<CardDescription>{t("signInDescription")}</CardDescription>
-				</CardHeader>
-				<CardFooter className="flex flex-col gap-2.5 sm:flex-row">
-					<Button
-						className="w-full gap-2 sm:flex-1"
-						onClick={() =>
-							openSignIn({
-								onSuccess: () => router.refresh(),
-								socialRedirectTo: callbackUrl,
-							})
-						}
-						type="button"
-						variant="primary"
-					>
-						<LogIn aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-						{t("signIn")}
-					</Button>
-					<Button
-						className="w-full sm:flex-1"
-						onClick={() =>
-							openSignUp({
-								onSuccess: () => router.refresh(),
-								socialRedirectTo: callbackUrl,
-							})
-						}
-						type="button"
-						variant="outline"
-					>
-						{t("createAccount")}
-					</Button>
-				</CardFooter>
-			</Card>
+			<SignInForInvitation
+				callbackUrl={callbackUrl}
+				openSignIn={openSignIn}
+				openSignUp={openSignUp}
+				router={router}
+				t={t}
+			/>
 		);
 	}
 
@@ -268,94 +402,14 @@ export function AcceptInvitationContent() {
 		session.user.email.toLowerCase() !== invitation?.email.toLowerCase();
 
 	return (
-		<Card className="w-full max-w-md">
-			<CardHeader>
-				<div className="bg-primary/10 text-primary mb-2 flex h-11 w-11 items-center justify-center rounded-xl">
-					<Building2 aria-hidden="true" className="h-6 w-6" />
-				</div>
-				<CardTitle className="text-xl">{t("title")}</CardTitle>
-				<CardDescription>
-					{invitation?.organizationName
-						? t("join", { organization: invitation.organizationName })
-						: t("review")}
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-3 text-sm">
-				<div className="bg-muted/40 space-y-2 rounded-xl border p-4">
-					{invitation?.organizationName ? (
-						<div className="flex items-center justify-between gap-3">
-							<span className="text-muted-foreground">{t("organization")}</span>
-							<span className="font-semibold">
-								{invitation.organizationName}
-							</span>
-						</div>
-					) : null}
-					{invitation?.email ? (
-						<div className="flex items-center justify-between gap-3">
-							<span className="text-muted-foreground">{t("invitedEmail")}</span>
-							<bdi className="truncate font-medium">{invitation.email}</bdi>
-						</div>
-					) : null}
-					<div className="flex items-center justify-between gap-3">
-						<span className="text-muted-foreground">{t("signedInAs")}</span>
-						<bdi className="truncate font-medium">{session.user.email}</bdi>
-					</div>
-					{invitation?.role ? (
-						<div className="flex items-center justify-between gap-3">
-							<span className="text-muted-foreground">{t("assignedRole")}</span>
-							<Badge className="capitalize" variant="outline">
-								{t("role", { role: invitation.role })}
-							</Badge>
-						</div>
-					) : null}
-				</div>
-
-				{hasEmailMismatch ? (
-					<div
-						className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
-						role="alert"
-					>
-						<AlertTriangle
-							aria-hidden="true"
-							className="mt-0.5 h-4 w-4 shrink-0"
-						/>
-						<p className="leading-relaxed">
-							{t.rich("emailMismatch", {
-								invited: invitation?.email ?? "",
-								signedIn: session.user.email,
-								address: (value) => (
-									<bdi className="font-semibold">{value}</bdi>
-								),
-							})}
-						</p>
-					</div>
-				) : null}
-			</CardContent>
-			<CardFooter className="flex flex-col gap-2.5 sm:flex-row">
-				<Button
-					className="w-full gap-2 sm:flex-1"
-					disabled={isProcessing}
-					onClick={() => void handleAccept()}
-					type="button"
-					variant="primary"
-				>
-					{isProcessing ? (
-						<Loader2 className="h-4 w-4 animate-spin" />
-					) : (
-						<CheckCircle2 className="h-4 w-4" />
-					)}
-					{t("accept")}
-				</Button>
-				<Button
-					className="w-full sm:w-auto"
-					disabled={isProcessing}
-					onClick={() => void handleDecline()}
-					type="button"
-					variant="ghost"
-				>
-					{t("decline")}
-				</Button>
-			</CardFooter>
-		</Card>
+		<InvitationReview
+			handleAccept={handleAccept}
+			handleDecline={handleDecline}
+			hasEmailMismatch={hasEmailMismatch}
+			invitation={invitation}
+			isProcessing={isProcessing}
+			signedInEmail={session.user.email}
+			t={t}
+		/>
 	);
 }

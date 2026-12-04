@@ -18,6 +18,107 @@ import { useAuthModal } from "@/providers/auth-provider";
 
 const deviceIcons = { desktop: Monitor, mobile: Smartphone, tablet: Tablet };
 
+function ActiveSessionList({
+	currentId,
+	revoke,
+	sessions,
+	signedInDate,
+	t,
+	tCommon,
+}: {
+	currentId: string | undefined;
+	revoke: (token?: string) => Promise<void>;
+	sessions: readonly {
+		createdAt: Date | string;
+		id: string;
+		ipAddress?: string | null;
+		token: string;
+		userAgent?: string | null;
+	}[];
+	signedInDate: Intl.DateTimeFormat;
+	t: ReturnType<typeof useTranslations<"AccountSettings.security.sessions">>;
+	tCommon: ReturnType<typeof useTranslations<"AccountSettings.common">>;
+}) {
+	return (
+		<ul className="divide-border divide-y">
+			{sessions.map((session) => {
+				const device = parseSessionDevice(session.userAgent);
+				const Icon = deviceIcons[device.type];
+				const isCurrent = session.id === currentId;
+				const started = new Date(session.createdAt);
+				const formattedDate = signedInDate.format(started);
+				let deviceLabel: string;
+				if (device.browser && device.os) {
+					deviceLabel = t("deviceOnOs", {
+						browser: device.browser,
+						os: device.os,
+					});
+				} else {
+					deviceLabel = device.browser ?? device.os ?? t("unknownDevice");
+				}
+				return (
+					<li
+						className="flex items-center gap-3 px-4 py-3 sm:px-6"
+						key={session.id}
+					>
+						<Icon
+							aria-hidden="true"
+							className="text-muted-foreground size-5 shrink-0"
+						/>
+						<div className="min-w-0 flex-1">
+							<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+								<span className="text-sm font-medium">{deviceLabel}</span>
+								{isCurrent && (
+									<Badge variant="secondary">{t("currentSession")}</Badge>
+								)}
+							</div>
+							<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed wrap-anywhere">
+								{t.rich("signedInAt", {
+									date: formattedDate,
+									time: (chunks) => (
+										<time dateTime={started.toISOString()}>{chunks}</time>
+									),
+								})}
+								{session.ipAddress ? (
+									<>
+										{" · "}
+										<bdi dir="ltr">
+											{t("ipAddress", { ip: session.ipAddress })}
+										</bdi>
+									</>
+								) : null}
+							</p>
+						</div>
+						{!isCurrent && (
+							<DeleteConfirmationDialog
+								cancelLabel={tCommon("cancel")}
+								confirmLabel={t("signOut")}
+								description={t("signOutSessionDescription", {
+									device: deviceLabel,
+								})}
+								onConfirm={() => revoke(session.token)}
+								processingLabel={tCommon("processing")}
+								title={t("signOutSessionTitle")}
+							>
+								<Button
+									aria-label={t("signOutSessionAria", {
+										date: formattedDate,
+										device: deviceLabel,
+									})}
+									size="sm"
+									variant="ghost"
+								>
+									{t("signOut")}
+								</Button>
+							</DeleteConfirmationDialog>
+						)}
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
+
 export function ActiveSessions() {
 	const locale = useLocale();
 	const t = useTranslations("AccountSettings.security.sessions");
@@ -134,82 +235,14 @@ export function ActiveSessions() {
 		);
 	} else if (sessions.length) {
 		content = (
-			<ul className="divide-border divide-y">
-				{sessions.map((session) => {
-					const device = parseSessionDevice(session.userAgent);
-					const Icon = deviceIcons[device.type];
-					const isCurrent = session.id === currentId;
-					const started = new Date(session.createdAt);
-					const formattedDate = signedInDate.format(started);
-					let deviceLabel: string;
-					if (device.browser && device.os) {
-						deviceLabel = t("deviceOnOs", {
-							browser: device.browser,
-							os: device.os,
-						});
-					} else {
-						deviceLabel = device.browser ?? device.os ?? t("unknownDevice");
-					}
-					return (
-						<li
-							className="flex items-center gap-3 px-4 py-3 sm:px-6"
-							key={session.id}
-						>
-							<Icon
-								aria-hidden="true"
-								className="text-muted-foreground size-5 shrink-0"
-							/>
-							<div className="min-w-0 flex-1">
-								<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-									<span className="text-sm font-medium">{deviceLabel}</span>
-									{isCurrent && (
-										<Badge variant="secondary">{t("currentSession")}</Badge>
-									)}
-								</div>
-								<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed wrap-anywhere">
-									{t.rich("signedInAt", {
-										date: formattedDate,
-										time: (chunks) => (
-											<time dateTime={started.toISOString()}>{chunks}</time>
-										),
-									})}
-									{session.ipAddress ? (
-										<>
-											{" · "}
-											<bdi dir="ltr">
-												{t("ipAddress", { ip: session.ipAddress })}
-											</bdi>
-										</>
-									) : null}
-								</p>
-							</div>
-							{!isCurrent && (
-								<DeleteConfirmationDialog
-									cancelLabel={tCommon("cancel")}
-									confirmLabel={t("signOut")}
-									description={t("signOutSessionDescription", {
-										device: deviceLabel,
-									})}
-									onConfirm={() => revoke(session.token)}
-									processingLabel={tCommon("processing")}
-									title={t("signOutSessionTitle")}
-								>
-									<Button
-										aria-label={t("signOutSessionAria", {
-											date: formattedDate,
-											device: deviceLabel,
-										})}
-										size="sm"
-										variant="ghost"
-									>
-										{t("signOut")}
-									</Button>
-								</DeleteConfirmationDialog>
-							)}
-						</li>
-					);
-				})}
-			</ul>
+			<ActiveSessionList
+				currentId={currentId}
+				revoke={revoke}
+				sessions={sessions}
+				signedInDate={signedInDate}
+				t={t}
+				tCommon={tCommon}
+			/>
 		);
 	} else {
 		content = <p className="text-muted-foreground p-5 text-sm">{t("empty")}</p>;

@@ -39,26 +39,13 @@ export interface NotificationPreferencesOptions {
 	showToasts?: boolean;
 }
 
-export function useNotificationPreferences(
-	options: NotificationPreferencesOptions = {}
+function useUpdateNotificationPreference(
+	queryClient: ReturnType<typeof useQueryClient>,
+	setPendingKeys: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>,
+	showToasts: boolean,
+	updateErrorMessage: string
 ) {
-	const showToasts = options.showToasts ?? true;
-	const updateErrorMessage =
-		options.messages?.updateError ?? "Failed to update notification preference";
-	const queryClient = useQueryClient();
-	const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(
-		() => new Set()
-	);
-
-	const query = useQuery({
-		queryFn: async () => {
-			const res = await client.api.notifications.preferences.$get();
-			return parseApiResponse<NotificationPreferenceRecord[]>(res);
-		},
-		queryKey: NOTIFICATION_PREFS_QUERY_KEY,
-	});
-
-	const updateMutation = useMutation({
+	return useMutation({
 		mutationFn: async (input: {
 			category: NotificationCategory;
 			channel: NotificationChannel;
@@ -111,6 +98,33 @@ export function useNotificationPreferences(
 			);
 		},
 	});
+}
+
+export function useNotificationPreferences(
+	options: NotificationPreferencesOptions = {}
+) {
+	const showToasts = options.showToasts ?? true;
+	const updateErrorMessage =
+		options.messages?.updateError ?? "Failed to update notification preference";
+	const queryClient = useQueryClient();
+	const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(
+		() => new Set()
+	);
+
+	const query = useQuery({
+		queryFn: async () => {
+			const res = await client.api.notifications.preferences.$get();
+			return parseApiResponse<NotificationPreferenceRecord[]>(res);
+		},
+		queryKey: NOTIFICATION_PREFS_QUERY_KEY,
+	});
+
+	const updateMutation = useUpdateNotificationPreference(
+		queryClient,
+		setPendingKeys,
+		showToasts,
+		updateErrorMessage
+	);
 
 	const togglePreference = (
 		category: NotificationCategory,
@@ -155,19 +169,16 @@ export interface PushNotificationsOptions {
 	showToasts?: boolean;
 }
 
-export function usePushNotifications(options: PushNotificationsOptions = {}) {
-	const { messages, showToasts = true } = options;
+function usePushRegistration(userId: string | undefined) {
 	const [pushSupport, setPushSupport] = useState<PushSupportState>("checking");
 	const [permission, setPermission] =
 		useState<NotificationPermission>("default");
-	const userId = useSession().data?.user.id;
 	const [registration, setRegistration] = useState<{
 		endpoint: string;
 		userId: string;
 	} | null>(null);
 	const activeEndpoint =
 		registration?.userId === userId ? (registration?.endpoint ?? null) : null;
-	const [isPushBusy, setIsPushBusy] = useState(false);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -207,6 +218,89 @@ export function usePushNotifications(options: PushNotificationsOptions = {}) {
 			cancelled = true;
 		};
 	}, [userId]);
+	return {
+		activeEndpoint,
+		permission,
+		pushSupport,
+		setPermission,
+		setRegistration,
+	};
+}
+
+async function enableBrowserPush({
+	messages,
+	showToasts,
+	userId,
+	runPushAction,
+	setPermission,
+	setRegistration,
+}: {
+	messages?: PushNotificationMessages;
+	showToasts: boolean;
+	userId?: string;
+	runPushAction: (
+		action: () => Promise<void>,
+		fallbackError: string
+	) => Promise<void>;
+	setPermission: (permission: NotificationPermission) => void;
+	setRegistration: (registration: { endpoint: string; userId: string }) => void;
+}) {
+	if (!userId) {
+		return;
+	}
+	const { vapidPublicKey } = publicWebEnv;
+	if (!vapidPublicKey) {
+		if (showToasts) {
+			toast.error(
+				messages?.vapidNotConfigured ??
+					"VAPID public key is not configured for this environment"
+			);
+		}
+		return;
+	}
+
+	await runPushAction(async () => {
+		let currentPermission = Notification.permission;
+		if (currentPermission === "default") {
+			currentPermission = await Notification.requestPermission();
+			setPermission(currentPermission);
+		}
+
+		if (currentPermission !== "granted") {
+			if (showToasts) {
+				toast.error(
+					messages?.permissionRequired ??
+						"Notification permission is required to enable browser push alerts"
+				);
+			}
+			return;
+		}
+
+		const endpoint = await subscribeBrowserPush(
+			vapidPublicKey,
+			messages?.incompleteSubscription
+		);
+		setRegistration({ endpoint, userId });
+		if (showToasts) {
+			toast.success(
+				messages?.enabled ??
+					"Browser push notifications enabled for this device"
+			);
+		}
+	}, messages?.enableFailed ?? "Failed to enable browser push notifications");
+}
+
+export function usePushNotifications(options: PushNotificationsOptions = {}) {
+	const { messages, showToasts = true } = options;
+	const userId = useSession().data?.user.id;
+	const {
+		activeEndpoint,
+		permission,
+		pushSupport,
+		setPermission,
+		setRegistration,
+	} = usePushRegistration(userId);
+	const [isPushBusy, setIsPushBusy] = useState(false);
 
 	const runPushAction = async (
 		action: () => Promise<void>,
@@ -226,51 +320,15 @@ export function usePushNotifications(options: PushNotificationsOptions = {}) {
 		}
 	};
 
-	const enablePush = async () => {
-		if (!userId) {
-			return;
-		}
-		const { vapidPublicKey } = publicWebEnv;
-		if (!vapidPublicKey) {
-			if (showToasts) {
-				toast.error(
-					messages?.vapidNotConfigured ??
-						"VAPID public key is not configured for this environment"
-				);
-			}
-			return;
-		}
-
-		await runPushAction(async () => {
-			let currentPermission = Notification.permission;
-			if (currentPermission === "default") {
-				currentPermission = await Notification.requestPermission();
-				setPermission(currentPermission);
-			}
-
-			if (currentPermission !== "granted") {
-				if (showToasts) {
-					toast.error(
-						messages?.permissionRequired ??
-							"Notification permission is required to enable browser push alerts"
-					);
-				}
-				return;
-			}
-
-			const endpoint = await subscribeBrowserPush(
-				vapidPublicKey,
-				messages?.incompleteSubscription
-			);
-			setRegistration({ endpoint, userId });
-			if (showToasts) {
-				toast.success(
-					messages?.enabled ??
-						"Browser push notifications enabled for this device"
-				);
-			}
-		}, messages?.enableFailed ?? "Failed to enable browser push notifications");
-	};
+	const enablePush = () =>
+		enableBrowserPush({
+			messages,
+			showToasts,
+			userId,
+			runPushAction,
+			setPermission,
+			setRegistration,
+		});
 
 	const disablePush = async () => {
 		await runPushAction(async () => {

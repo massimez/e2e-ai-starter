@@ -22,6 +22,171 @@ interface OnboardingWorkspaceFormProps {
 	userName: string;
 }
 
+function WorkspaceSetupFields({
+	errorId,
+	errorMessage,
+	handleNameChange,
+	handleSlugChange,
+	handleSubmit,
+	isBusy,
+	isCreatingOrganization,
+	name,
+	nameId,
+	normalizedPreviewSlug,
+	slug,
+	slugId,
+	t,
+}: {
+	errorId: string;
+	errorMessage: string | null;
+	handleNameChange: (value: string) => void;
+	handleSlugChange: (value: string) => void;
+	handleSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+	isBusy: boolean;
+	isCreatingOrganization: boolean;
+	name: string;
+	nameId: string;
+	normalizedPreviewSlug: string;
+	slug: string;
+	slugId: string;
+	t: ReturnType<typeof useTranslations<"Onboarding">>;
+}) {
+	return (
+		<form
+			aria-describedby={errorMessage ? errorId : undefined}
+			className="space-y-5"
+			onSubmit={(event) => void handleSubmit(event)}
+		>
+			<div className="space-y-1.5">
+				<Label className="text-sm font-medium" htmlFor={nameId}>
+					{t("form.nameLabel")}
+				</Label>
+				<Input
+					autoComplete="organization"
+					autoFocus
+					disabled={isBusy}
+					id={nameId}
+					maxLength={80}
+					name="name"
+					onChange={(event) => handleNameChange(event.target.value)}
+					placeholder={t("form.namePlaceholder")}
+					required
+					value={name}
+				/>
+			</div>
+
+			<div className="space-y-1.5">
+				<Label className="text-sm font-medium" htmlFor={slugId}>
+					{t("form.slugLabel")}
+				</Label>
+				<div
+					className="flex items-center overflow-hidden rounded-md border"
+					dir="ltr"
+				>
+					<span className="bg-muted/40 text-muted-foreground border-e px-3 py-2 font-mono text-xs select-none">
+						workspace /
+					</span>
+					<Input
+						aria-label={t("form.slugLabel")}
+						autoCapitalize="none"
+						autoCorrect="off"
+						className="border-0 font-mono text-sm shadow-none focus-visible:ring-0"
+						disabled={isBusy}
+						id={slugId}
+						maxLength={80}
+						name="slug"
+						onChange={(event) => handleSlugChange(event.target.value)}
+						placeholder={t("form.slugPlaceholder")}
+						spellCheck={false}
+						value={slug}
+					/>
+				</div>
+				<p className="text-muted-foreground text-xs">
+					{normalizedPreviewSlug
+						? t.rich("form.slugHintWithPreview", {
+								code: (chunks) => (
+									<code className="text-foreground font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								slug: normalizedPreviewSlug,
+							})
+						: t("form.slugHint")}
+				</p>
+			</div>
+
+			{errorMessage ? (
+				<div
+					className="border-destructive/30 bg-destructive/10 text-destructive flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm"
+					id={errorId}
+					role="alert"
+				>
+					<AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+					<span>{errorMessage}</span>
+				</div>
+			) : null}
+
+			<Button
+				className="w-full"
+				disabled={isBusy || name.trim().length === 0}
+				type="submit"
+				variant="primary"
+			>
+				{isCreatingOrganization ? (
+					<>
+						<Loader2 aria-hidden="true" className="me-2 h-4 w-4 animate-spin" />
+						{t("form.submitting")}
+					</>
+				) : (
+					t("form.submit")
+				)}
+			</Button>
+		</form>
+	);
+}
+
+function OnboardingHeader({
+	handleSignOut,
+	isBusy,
+	t,
+	userEmail,
+}: {
+	handleSignOut: () => Promise<void>;
+	isBusy: boolean;
+	t: ReturnType<typeof useTranslations<"Onboarding">>;
+	userEmail: string;
+}) {
+	return (
+		<header className="border-border/70 bg-background/95 sticky top-0 z-40 w-full border-b backdrop-blur-xs">
+			<div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+				<div className="text-foreground flex min-w-0 items-center gap-2.5 text-base font-semibold tracking-tight">
+					<BrandMark className="h-7 w-7" />
+					<span className="truncate">{APP_CONFIG.name}</span>
+				</div>
+
+				<div className="flex shrink-0 items-center gap-2">
+					<span className="text-muted-foreground hidden max-w-52 truncate text-xs sm:inline">
+						<bdi dir="ltr">{userEmail}</bdi>
+					</span>
+					<LanguageSwitcher />
+					<ThemeToggle />
+					<Button
+						className="gap-1.5"
+						disabled={isBusy}
+						onClick={() => void handleSignOut()}
+						size="sm"
+						type="button"
+						variant="ghost"
+					>
+						<LogOut aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+						<span>{t("header.signOut")}</span>
+					</Button>
+				</div>
+			</div>
+		</header>
+	);
+}
+
 export function OnboardingWorkspaceForm({
 	nextPath,
 	userEmail,
@@ -109,33 +274,12 @@ export function OnboardingWorkspaceForm({
 
 	return (
 		<div className="bg-muted/20 text-foreground flex min-h-screen flex-col">
-			<header className="border-border/70 bg-background/95 sticky top-0 z-40 w-full border-b backdrop-blur-xs">
-				<div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-					<div className="text-foreground flex min-w-0 items-center gap-2.5 text-base font-semibold tracking-tight">
-						<BrandMark className="h-7 w-7" />
-						<span className="truncate">{APP_CONFIG.name}</span>
-					</div>
-
-					<div className="flex shrink-0 items-center gap-2">
-						<span className="text-muted-foreground hidden max-w-52 truncate text-xs sm:inline">
-							<bdi dir="ltr">{userEmail}</bdi>
-						</span>
-						<LanguageSwitcher />
-						<ThemeToggle />
-						<Button
-							className="gap-1.5"
-							disabled={isBusy}
-							onClick={() => void handleSignOut()}
-							size="sm"
-							type="button"
-							variant="ghost"
-						>
-							<LogOut aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
-							<span>{t("header.signOut")}</span>
-						</Button>
-					</div>
-				</div>
-			</header>
+			<OnboardingHeader
+				handleSignOut={handleSignOut}
+				isBusy={isBusy}
+				t={t}
+				userEmail={userEmail}
+			/>
 
 			<main
 				className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-12 outline-none sm:px-6"
@@ -159,102 +303,21 @@ export function OnboardingWorkspaceForm({
 						</div>
 					</div>
 
-					<form
-						aria-describedby={errorMessage ? errorId : undefined}
-						className="space-y-5"
-						onSubmit={(event) => void handleSubmit(event)}
-					>
-						<div className="space-y-1.5">
-							<Label className="text-sm font-medium" htmlFor={nameId}>
-								{t("form.nameLabel")}
-							</Label>
-							<Input
-								autoComplete="organization"
-								autoFocus
-								disabled={isBusy}
-								id={nameId}
-								maxLength={80}
-								name="name"
-								onChange={(event) => handleNameChange(event.target.value)}
-								placeholder={t("form.namePlaceholder")}
-								required
-								value={name}
-							/>
-						</div>
-
-						<div className="space-y-1.5">
-							<Label className="text-sm font-medium" htmlFor={slugId}>
-								{t("form.slugLabel")}
-							</Label>
-							<div
-								className="flex items-center overflow-hidden rounded-md border"
-								dir="ltr"
-							>
-								<span className="bg-muted/40 text-muted-foreground border-e px-3 py-2 font-mono text-xs select-none">
-									workspace /
-								</span>
-								<Input
-									aria-label={t("form.slugLabel")}
-									autoCapitalize="none"
-									autoCorrect="off"
-									className="border-0 font-mono text-sm shadow-none focus-visible:ring-0"
-									disabled={isBusy}
-									id={slugId}
-									maxLength={80}
-									name="slug"
-									onChange={(event) => handleSlugChange(event.target.value)}
-									placeholder={t("form.slugPlaceholder")}
-									spellCheck={false}
-									value={slug}
-								/>
-							</div>
-							<p className="text-muted-foreground text-xs">
-								{normalizedPreviewSlug
-									? t.rich("form.slugHintWithPreview", {
-											code: (chunks) => (
-												<code className="text-foreground font-mono" dir="ltr">
-													{chunks}
-												</code>
-											),
-											slug: normalizedPreviewSlug,
-										})
-									: t("form.slugHint")}
-							</p>
-						</div>
-
-						{errorMessage ? (
-							<div
-								className="border-destructive/30 bg-destructive/10 text-destructive flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm"
-								id={errorId}
-								role="alert"
-							>
-								<AlertCircle
-									aria-hidden="true"
-									className="mt-0.5 h-4 w-4 shrink-0"
-								/>
-								<span>{errorMessage}</span>
-							</div>
-						) : null}
-
-						<Button
-							className="w-full"
-							disabled={isBusy || name.trim().length === 0}
-							type="submit"
-							variant="primary"
-						>
-							{isCreatingOrganization ? (
-								<>
-									<Loader2
-										aria-hidden="true"
-										className="me-2 h-4 w-4 animate-spin"
-									/>
-									{t("form.submitting")}
-								</>
-							) : (
-								t("form.submit")
-							)}
-						</Button>
-					</form>
+					<WorkspaceSetupFields
+						errorId={errorId}
+						errorMessage={errorMessage}
+						handleNameChange={handleNameChange}
+						handleSlugChange={handleSlugChange}
+						handleSubmit={handleSubmit}
+						isBusy={isBusy}
+						isCreatingOrganization={isCreatingOrganization}
+						name={name}
+						nameId={nameId}
+						normalizedPreviewSlug={normalizedPreviewSlug}
+						slug={slug}
+						slugId={slugId}
+						t={t}
+					/>
 				</div>
 
 				<p className="text-muted-foreground mt-5 text-center text-xs leading-relaxed">

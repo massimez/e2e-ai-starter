@@ -133,410 +133,467 @@ function shouldDeferUnrecordedSession(params: {
 	);
 }
 
-export function createOrderSettlement(ctx: BillingServiceContext) {
-	const { database, notify, registry, writeAuditLog } = ctx;
-	const { applyRefundOrDispute } = createRefundOperations(ctx);
-
-	async function notifyPurchaseIfPossible(order: BillingOrderRow) {
-		if (!(order.actorId && order.organizationId)) {
-			return;
-		}
-		try {
-			await notify({
-				category: "billing",
-				content: `Added ${order.credits.toLocaleString("en-US")} credits (${order.packName} · ${formatCurrencyMinor(order.amountMinor, order.currency)}) to ${order.organizationNameSnapshot}.`,
-				data: {
-					credits: order.credits,
-					orderId: order.id,
-					packSlug: order.packSlug,
-				},
-				idempotencyKey: `billing-order-paid:${order.id}`,
-				organizationId: order.organizationId,
-				title: "Workspace credits added",
-				type: "billing.purchase_confirmed",
-				userId: order.actorId,
-			});
-		} catch (error) {
-			logError("BillingService:NotifyPurchase", error, {
-				orderId: order.id,
-				organizationId: order.organizationId,
-			});
-		}
+async function notifyPurchaseIfPossible(
+	ctx: BillingServiceContext,
+	order: BillingOrderRow
+) {
+	const { notify } = ctx;
+	if (!(order.actorId && order.organizationId)) {
+		return;
 	}
+	try {
+		await notify({
+			category: "billing",
+			content: `Added ${order.credits.toLocaleString("en-US")} credits (${order.packName} · ${formatCurrencyMinor(order.amountMinor, order.currency)}) to ${order.organizationNameSnapshot}.`,
+			data: {
+				credits: order.credits,
+				orderId: order.id,
+				packSlug: order.packSlug,
+			},
+			idempotencyKey: `billing-order-paid:${order.id}`,
+			organizationId: order.organizationId,
+			title: "Workspace credits added",
+			type: "billing.purchase_confirmed",
+			userId: order.actorId,
+		});
+	} catch (error) {
+		logError("BillingService:NotifyPurchase", error, {
+			orderId: order.id,
+			organizationId: order.organizationId,
+		});
+	}
+}
 
-	async function recordFulfilledOrderEvents(params: {
+async function recordFulfilledOrderEvents(
+	ctx: BillingServiceContext,
+	params: {
 		order: BillingOrderRow;
 		providerEventId: string;
 		recoveredFromCanceled: boolean;
 		settlementAudit: SettlementAuditInfo | null;
-	}): Promise<void> {
-		const { order, providerEventId, recoveredFromCanceled, settlementAudit } =
-			params;
+	}
+): Promise<void> {
+	const { writeAuditLog } = ctx;
+	const { order, providerEventId, recoveredFromCanceled, settlementAudit } =
+		params;
+	await writeAuditLog({
+		action: "billing.order.paid",
+		details: {
+			amountMinor: order.amountMinor,
+			credits: order.credits,
+			currency: order.currency,
+			organizationMissing: !order.organizationId,
+			packSlug: order.packSlug,
+			provider: order.provider,
+			providerEventId,
+			recoveredFromCanceled,
+			walletEntryId: order.walletEntryId,
+		},
+		entityId: order.id,
+		entityType: "billing_order",
+		organizationId: order.organizationId,
+		userId: order.actorId,
+	});
+	if (settlementAudit) {
 		await writeAuditLog({
-			action: "billing.order.paid",
+			action: settlementAudit.action,
 			details: {
-				amountMinor: order.amountMinor,
-				credits: order.credits,
-				currency: order.currency,
-				organizationMissing: !order.organizationId,
-				packSlug: order.packSlug,
+				clawedBackCredits: settlementAudit.clawedBack,
+				deltaCredits: settlementAudit.deltaCredits,
+				orderStatus: order.status,
 				provider: order.provider,
 				providerEventId,
-				recoveredFromCanceled,
-				walletEntryId: order.walletEntryId,
+				shortfallCredits: settlementAudit.shortfall,
 			},
 			entityId: order.id,
 			entityType: "billing_order",
 			organizationId: order.organizationId,
-			userId: order.actorId,
+			userId: null,
 		});
-		if (settlementAudit) {
-			await writeAuditLog({
-				action: settlementAudit.action,
-				details: {
-					clawedBackCredits: settlementAudit.clawedBack,
-					deltaCredits: settlementAudit.deltaCredits,
-					orderStatus: order.status,
-					provider: order.provider,
-					providerEventId,
-					shortfallCredits: settlementAudit.shortfall,
-				},
-				entityId: order.id,
-				entityType: "billing_order",
-				organizationId: order.organizationId,
-				userId: null,
-			});
-		}
-		if (order.status === "paid" || order.status === "partially_refunded") {
-			await notifyPurchaseIfPossible(order);
-		}
+	}
+	if (order.status === "paid" || order.status === "partially_refunded") {
+		await notifyPurchaseIfPossible(ctx, order);
+	}
+}
+
+interface FulfillOrderInput {
+	amountTotalMinor?: number | null;
+	currency?: string | null;
+	expectedProvider: BillingProviderName;
+	orderId?: string;
+	organizationId?: string;
+	paymentIntentId?: string | null;
+	providerEventId: string;
+	providerSessionId?: string;
+	settlement?: InitialSettlementInput;
+}
+
+interface FulfillmentOutcome {
+	applied: boolean;
+	integrityMismatch: string | null;
+	order: BillingOrderRow | null;
+	recoveredFromCanceled: boolean;
+	settlementAudit: SettlementAuditInfo | null;
+}
+
+function unappliedFulfillment(
+	order: BillingOrderRow | null,
+	integrityMismatch: string | null
+): FulfillmentOutcome {
+	return {
+		applied: false,
+		integrityMismatch,
+		order,
+		recoveredFromCanceled: false,
+		settlementAudit: null,
+	};
+}
+
+async function fulfillOrderInTransaction(
+	tx: WalletTx,
+	params: FulfillOrderInput,
+	activeProvider: BillingProvider | undefined,
+	isMockProvider: boolean,
+	onWalletCredit: (order: BillingOrderRow | null) => void
+): Promise<FulfillmentOutcome> {
+	const order = await findOrderForUpdate(tx, {
+		expectedProvider: params.expectedProvider,
+		orderId: params.orderId,
+		providerSessionId: params.providerSessionId,
+	});
+	const canRecoverCanceled =
+		order?.status === "canceled" &&
+		!isMockProvider &&
+		Boolean(activeProvider?.supportsAsyncFulfillment);
+	if (!(order && (order.status === "pending" || canRecoverCanceled))) {
+		return unappliedFulfillment(order ?? null, null);
+	}
+	if (
+		shouldDeferUnrecordedSession({
+			activeProvider,
+			isMockProvider,
+			order,
+			providerSessionId: params.providerSessionId,
+		})
+	) {
+		throw new AppError(
+			"Checkout session is still being recorded",
+			503,
+			"BILLING_SESSION_PENDING"
+		);
+	}
+	const mismatch = isMockProvider
+		? null
+		: checkBaselineFulfillmentIntegrity(order, params);
+	if (mismatch) {
+		return unappliedFulfillment(order ?? null, mismatch);
 	}
 
-	async function fulfillOrder(params: {
-		amountTotalMinor?: number | null;
-		currency?: string | null;
-		expectedProvider: BillingProviderName;
-		orderId?: string;
-		organizationId?: string;
-		paymentIntentId?: string | null;
-		providerEventId: string;
-		providerSessionId?: string;
-		settlement?: InitialSettlementInput;
-	}) {
-		const activeProvider = registry.get(params.expectedProvider);
-		const isMockProvider =
-			Boolean(activeProvider?.isMock) || params.expectedProvider === "mock";
+	onWalletCredit(order);
+	const walletEntryId = await creditOrderWalletIfPresent(tx, order);
+	onWalletCredit(null);
+	const settled = await applyInitialSettlementInTx(
+		tx,
+		order,
+		params.settlement
+	);
+	const [updated] = await tx
+		.update(billingOrder)
+		.set({
+			clawedBackCredits: settled.clawedBackCredits,
+			paidAt: new Date(),
+			providerPaymentIntentId:
+				params.paymentIntentId ?? order.providerPaymentIntentId,
+			refundedCredits: settled.refundedCredits,
+			status: settled.status,
+			unrecoveredShortfallCredits: settled.unrecoveredShortfallCredits,
+			walletEntryId,
+		})
+		.where(eq(billingOrder.id, order.id))
+		.returning();
+	if (!updated) {
+		throw new AppError("Failed to update fulfilled billing order", 500);
+	}
 
-		let walletLimitOrder: BillingOrderRow | null = null;
-		let outcome:
-			| {
-					applied: boolean;
-					integrityMismatch: string | null;
-					order: BillingOrderRow | null;
-					recoveredFromCanceled: boolean;
-					settlementAudit: SettlementAuditInfo | null;
-			  }
-			| undefined;
+	return {
+		applied: true,
+		integrityMismatch: null,
+		order: updated,
+		recoveredFromCanceled: canRecoverCanceled,
+		settlementAudit: settled.settlementAudit,
+	} as const;
+}
 
-		try {
-			outcome = await database.transaction(async (tx) => {
-				const order = await findOrderForUpdate(tx, {
-					expectedProvider: params.expectedProvider,
-					orderId: params.orderId,
-					providerSessionId: params.providerSessionId,
-				});
-				const canRecoverCanceled =
-					order?.status === "canceled" &&
-					!isMockProvider &&
-					Boolean(activeProvider?.supportsAsyncFulfillment);
-				if (!(order && (order.status === "pending" || canRecoverCanceled))) {
-					return {
-						applied: false,
-						integrityMismatch: null,
-						order: order ?? null,
-						recoveredFromCanceled: false,
-						settlementAudit: null,
-					} as const;
-				}
-				if (
-					shouldDeferUnrecordedSession({
-						activeProvider,
-						isMockProvider,
-						order,
-						providerSessionId: params.providerSessionId,
-					})
-				) {
-					throw new AppError(
-						"Checkout session is still being recorded",
-						503,
-						"BILLING_SESSION_PENDING"
-					);
-				}
-				const mismatch = isMockProvider
-					? null
-					: checkBaselineFulfillmentIntegrity(order, params);
-				if (mismatch) {
-					return {
-						applied: false,
-						integrityMismatch: mismatch,
-						order,
-						recoveredFromCanceled: false,
-						settlementAudit: null,
-					} as const;
-				}
-
-				walletLimitOrder = order;
-				const walletEntryId = await creditOrderWalletIfPresent(tx, order);
-				walletLimitOrder = null;
-				const settled = await applyInitialSettlementInTx(
-					tx,
-					order,
-					params.settlement
-				);
-				const [updated] = await tx
-					.update(billingOrder)
-					.set({
-						clawedBackCredits: settled.clawedBackCredits,
-						paidAt: new Date(),
-						providerPaymentIntentId:
-							params.paymentIntentId ?? order.providerPaymentIntentId,
-						refundedCredits: settled.refundedCredits,
-						status: settled.status,
-						unrecoveredShortfallCredits: settled.unrecoveredShortfallCredits,
-						walletEntryId,
-					})
-					.where(eq(billingOrder.id, order.id))
-					.returning();
-				if (!updated) {
-					throw new AppError("Failed to update fulfilled billing order", 500);
-				}
-
-				return {
-					applied: true,
-					integrityMismatch: null,
-					order: updated,
-					recoveredFromCanceled: canRecoverCanceled,
-					settlementAudit: settled.settlementAudit,
-				} as const;
-			});
-		} catch (error) {
-			if (error instanceof ConflictError && walletLimitOrder) {
-				const overflowOrder = walletLimitOrder as BillingOrderRow;
-				await writeAuditLog({
-					action: "billing.order.wallet_limit_exceeded",
-					details: {
-						credits: overflowOrder.credits,
-						provider: overflowOrder.provider,
-						providerEventId: params.providerEventId,
-					},
-					entityId: overflowOrder.id,
-					entityType: "billing_order",
-					organizationId: overflowOrder.organizationId,
-					userId: null,
-				});
-			}
-			throw error;
-		}
-
-		if (outcome.integrityMismatch && outcome.order) {
-			const { order } = outcome;
-			await writeAuditLog({
-				action: "billing.order.integrity_mismatch",
-				details: {
-					expectedAmountMinor: order.amountMinor,
-					expectedCurrency: order.currency,
-					expectedSessionId: order.providerSessionId,
-					mismatchReason: outcome.integrityMismatch,
-					provider: order.provider,
-					providerEventId: params.providerEventId,
-					receivedAmountMinor: params.amountTotalMinor ?? null,
-					receivedCurrency: params.currency ?? null,
-					receivedSessionId: params.providerSessionId ?? null,
-				},
-				entityId: order.id,
-				entityType: "billing_order",
-				organizationId: order.organizationId,
-				userId: null,
-			});
-			return outcome;
-		}
-
-		if (outcome.applied && outcome.order) {
-			await recordFulfilledOrderEvents({
-				order: outcome.order,
+async function auditFulfillmentOutcome(
+	ctx: BillingServiceContext,
+	params: FulfillOrderInput,
+	outcome: FulfillmentOutcome
+) {
+	const { writeAuditLog } = ctx;
+	if (outcome.integrityMismatch && outcome.order) {
+		const { order } = outcome;
+		await writeAuditLog({
+			action: "billing.order.integrity_mismatch",
+			details: {
+				expectedAmountMinor: order.amountMinor,
+				expectedCurrency: order.currency,
+				expectedSessionId: order.providerSessionId,
+				mismatchReason: outcome.integrityMismatch,
+				provider: order.provider,
 				providerEventId: params.providerEventId,
-				recoveredFromCanceled: outcome.recoveredFromCanceled,
-				settlementAudit: outcome.settlementAudit,
-			});
-		}
-		return outcome;
+				receivedAmountMinor: params.amountTotalMinor ?? null,
+				receivedCurrency: params.currency ?? null,
+				receivedSessionId: params.providerSessionId ?? null,
+			},
+			entityId: order.id,
+			entityType: "billing_order",
+			organizationId: order.organizationId,
+			userId: null,
+		});
+		return;
 	}
 
-	async function attachReceiptUrl(params: {
+	if (outcome.applied && outcome.order) {
+		await recordFulfilledOrderEvents(ctx, {
+			order: outcome.order,
+			providerEventId: params.providerEventId,
+			recoveredFromCanceled: outcome.recoveredFromCanceled,
+			settlementAudit: outcome.settlementAudit,
+		});
+	}
+}
+
+async function fulfillOrder(
+	ctx: BillingServiceContext,
+	params: FulfillOrderInput
+) {
+	const { database, registry, writeAuditLog } = ctx;
+	const activeProvider = registry.get(params.expectedProvider);
+	const isMockProvider =
+		Boolean(activeProvider?.isMock) || params.expectedProvider === "mock";
+
+	let walletLimitOrder: BillingOrderRow | null = null;
+	let outcome: FulfillmentOutcome;
+
+	try {
+		outcome = await database.transaction((tx) =>
+			fulfillOrderInTransaction(
+				tx,
+				params,
+				activeProvider,
+				isMockProvider,
+				(order) => {
+					walletLimitOrder = order;
+				}
+			)
+		);
+	} catch (error) {
+		if (error instanceof ConflictError && walletLimitOrder) {
+			const overflowOrder = walletLimitOrder as BillingOrderRow;
+			await writeAuditLog({
+				action: "billing.order.wallet_limit_exceeded",
+				details: {
+					credits: overflowOrder.credits,
+					provider: overflowOrder.provider,
+					providerEventId: params.providerEventId,
+				},
+				entityId: overflowOrder.id,
+				entityType: "billing_order",
+				organizationId: overflowOrder.organizationId,
+				userId: null,
+			});
+		}
+		throw error;
+	}
+
+	await auditFulfillmentOutcome(ctx, params, outcome);
+	return outcome;
+}
+
+async function attachReceiptUrl(
+	ctx: BillingServiceContext,
+	params: {
 		expectedProvider: BillingProviderName;
 		orderId?: string;
 		paymentIntentId?: string | null;
 		receiptUrl: string | null;
-	}) {
-		const safeReceiptUrl = parseSafeHttpsUrl(params.receiptUrl);
-		if (!safeReceiptUrl) {
+	}
+) {
+	const { database } = ctx;
+	const safeReceiptUrl = parseSafeHttpsUrl(params.receiptUrl);
+	if (!safeReceiptUrl) {
+		return { applied: false };
+	}
+	return await database.transaction(async (tx) => {
+		const order = await findOrderForUpdate(tx, {
+			expectedProvider: params.expectedProvider,
+			orderId: params.orderId,
+			paymentIntentId: params.paymentIntentId,
+		});
+		if (
+			!order ||
+			order.status === "canceled" ||
+			order.providerReceiptUrl === safeReceiptUrl
+		) {
 			return { applied: false };
 		}
-		return await database.transaction(async (tx) => {
-			const order = await findOrderForUpdate(tx, {
-				expectedProvider: params.expectedProvider,
-				orderId: params.orderId,
-				paymentIntentId: params.paymentIntentId,
-			});
-			if (
-				!order ||
-				order.status === "canceled" ||
-				order.providerReceiptUrl === safeReceiptUrl
-			) {
-				return { applied: false };
-			}
-			if (
-				params.paymentIntentId &&
-				order.providerPaymentIntentId &&
-				order.providerPaymentIntentId !== params.paymentIntentId
-			) {
-				return { applied: false };
-			}
-			await tx
-				.update(billingOrder)
-				.set({ providerReceiptUrl: safeReceiptUrl })
-				.where(eq(billingOrder.id, order.id));
-			return { applied: true };
-		});
-	}
+		if (
+			params.paymentIntentId &&
+			order.providerPaymentIntentId &&
+			order.providerPaymentIntentId !== params.paymentIntentId
+		) {
+			return { applied: false };
+		}
+		await tx
+			.update(billingOrder)
+			.set({ providerReceiptUrl: safeReceiptUrl })
+			.where(eq(billingOrder.id, order.id));
+		return { applied: true };
+	});
+}
 
-	async function cancelPendingOrder(params: {
+async function cancelPendingOrder(
+	ctx: BillingServiceContext,
+	params: {
 		expectedProvider: BillingProviderName;
 		orderId?: string;
 		providerSessionId?: string;
-	}) {
-		return await database.transaction(async (tx) => {
-			const order = await findOrderForUpdate(tx, {
-				expectedProvider: params.expectedProvider,
-				orderId: params.orderId,
-				providerSessionId: params.providerSessionId,
-			});
-			if (order?.status !== "pending") {
-				return { applied: false, order };
-			}
-			if (
-				params.providerSessionId &&
-				order.providerSessionId &&
-				order.providerSessionId !== params.providerSessionId
-			) {
-				return { applied: false, order };
-			}
-			const [updated] = await tx
-				.update(billingOrder)
-				.set({ status: "canceled" })
-				.where(eq(billingOrder.id, order.id))
-				.returning();
-			if (!updated) {
-				throw new AppError("Failed to cancel pending billing order", 500);
-			}
-			return { applied: true, order: updated };
-		});
 	}
+) {
+	const { database } = ctx;
+	return await database.transaction(async (tx) => {
+		const order = await findOrderForUpdate(tx, {
+			expectedProvider: params.expectedProvider,
+			orderId: params.orderId,
+			providerSessionId: params.providerSessionId,
+		});
+		if (order?.status !== "pending") {
+			return { applied: false, order };
+		}
+		if (
+			params.providerSessionId &&
+			order.providerSessionId &&
+			order.providerSessionId !== params.providerSessionId
+		) {
+			return { applied: false, order };
+		}
+		const [updated] = await tx
+			.update(billingOrder)
+			.set({ status: "canceled" })
+			.where(eq(billingOrder.id, order.id))
+			.returning();
+		if (!updated) {
+			throw new AppError("Failed to cancel pending billing order", 500);
+		}
+		return { applied: true, order: updated };
+	});
+}
 
-	async function reconcilePaidOrderSession(params: {
+async function reconcilePaidOrderSession(
+	ctx: BillingServiceContext,
+	params: {
 		activeProvider: BillingProvider;
 		order: BillingOrderRow;
 		providerSessionId: string;
 		session: BillingCheckoutSessionSnapshot;
-	}): Promise<boolean> {
-		const { activeProvider, order, providerSessionId, session } = params;
-		const providerEventId = `sync:${providerSessionId}`;
-		if (session.orderId && session.orderId !== order.id) {
-			await writeAuditLog({
-				action: "billing.order.integrity_mismatch",
-				details: {
-					expectedOrderId: order.id,
-					expectedSessionId: providerSessionId,
-					mismatchReason: "order_id_mismatch",
-					provider: order.provider,
-					providerEventId,
-					receivedOrderId: session.orderId,
-				},
-				entityId: order.id,
-				entityType: "billing_order",
-				organizationId: order.organizationId,
-				userId: null,
-			});
-			return false;
-		}
-		const outcome = await fulfillOrder({
-			amountTotalMinor: session.amountTotalMinor ?? null,
-			currency: session.currency ?? null,
+	}
+): Promise<boolean> {
+	const { writeAuditLog } = ctx;
+	const { activeProvider, order, providerSessionId, session } = params;
+	const providerEventId = `sync:${providerSessionId}`;
+	if (session.orderId && session.orderId !== order.id) {
+		await writeAuditLog({
+			action: "billing.order.integrity_mismatch",
+			details: {
+				expectedOrderId: order.id,
+				expectedSessionId: providerSessionId,
+				mismatchReason: "order_id_mismatch",
+				provider: order.provider,
+				providerEventId,
+				receivedOrderId: session.orderId,
+			},
+			entityId: order.id,
+			entityType: "billing_order",
+			organizationId: order.organizationId,
+			userId: null,
+		});
+		return false;
+	}
+	const outcome = await fulfillOrder(ctx, {
+		amountTotalMinor: session.amountTotalMinor ?? null,
+		currency: session.currency ?? null,
+		expectedProvider: activeProvider.name,
+		orderId: order.id,
+		organizationId: session.organizationId ?? order.organizationId ?? undefined,
+		paymentIntentId: session.paymentIntentId ?? null,
+		providerEventId,
+		providerSessionId,
+		settlement: {
+			amountMinor:
+				session.chargeAmountMinor ?? session.amountTotalMinor ?? null,
+			amountRefundedMinor: session.amountRefundedMinor ?? null,
+			disputed: session.disputed,
+			refunded: session.refunded,
+		},
+	});
+	if (
+		!outcome.integrityMismatch &&
+		session.receiptUrl &&
+		outcome.order &&
+		outcome.order.status !== "canceled"
+	) {
+		await attachReceiptUrl(ctx, {
 			expectedProvider: activeProvider.name,
 			orderId: order.id,
-			organizationId:
-				session.organizationId ?? order.organizationId ?? undefined,
 			paymentIntentId: session.paymentIntentId ?? null,
-			providerEventId,
-			providerSessionId,
-			settlement: {
-				amountMinor:
-					session.chargeAmountMinor ?? session.amountTotalMinor ?? null,
-				amountRefundedMinor: session.amountRefundedMinor ?? null,
-				disputed: session.disputed,
-				refunded: session.refunded,
-			},
+			receiptUrl: session.receiptUrl,
 		});
-		if (
-			!outcome.integrityMismatch &&
-			session.receiptUrl &&
-			outcome.order &&
-			outcome.order.status !== "canceled"
-		) {
-			await attachReceiptUrl({
-				expectedProvider: activeProvider.name,
-				orderId: order.id,
-				paymentIntentId: session.paymentIntentId ?? null,
-				receiptUrl: session.receiptUrl,
-			});
-		}
-		return true;
 	}
+	return true;
+}
 
-	async function reconcilePendingOrderFromSession(params: {
+async function reconcilePendingOrderFromSession(
+	ctx: BillingServiceContext,
+	params: {
 		activeProvider: BillingProvider;
 		order: BillingOrderRow;
 		session: BillingCheckoutSessionSnapshot;
-	}): Promise<boolean> {
-		const { activeProvider, order, session } = params;
-		if (!order.providerSessionId) {
-			return false;
-		}
-		if (isPaidSessionSnapshot(session)) {
-			return await reconcilePaidOrderSession({
-				activeProvider,
-				order,
-				providerSessionId: order.providerSessionId,
-				session,
-			});
-		}
-		if (session.status === "expired") {
-			await cancelPendingOrder({
-				expectedProvider: activeProvider.name,
-				orderId: order.id,
-				providerSessionId: order.providerSessionId,
-			});
-			return true;
-		}
+	}
+): Promise<boolean> {
+	const { activeProvider, order, session } = params;
+	if (!order.providerSessionId) {
 		return false;
 	}
+	if (isPaidSessionSnapshot(session)) {
+		return await reconcilePaidOrderSession(ctx, {
+			activeProvider,
+			order,
+			providerSessionId: order.providerSessionId,
+			session,
+		});
+	}
+	if (session.status === "expired") {
+		await cancelPendingOrder(ctx, {
+			expectedProvider: activeProvider.name,
+			orderId: order.id,
+			providerSessionId: order.providerSessionId,
+		});
+		return true;
+	}
+	return false;
+}
 
+export function createOrderSettlement(ctx: BillingServiceContext) {
+	const { applyRefundOrDispute } = createRefundOperations(ctx);
 	return {
 		applyRefundOrDispute,
-		attachReceiptUrl,
-		cancelPendingOrder,
-		fulfillOrder,
-		reconcilePendingOrderFromSession,
+		attachReceiptUrl: attachReceiptUrl.bind(null, ctx),
+		cancelPendingOrder: cancelPendingOrder.bind(null, ctx),
+		fulfillOrder: fulfillOrder.bind(null, ctx),
+		reconcilePendingOrderFromSession: reconcilePendingOrderFromSession.bind(
+			null,
+			ctx
+		),
 	};
 }
 

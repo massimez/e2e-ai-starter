@@ -58,244 +58,276 @@ const SHOWCASE_ITEMS: readonly ShowcaseItem[] = [
 
 const BULLET_KEYS = ["bullet1", "bullet2", "bullet3"] as const;
 
+function AiShowcasePreview({
+	t,
+}: {
+	t: ReturnType<typeof useTranslations<"Home">>;
+}) {
+	return (
+		<div className="flex flex-col gap-4 p-6 text-xs">
+			<div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+				<div className="flex items-center gap-2" dir="ltr">
+					<span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[11px] text-zinc-200">
+						workspace-assistant
+					</span>
+					<span className="text-zinc-500">google/gemini-3.5-flash-lite</span>
+				</div>
+				<span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+					{t("showcase.preview.ai.badge")}
+				</span>
+			</div>
+
+			<div className="ms-auto max-w-[80%] rounded-lg bg-white/10 px-3.5 py-2.5 text-zinc-100">
+				{t("showcase.preview.ai.prompt")}
+			</div>
+
+			<div className="space-y-2.5 rounded-lg border border-white/10 bg-white/[0.03] p-3.5 text-zinc-300">
+				<div className="flex items-center gap-2 font-mono text-[10px] text-zinc-400">
+					<span className="size-1.5 rounded-full bg-zinc-200" />
+					<span>{t("showcase.preview.ai.toolMeta")}</span>
+				</div>
+				<p className="leading-relaxed">
+					{t.rich("showcase.preview.ai.response", {
+						fn: (chunks) => (
+							<code className="text-zinc-100" dir="ltr">
+								{chunks}
+							</code>
+						),
+						sql: (chunks) => (
+							<code className="text-zinc-100" dir="ltr">
+								{chunks}
+							</code>
+						),
+						tbl: (chunks) => (
+							<code className="text-zinc-100" dir="ltr">
+								{chunks}
+							</code>
+						),
+					})}
+				</p>
+				<div
+					className="flex flex-wrap gap-2 pt-1 font-mono text-[10px]"
+					dir="ltr"
+				>
+					<span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
+						[1] DATA-LIFECYCLE.md §2
+					</span>
+					<span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
+						[2] DATA-LIFECYCLE.md §3
+					</span>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function AuthShowcasePreview({
+	t,
+}: {
+	t: ReturnType<typeof useTranslations<"Home">>;
+}) {
+	const members = [
+		{
+			email: "admin@acme.example",
+			isCodeScope: false,
+			role: t("showcase.preview.auth.ownerRole"),
+			scope: t("showcase.preview.auth.ownerScope"),
+		},
+		{
+			email: "maya@acme.example",
+			isCodeScope: true,
+			role: t("showcase.preview.auth.analystRole"),
+			scope: "ai:read, knowledge:read, storage:read",
+		},
+		{
+			email: "ops@acme.example",
+			isCodeScope: true,
+			role: t("showcase.preview.auth.billingRole"),
+			scope: "billing:manage, wallet:read",
+		},
+	];
+
+	return (
+		<div className="space-y-4 p-6 text-xs">
+			<div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+				<span className="font-medium text-zinc-100">
+					{t("showcase.preview.auth.header")}
+				</span>
+				<span
+					className="rounded bg-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-200"
+					dir="ltr"
+				>
+					dynamicAccessControl: true
+				</span>
+			</div>
+			<div className="divide-y divide-white/10 rounded-lg border border-white/10">
+				{members.map((member) => (
+					<div
+						className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+						key={member.email}
+					>
+						<div>
+							<p className="font-medium text-zinc-100" dir="ltr">
+								{member.email}
+							</p>
+							<p
+								className="font-mono text-[10px] text-zinc-400"
+								dir={member.isCodeScope ? "ltr" : undefined}
+							>
+								{member.scope}
+							</p>
+						</div>
+						<span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-[10px] text-zinc-200">
+							{member.role}
+						</span>
+					</div>
+				))}
+			</div>
+		</div>
+	);
+}
+
+function BillingShowcasePreview({
+	t,
+}: {
+	t: ReturnType<typeof useTranslations<"Home">>;
+}) {
+	const entries = [
+		{ amount: "+5,000", event: "purchase", ref: "pack_growth_usd" },
+		{
+			amount: "-150",
+			event: "workspace_brief",
+			ref: t("showcase.preview.billing.idempotentRef"),
+		},
+		{
+			amount: "0",
+			event: "refund_clawback",
+			ref: "shortfall_guard_ready",
+		},
+	];
+
+	return (
+		<div className="space-y-4 p-6 text-xs">
+			<div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+				<div>
+					<p className="text-zinc-400">
+						{t("showcase.preview.billing.balanceLabel")}
+					</p>
+					<p className="font-mono text-lg font-semibold text-zinc-100">
+						{t("showcase.preview.billing.balanceValue")}
+					</p>
+				</div>
+				<span className="rounded-full bg-white/10 px-2.5 py-1 font-mono text-[10px] text-zinc-200">
+					{t("showcase.preview.billing.adapterBadge")}
+				</span>
+			</div>
+			<div className="divide-y divide-white/10 rounded-lg border border-white/10 font-mono text-[11px]">
+				{entries.map((entry) => (
+					<div
+						className="flex items-center justify-between px-3.5 py-2.5"
+						key={entry.event}
+					>
+						<div className="flex items-center gap-2.5">
+							<span className="text-zinc-200" dir="ltr">
+								{entry.event}
+							</span>
+							<span className="text-zinc-500">{entry.ref}</span>
+						</div>
+						<span
+							className={
+								entry.amount.startsWith("+")
+									? "text-emerald-300"
+									: "text-zinc-300"
+							}
+							dir="ltr"
+						>
+							{entry.amount}
+						</span>
+					</div>
+				))}
+			</div>
+		</div>
+	);
+}
+
+function AdminShowcasePreview({
+	t,
+}: {
+	t: ReturnType<typeof useTranslations<"Home">>;
+}) {
+	const stats = [
+		{
+			key: "trigger",
+			label: t("showcase.preview.admin.triggerLabel"),
+			value: t("showcase.preview.admin.triggerValue"),
+		},
+		{
+			key: "retention",
+			label: t("showcase.preview.admin.retentionLabel"),
+			value: t("showcase.preview.admin.retentionValue"),
+		},
+		{
+			key: "export",
+			label: t("showcase.preview.admin.exportLabel"),
+			value: t("showcase.preview.admin.exportValue"),
+		},
+	];
+
+	return (
+		<div className="space-y-4 p-6 text-xs">
+			<div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+				<span className="font-medium text-zinc-100">
+					{t("showcase.preview.admin.header")}
+				</span>
+				<span
+					className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] text-amber-300"
+					dir="ltr"
+				>
+					user.role === &quot;admin&quot;
+				</span>
+			</div>
+			<div className="grid grid-cols-3 gap-2.5">
+				{stats.map((stat) => (
+					<div
+						className="rounded-lg border border-white/10 bg-white/[0.03] p-3"
+						key={stat.key}
+					>
+						<p className="text-[10px] text-zinc-400">{stat.label}</p>
+						<p className="mt-1 font-mono text-xs font-semibold text-zinc-100">
+							{stat.value}
+						</p>
+					</div>
+				))}
+			</div>
+			<div className="rounded-lg border border-white/10 bg-white/[0.02] px-3.5 py-2.5 font-mono text-[11px] text-zinc-300">
+				<div>{t("showcase.preview.admin.auditGrant")}</div>
+				<div className="mt-1 text-zinc-500">
+					{t.rich("showcase.preview.admin.auditProtected", {
+						trigger: (chunks) => <span dir="ltr">{chunks}</span>,
+					})}
+				</div>
+			</div>
+		</div>
+	);
+}
+
 function ShowcasePreviewCanvas({ id }: { id: ShowcaseId }) {
 	const t = useTranslations("Home");
 
 	if (id === "ai") {
-		return (
-			<div className="flex flex-col gap-4 p-6 text-xs">
-				<div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-					<div className="flex items-center gap-2" dir="ltr">
-						<span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[11px] text-zinc-200">
-							workspace-assistant
-						</span>
-						<span className="text-zinc-500">google/gemini-3.5-flash-lite</span>
-					</div>
-					<span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-						{t("showcase.preview.ai.badge")}
-					</span>
-				</div>
-
-				<div className="ms-auto max-w-[80%] rounded-lg bg-white/10 px-3.5 py-2.5 text-zinc-100">
-					{t("showcase.preview.ai.prompt")}
-				</div>
-
-				<div className="space-y-2.5 rounded-lg border border-white/10 bg-white/[0.03] p-3.5 text-zinc-300">
-					<div className="flex items-center gap-2 font-mono text-[10px] text-zinc-400">
-						<span className="size-1.5 rounded-full bg-zinc-200" />
-						<span>{t("showcase.preview.ai.toolMeta")}</span>
-					</div>
-					<p className="leading-relaxed">
-						{t.rich("showcase.preview.ai.response", {
-							fn: (chunks) => (
-								<code className="text-zinc-100" dir="ltr">
-									{chunks}
-								</code>
-							),
-							sql: (chunks) => (
-								<code className="text-zinc-100" dir="ltr">
-									{chunks}
-								</code>
-							),
-							tbl: (chunks) => (
-								<code className="text-zinc-100" dir="ltr">
-									{chunks}
-								</code>
-							),
-						})}
-					</p>
-					<div
-						className="flex flex-wrap gap-2 pt-1 font-mono text-[10px]"
-						dir="ltr"
-					>
-						<span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
-							[1] DATA-LIFECYCLE.md §2
-						</span>
-						<span className="rounded border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
-							[2] DATA-LIFECYCLE.md §3
-						</span>
-					</div>
-				</div>
-			</div>
-		);
+		return <AiShowcasePreview t={t} />;
 	}
 
 	if (id === "auth") {
-		const members = [
-			{
-				email: "admin@acme.example",
-				isCodeScope: false,
-				role: t("showcase.preview.auth.ownerRole"),
-				scope: t("showcase.preview.auth.ownerScope"),
-			},
-			{
-				email: "maya@acme.example",
-				isCodeScope: true,
-				role: t("showcase.preview.auth.analystRole"),
-				scope: "ai:read, knowledge:read, storage:read",
-			},
-			{
-				email: "ops@acme.example",
-				isCodeScope: true,
-				role: t("showcase.preview.auth.billingRole"),
-				scope: "billing:manage, wallet:read",
-			},
-		];
-
-		return (
-			<div className="space-y-4 p-6 text-xs">
-				<div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-					<span className="font-medium text-zinc-100">
-						{t("showcase.preview.auth.header")}
-					</span>
-					<span
-						className="rounded bg-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-200"
-						dir="ltr"
-					>
-						dynamicAccessControl: true
-					</span>
-				</div>
-				<div className="divide-y divide-white/10 rounded-lg border border-white/10">
-					{members.map((member) => (
-						<div
-							className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
-							key={member.email}
-						>
-							<div>
-								<p className="font-medium text-zinc-100" dir="ltr">
-									{member.email}
-								</p>
-								<p
-									className="font-mono text-[10px] text-zinc-400"
-									dir={member.isCodeScope ? "ltr" : undefined}
-								>
-									{member.scope}
-								</p>
-							</div>
-							<span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-[10px] text-zinc-200">
-								{member.role}
-							</span>
-						</div>
-					))}
-				</div>
-			</div>
-		);
+		return <AuthShowcasePreview t={t} />;
 	}
 
 	if (id === "billing") {
-		const entries = [
-			{ amount: "+5,000", event: "purchase", ref: "pack_growth_usd" },
-			{
-				amount: "-150",
-				event: "workspace_brief",
-				ref: t("showcase.preview.billing.idempotentRef"),
-			},
-			{
-				amount: "0",
-				event: "refund_clawback",
-				ref: "shortfall_guard_ready",
-			},
-		];
-
-		return (
-			<div className="space-y-4 p-6 text-xs">
-				<div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-					<div>
-						<p className="text-zinc-400">
-							{t("showcase.preview.billing.balanceLabel")}
-						</p>
-						<p className="font-mono text-lg font-semibold text-zinc-100">
-							{t("showcase.preview.billing.balanceValue")}
-						</p>
-					</div>
-					<span className="rounded-full bg-white/10 px-2.5 py-1 font-mono text-[10px] text-zinc-200">
-						{t("showcase.preview.billing.adapterBadge")}
-					</span>
-				</div>
-				<div className="divide-y divide-white/10 rounded-lg border border-white/10 font-mono text-[11px]">
-					{entries.map((entry) => (
-						<div
-							className="flex items-center justify-between px-3.5 py-2.5"
-							key={entry.event}
-						>
-							<div className="flex items-center gap-2.5">
-								<span className="text-zinc-200" dir="ltr">
-									{entry.event}
-								</span>
-								<span className="text-zinc-500">{entry.ref}</span>
-							</div>
-							<span
-								className={
-									entry.amount.startsWith("+")
-										? "text-emerald-300"
-										: "text-zinc-300"
-								}
-								dir="ltr"
-							>
-								{entry.amount}
-							</span>
-						</div>
-					))}
-				</div>
-			</div>
-		);
+		return <BillingShowcasePreview t={t} />;
 	}
 
 	if (id === "admin") {
-		const stats = [
-			{
-				key: "trigger",
-				label: t("showcase.preview.admin.triggerLabel"),
-				value: t("showcase.preview.admin.triggerValue"),
-			},
-			{
-				key: "retention",
-				label: t("showcase.preview.admin.retentionLabel"),
-				value: t("showcase.preview.admin.retentionValue"),
-			},
-			{
-				key: "export",
-				label: t("showcase.preview.admin.exportLabel"),
-				value: t("showcase.preview.admin.exportValue"),
-			},
-		];
-
-		return (
-			<div className="space-y-4 p-6 text-xs">
-				<div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-					<span className="font-medium text-zinc-100">
-						{t("showcase.preview.admin.header")}
-					</span>
-					<span
-						className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] text-amber-300"
-						dir="ltr"
-					>
-						user.role === &quot;admin&quot;
-					</span>
-				</div>
-				<div className="grid grid-cols-3 gap-2.5">
-					{stats.map((stat) => (
-						<div
-							className="rounded-lg border border-white/10 bg-white/[0.03] p-3"
-							key={stat.key}
-						>
-							<p className="text-[10px] text-zinc-400">{stat.label}</p>
-							<p className="mt-1 font-mono text-xs font-semibold text-zinc-100">
-								{stat.value}
-							</p>
-						</div>
-					))}
-				</div>
-				<div className="rounded-lg border border-white/10 bg-white/[0.02] px-3.5 py-2.5 font-mono text-[11px] text-zinc-300">
-					<div>{t("showcase.preview.admin.auditGrant")}</div>
-					<div className="mt-1 text-zinc-500">
-						{t.rich("showcase.preview.admin.auditProtected", {
-							trigger: (chunks) => <span dir="ltr">{chunks}</span>,
-						})}
-					</div>
-				</div>
-			</div>
-		);
+		return <AdminShowcasePreview t={t} />;
 	}
 
 	const rows = [

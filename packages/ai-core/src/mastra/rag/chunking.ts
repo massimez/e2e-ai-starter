@@ -63,6 +63,81 @@ function extractMarkdownHeadingPath(meta: Record<string, unknown>): string[] {
 		.map((val) => val.trim());
 }
 
+function extractCsvBlocks(
+	document: Extract<ExtractedDocument, { kind: "csv" }>
+) {
+	const header = document.header.trim();
+	if (!(header || document.rows.length > 0)) {
+		return [];
+	}
+	if (document.rows.length === 0) {
+		return [
+			{
+				headingPath: ["CSV Header"],
+				pageEnd: null,
+				pageStart: null,
+				text: header,
+			},
+		];
+	}
+	const blocks: StructuralBlock[] = [];
+	for (let i = 0; i < document.rows.length; i += CSV_ROWS_PER_BLOCK) {
+		const slice = document.rows.slice(i, i + CSV_ROWS_PER_BLOCK);
+		blocks.push({
+			headingPath: [`Rows ${i + 1}-${i + slice.length}`],
+			pageEnd: null,
+			pageStart: null,
+			text: header ? `${header}\n${slice.join("\n")}` : slice.join("\n"),
+		});
+	}
+	return blocks;
+}
+
+async function extractJsonBlocks(
+	document: Extract<ExtractedDocument, { kind: "json" }>
+) {
+	const trimmed = document.text.trim();
+	if (!trimmed) {
+		return [];
+	}
+	try {
+		const parsed: unknown = JSON.parse(trimmed);
+		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+			return Object.entries(parsed as Record<string, unknown>).map(
+				([key, value]) => ({
+					headingPath: [`$.${key}`],
+					pageEnd: null,
+					pageStart: null,
+					text: `${key}: ${JSON.stringify(value, null, 2)}`,
+				})
+			);
+		}
+		const jsonChunks = await MDocument.fromJSON(trimmed).chunk({
+			maxSize: MAX_BLOCK_CHARS,
+			strategy: "json",
+		});
+		return jsonChunks
+			.map((c) => c.text.trim())
+			.filter(Boolean)
+			.map((text, index) => ({
+				headingPath: [`$[${index}]`],
+				pageEnd: null,
+				pageStart: null,
+				text,
+			}));
+	} catch {
+		// Fall through to recursive text chunking on malformed JSON
+	}
+	return [
+		{
+			headingPath: [],
+			pageEnd: null,
+			pageStart: null,
+			text: trimmed,
+		},
+	];
+}
+
 async function extractStructuralBlocks(
 	document: ExtractedDocument
 ): Promise<StructuralBlock[]> {
@@ -95,75 +170,10 @@ async function extractStructuralBlocks(
 					pageStart: page.page,
 					text: page.text.trim(),
 				}));
-		case "csv": {
-			const header = document.header.trim();
-			if (!(header || document.rows.length > 0)) {
-				return [];
-			}
-			if (document.rows.length === 0) {
-				return [
-					{
-						headingPath: ["CSV Header"],
-						pageEnd: null,
-						pageStart: null,
-						text: header,
-					},
-				];
-			}
-			const blocks: StructuralBlock[] = [];
-			for (let i = 0; i < document.rows.length; i += CSV_ROWS_PER_BLOCK) {
-				const slice = document.rows.slice(i, i + CSV_ROWS_PER_BLOCK);
-				blocks.push({
-					headingPath: [`Rows ${i + 1}-${i + slice.length}`],
-					pageEnd: null,
-					pageStart: null,
-					text: header ? `${header}\n${slice.join("\n")}` : slice.join("\n"),
-				});
-			}
-			return blocks;
-		}
-		case "json": {
-			const trimmed = document.text.trim();
-			if (!trimmed) {
-				return [];
-			}
-			try {
-				const parsed: unknown = JSON.parse(trimmed);
-				if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-					return Object.entries(parsed as Record<string, unknown>).map(
-						([key, value]) => ({
-							headingPath: [`$.${key}`],
-							pageEnd: null,
-							pageStart: null,
-							text: `${key}: ${JSON.stringify(value, null, 2)}`,
-						})
-					);
-				}
-				const jsonChunks = await MDocument.fromJSON(trimmed).chunk({
-					maxSize: MAX_BLOCK_CHARS,
-					strategy: "json",
-				});
-				return jsonChunks
-					.map((c) => c.text.trim())
-					.filter(Boolean)
-					.map((text, index) => ({
-						headingPath: [`$[${index}]`],
-						pageEnd: null,
-						pageStart: null,
-						text,
-					}));
-			} catch {
-				// Fall through to recursive text chunking on malformed JSON
-			}
-			return [
-				{
-					headingPath: [],
-					pageEnd: null,
-					pageStart: null,
-					text: trimmed,
-				},
-			];
-		}
+		case "csv":
+			return extractCsvBlocks(document);
+		case "json":
+			return await extractJsonBlocks(document);
 		case "text":
 			return document.text.trim()
 				? [

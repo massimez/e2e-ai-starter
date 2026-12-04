@@ -41,21 +41,17 @@ function DismissBannerButton({ onDismiss }: { onDismiss: () => void }) {
 	);
 }
 
-export function CheckoutReturnBanner({
+function useCheckoutOrderTracking({
 	activeOrgId,
 	checkoutState,
-	onDismiss,
 	orderId,
+	t,
 }: {
 	activeOrgId: string;
 	checkoutState: string | null;
-	onDismiss: () => void;
 	orderId: string | null;
+	t: ReturnType<typeof useTranslations<"WorkspaceSettings.billing.banner">>;
 }) {
-	const t = useTranslations("WorkspaceSettings.billing.banner");
-	const tStatuses = useTranslations("WorkspaceSettings.billing.statuses");
-	const tCommon = useTranslations("WorkspaceSettings.common");
-	const locale = useLocale();
 	const queryClient = useQueryClient();
 	const [pollingTimedOut, setPollingTimedOut] = useState(false);
 	const [syncError, setSyncError] = useState<string | null>(null);
@@ -148,6 +144,41 @@ export function CheckoutReturnBanner({
 		}
 		await orderQuery.refetch();
 	};
+	return {
+		handleManualRefresh,
+		orderQuery,
+		pollingTimedOut,
+		shouldTrack,
+		status,
+		syncError,
+		syncOrder,
+	};
+}
+
+export function CheckoutReturnBanner({
+	activeOrgId,
+	checkoutState,
+	onDismiss,
+	orderId,
+}: {
+	activeOrgId: string;
+	checkoutState: string | null;
+	onDismiss: () => void;
+	orderId: string | null;
+}) {
+	const t = useTranslations("WorkspaceSettings.billing.banner");
+	const tStatuses = useTranslations("WorkspaceSettings.billing.statuses");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const locale = useLocale();
+	const {
+		handleManualRefresh,
+		orderQuery,
+		pollingTimedOut,
+		shouldTrack,
+		status,
+		syncError,
+		syncOrder,
+	} = useCheckoutOrderTracking({ activeOrgId, checkoutState, orderId, t });
 
 	if (checkoutState === "canceled" || status === "canceled") {
 		return (

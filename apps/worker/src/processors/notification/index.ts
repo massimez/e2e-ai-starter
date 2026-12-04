@@ -33,28 +33,8 @@ function readDeliveryState(jobData: unknown) {
 		: { channels: [], pushSubscriptionIds: [] };
 }
 
-export async function processNotificationJob(job: Job<NotificationJobData>) {
-	const parsed = notificationJobDataSchema.safeParse(job.data);
-	if (!parsed.success) {
-		throw new UnrecoverableError(
-			`Invalid notification job payload: ${JSON.stringify(parsed.error.flatten().fieldErrors)}`
-		);
-	}
-
-	const { data } = parsed;
-	const { userId, category, type, title } = data;
-	const priorState = readDeliveryState(job.data);
-	const completedChannels = new Set<NotificationChannel>(priorState.channels);
-	const deliveredPushSubIds = new Set<string>(priorState.pushSubscriptionIds);
-
-	logInfo("NotificationWorker", "Processing notification job", {
-		category,
-		jobId: job.id,
-		title,
-		type,
-		userId,
-	});
-
+async function getEnabledChannels(data: NotificationJobData) {
+	const { userId, category } = data;
 	// Fetch user preferences for this category
 	const prefs = await db
 		.select()
@@ -69,7 +49,7 @@ export async function processNotificationJob(job: Job<NotificationJobData>) {
 	const targetChannels: readonly NotificationChannel[] =
 		data.channels ?? NOTIFICATION_CHANNELS;
 
-	const enabledChannels = targetChannels.filter((channel) => {
+	return targetChannels.filter((channel) => {
 		const pref = prefs.find((p) => p.channel === channel);
 		const isEnabled = pref ? pref.enabled : true;
 
@@ -82,49 +62,14 @@ export async function processNotificationJob(job: Job<NotificationJobData>) {
 		}
 		return isEnabled;
 	});
+}
 
-	const pendingChannels = enabledChannels.filter(
-		(channel) => !completedChannels.has(channel)
-	);
-
-	const channelResults = await Promise.allSettled(
-		pendingChannels.map(async (channel) => {
-			switch (channel) {
-				case "in_app":
-					await handleInAppNotification(data, job.id);
-					completedChannels.add(channel);
-					break;
-				case "email":
-					await handleEmailNotification(data, job.id);
-					completedChannels.add(channel);
-					break;
-				case "push":
-					await handlePushNotification(data, {
-						deliveredSubscriptionIds: deliveredPushSubIds,
-						onSubscriptionDelivered: (subscriptionId) => {
-							deliveredPushSubIds.add(subscriptionId);
-						},
-					});
-					completedChannels.add(channel);
-					break;
-				default:
-					break;
-			}
-		})
-	);
-
-	const channelFailures = channelResults
-		.filter(
-			(result): result is PromiseRejectedResult => result.status === "rejected"
-		)
-		.map((result) =>
-			result.reason instanceof Error
-				? result.reason
-				: new Error(String(result.reason))
-		);
-
+async function persistDeliveryState(
+	job: Job<NotificationJobData>,
+	completedChannels: Set<NotificationChannel>,
+	deliveredPushSubIds: Set<string>
+) {
 	if (
-		channelFailures.length > 0 &&
 		typeof job.updateData === "function" &&
 		(completedChannels.size > 0 || deliveredPushSubIds.size > 0)
 	) {
@@ -150,7 +95,9 @@ export async function processNotificationJob(job: Job<NotificationJobData>) {
 			);
 		}
 	}
+}
 
+function throwDeliveryFailures(channelFailures: Error[]): void {
 	const retryableFailures = channelFailures.filter(
 		(error) => !(error instanceof UnrecoverableError)
 	);
@@ -175,6 +122,93 @@ export async function processNotificationJob(job: Job<NotificationJobData>) {
 			`${unrecoverableFailures.length} notification delivery channels failed permanently: ${unrecoverableFailures.map((err) => err.message).join("; ")}`
 		);
 	}
+}
+
+async function deliverToChannels(
+	jobId: Job<NotificationJobData>["id"],
+	data: NotificationJobData,
+	pendingChannels: readonly NotificationChannel[],
+	completedChannels: Set<NotificationChannel>,
+	deliveredPushSubIds: Set<string>
+) {
+	return await Promise.allSettled(
+		pendingChannels.map(async (channel) => {
+			switch (channel) {
+				case "in_app":
+					await handleInAppNotification(data, jobId);
+					completedChannels.add(channel);
+					break;
+				case "email":
+					await handleEmailNotification(data, jobId);
+					completedChannels.add(channel);
+					break;
+				case "push":
+					await handlePushNotification(data, {
+						deliveredSubscriptionIds: deliveredPushSubIds,
+						onSubscriptionDelivered: (subscriptionId) => {
+							deliveredPushSubIds.add(subscriptionId);
+						},
+					});
+					completedChannels.add(channel);
+					break;
+				default:
+					break;
+			}
+		})
+	);
+}
+
+export async function processNotificationJob(job: Job<NotificationJobData>) {
+	const parsed = notificationJobDataSchema.safeParse(job.data);
+	if (!parsed.success) {
+		throw new UnrecoverableError(
+			`Invalid notification job payload: ${JSON.stringify(parsed.error.flatten().fieldErrors)}`
+		);
+	}
+
+	const { data } = parsed;
+	const { userId, category, type, title } = data;
+	const priorState = readDeliveryState(job.data);
+	const completedChannels = new Set<NotificationChannel>(priorState.channels);
+	const deliveredPushSubIds = new Set<string>(priorState.pushSubscriptionIds);
+
+	logInfo("NotificationWorker", "Processing notification job", {
+		category,
+		jobId: job.id,
+		title,
+		type,
+		userId,
+	});
+
+	const enabledChannels = await getEnabledChannels(data);
+
+	const pendingChannels = enabledChannels.filter(
+		(channel) => !completedChannels.has(channel)
+	);
+
+	const channelResults = await deliverToChannels(
+		job.id,
+		data,
+		pendingChannels,
+		completedChannels,
+		deliveredPushSubIds
+	);
+
+	const channelFailures = channelResults
+		.filter(
+			(result): result is PromiseRejectedResult => result.status === "rejected"
+		)
+		.map((result) =>
+			result.reason instanceof Error
+				? result.reason
+				: new Error(String(result.reason))
+		);
+
+	if (channelFailures.length > 0) {
+		await persistDeliveryState(job, completedChannels, deliveredPushSubIds);
+	}
+
+	throwDeliveryFailures(channelFailures);
 
 	return {
 		deliveredAt: new Date().toISOString(),

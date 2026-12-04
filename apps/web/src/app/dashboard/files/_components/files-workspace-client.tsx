@@ -33,79 +33,96 @@ import {
 	useStorageQueries,
 } from "./use-storage-workspace";
 
-export function FilesWorkspaceClient() {
-	const t = useTranslations("Files");
-	const tErrors = useTranslations("Files.errors");
-	const tUpload = useTranslations("Files.upload");
-	const searchInputId = useId();
-	const folderInputId = useId();
-	const fileInputRef = useRef<HTMLInputElement | null>(null);
+function FilesWorkspaceHeader({
+	activeOrg,
+	canCreateStorage,
+	fileInputRef,
+	handleFilesSelected,
+	isUploading,
+	t,
+}: {
+	activeOrg: ReturnType<typeof useCurrentOrganization>["activeOrg"];
+	canCreateStorage: boolean;
+	fileInputRef: React.RefObject<HTMLInputElement | null>;
+	handleFilesSelected: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
+	isUploading: boolean;
+	t: ReturnType<typeof useTranslations<"Files">>;
+}) {
+	return (
+		<div className="border-border/70 bg-card/70 relative overflow-hidden rounded-2xl border p-6 shadow-xs backdrop-blur-md">
+			<div className="from-primary/10 via-primary/5 dark:from-primary/15 pointer-events-none absolute inset-0 bg-linear-to-r to-transparent" />
+			<div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+				<div className="space-y-1.5">
+					<Link
+						className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
+						href="/dashboard"
+					>
+						<ArrowLeft
+							aria-hidden="true"
+							className="h-3.5 w-3.5 rtl:rotate-180"
+						/>
+						{t("header.back")}
+					</Link>
+					<div className="flex flex-wrap items-center gap-2.5">
+						<h1 className="text-foreground text-xl font-bold tracking-tight sm:text-2xl">
+							{t("header.title")}
+						</h1>
+						{activeOrg ? (
+							<Badge appearance="light" size="sm" variant="primary">
+								{activeOrg.name}
+							</Badge>
+						) : null}
+					</div>
+					<p className="text-muted-foreground max-w-2xl text-sm">
+						{t("header.description")}
+					</p>
+				</div>
 
-	const { activeOrg, activeOrgId, hasPermission } = useCurrentOrganization();
-	const canCreateStorage = hasPermission("storage:create");
-	const canUpdateStorage =
-		hasPermission("storage:update") || hasPermission("storage:create");
-	const canDeleteStorage = hasPermission("storage:delete");
-
-	const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-	const [searchQuery, setSearchQuery] = useState("");
-	const [newFolderName, setNewFolderName] = useState("");
-	const [isUploading, setIsUploading] = useState(false);
-
-	const [uploadToDelete, setUploadToDelete] =
-		useState<StorageUploadItem | null>(null);
-	const [uploadToRename, setUploadToRename] =
-		useState<StorageUploadItem | null>(null);
-	const [uploadToMove, setUploadToMove] = useState<StorageUploadItem | null>(
-		null
+				<div className="flex shrink-0 items-center gap-2">
+					<input
+						accept={`${STORAGE_CONFIG.ALLOWED_CONTENT_TYPES.join(",")},.md`}
+						className="hidden"
+						multiple
+						onChange={handleFilesSelected}
+						ref={fileInputRef}
+						type="file"
+					/>
+					<Button
+						disabled={!canCreateStorage || isUploading}
+						onClick={() => fileInputRef.current?.click()}
+						size="sm"
+						type="button"
+					>
+						{isUploading ? (
+							<Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+						) : (
+							<Upload aria-hidden="true" className="h-4 w-4" />
+						)}
+						{isUploading ? t("header.uploading") : t("header.upload")}
+					</Button>
+				</div>
+			</div>
+		</div>
 	);
-	const [folderToRename, setFolderToRename] =
-		useState<StorageFolderItem | null>(null);
-	const [folderToDelete, setFolderToDelete] =
-		useState<StorageFolderItem | null>(null);
+}
 
-	const { foldersQuery, uploadsQuery, usageQuery } = useStorageQueries({
-		activeOrgId,
-		searchQuery,
-		selectedFolderId,
-	});
-
-	const {
-		createFolderMutation,
-		deleteFolderMutation,
-		deleteUploadMutation,
-		indexKnowledgeMutation,
-		invalidateStorage,
-		renameFolderMutation,
-		updateUploadMutation,
-	} = useStorageMutations({
-		activeOrgId,
-		onCreatedFolder: (created) => {
-			setNewFolderName("");
-			setSelectedFolderId(created.id);
-		},
-		onDeletedFolder: (deletedId, deletedFilesCount) => {
-			if (selectedFolderId === deletedId) {
-				setSelectedFolderId(null);
-			}
-			setFolderToDelete(null);
-			toast.success(t("notices.folderDeleted", { count: deletedFilesCount }));
-		},
-		onDeletedUpload: () => setUploadToDelete(null),
-		onMovedUpload: () => setUploadToMove(null),
-		onRenamedFolder: () => setFolderToRename(null),
-		onRenamedUpload: () => setUploadToRename(null),
-	});
-
-	const handleCreateFolder = (event: FormEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		const trimmed = newFolderName.trim();
-		if (!trimmed || createFolderMutation.isPending) {
-			return;
-		}
-		createFolderMutation.mutate(trimmed);
-	};
-
+function createStorageFilePicker({
+	activeOrgId,
+	canCreateStorage,
+	invalidateStorage,
+	selectedFolderId,
+	setIsUploading,
+	tErrors,
+	tUpload,
+}: {
+	activeOrgId: string | undefined;
+	canCreateStorage: boolean;
+	invalidateStorage: () => void;
+	selectedFolderId: string | null;
+	setIsUploading: React.Dispatch<React.SetStateAction<boolean>>;
+	tErrors: ReturnType<typeof useTranslations<"Files.errors">>;
+	tUpload: ReturnType<typeof useTranslations<"Files.upload">>;
+}) {
 	const processSelectedFiles = async (files: File[]) => {
 		if (files.length === 0 || !activeOrgId || !canCreateStorage) {
 			return;
@@ -140,131 +157,70 @@ export function FilesWorkspaceClient() {
 		event.target.value = "";
 		await processSelectedFiles(files);
 	};
+	return { handleFilesSelected, processSelectedFiles };
+}
 
-	const folders = foldersQuery.data ?? [];
-	const uploads = uploadsQuery.data?.items ?? [];
-	const totalMatches = uploadsQuery.data?.pagination.total ?? uploads.length;
-
-	const folderMap = useMemo(() => {
-		const map = new Map<string, StorageFolderItem>();
-		for (const folder of folders) {
-			map.set(folder.id, folder);
-		}
-		return map;
-	}, [folders]);
-
-	const activeFolder = selectedFolderId
-		? (folderMap.get(selectedFolderId) ?? null)
-		: null;
-	const folderDeleteCount = folderToDelete?.fileCount ?? 0;
-
+function StorageManagementDialogs({
+	deleteFolderMutation,
+	deleteUploadMutation,
+	folderDeleteCount,
+	folderToDelete,
+	folderToRename,
+	folders,
+	renameFolderMutation,
+	setFolderToDelete,
+	setFolderToRename,
+	setUploadToDelete,
+	setUploadToMove,
+	setUploadToRename,
+	t,
+	updateUploadMutation,
+	uploadToDelete,
+	uploadToMove,
+	uploadToRename,
+}: {
+	deleteFolderMutation: Pick<
+		ReturnType<typeof useStorageMutations>["deleteFolderMutation"],
+		"mutateAsync"
+	>;
+	deleteUploadMutation: Pick<
+		ReturnType<typeof useStorageMutations>["deleteUploadMutation"],
+		"mutateAsync"
+	>;
+	folderDeleteCount: number;
+	folderToDelete: StorageFolderItem | null;
+	folderToRename: StorageFolderItem | null;
+	folders: StorageFolderItem[];
+	renameFolderMutation: Pick<
+		ReturnType<typeof useStorageMutations>["renameFolderMutation"],
+		"isPending" | "mutateAsync"
+	>;
+	setFolderToDelete: React.Dispatch<
+		React.SetStateAction<StorageFolderItem | null>
+	>;
+	setFolderToRename: React.Dispatch<
+		React.SetStateAction<StorageFolderItem | null>
+	>;
+	setUploadToDelete: React.Dispatch<
+		React.SetStateAction<StorageUploadItem | null>
+	>;
+	setUploadToMove: React.Dispatch<
+		React.SetStateAction<StorageUploadItem | null>
+	>;
+	setUploadToRename: React.Dispatch<
+		React.SetStateAction<StorageUploadItem | null>
+	>;
+	t: ReturnType<typeof useTranslations<"Files">>;
+	updateUploadMutation: Pick<
+		ReturnType<typeof useStorageMutations>["updateUploadMutation"],
+		"isPending" | "mutateAsync"
+	>;
+	uploadToDelete: StorageUploadItem | null;
+	uploadToMove: StorageUploadItem | null;
+	uploadToRename: StorageUploadItem | null;
+}) {
 	return (
-		<div className="flex flex-col gap-6">
-			<div className="border-border/70 bg-card/70 relative overflow-hidden rounded-2xl border p-6 shadow-xs backdrop-blur-md">
-				<div className="from-primary/10 via-primary/5 dark:from-primary/15 pointer-events-none absolute inset-0 bg-linear-to-r to-transparent" />
-				<div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-					<div className="space-y-1.5">
-						<Link
-							className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
-							href="/dashboard"
-						>
-							<ArrowLeft
-								aria-hidden="true"
-								className="h-3.5 w-3.5 rtl:rotate-180"
-							/>
-							{t("header.back")}
-						</Link>
-						<div className="flex flex-wrap items-center gap-2.5">
-							<h1 className="text-foreground text-xl font-bold tracking-tight sm:text-2xl">
-								{t("header.title")}
-							</h1>
-							{activeOrg ? (
-								<Badge appearance="light" size="sm" variant="primary">
-									{activeOrg.name}
-								</Badge>
-							) : null}
-						</div>
-						<p className="text-muted-foreground max-w-2xl text-sm">
-							{t("header.description")}
-						</p>
-					</div>
-
-					<div className="flex shrink-0 items-center gap-2">
-						<input
-							accept={`${STORAGE_CONFIG.ALLOWED_CONTENT_TYPES.join(",")},.md`}
-							className="hidden"
-							multiple
-							onChange={handleFilesSelected}
-							ref={fileInputRef}
-							type="file"
-						/>
-						<Button
-							disabled={!canCreateStorage || isUploading}
-							onClick={() => fileInputRef.current?.click()}
-							size="sm"
-							type="button"
-						>
-							{isUploading ? (
-								<Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-							) : (
-								<Upload aria-hidden="true" className="h-4 w-4" />
-							)}
-							{isUploading ? t("header.uploading") : t("header.upload")}
-						</Button>
-					</div>
-				</div>
-			</div>
-
-			<div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-				<div className="flex flex-col gap-4">
-					<StorageQuotaCard usage={usageQuery.data} />
-					<FoldersSidebarCard
-						canCreateStorage={canCreateStorage}
-						canDeleteStorage={canDeleteStorage}
-						canUpdateStorage={canUpdateStorage}
-						folderInputId={folderInputId}
-						folders={folders}
-						isCreatingFolder={createFolderMutation.isPending}
-						newFolderName={newFolderName}
-						onCreateFolder={handleCreateFolder}
-						onDeleteFolder={setFolderToDelete}
-						onNewFolderNameChange={setNewFolderName}
-						onRenameFolder={setFolderToRename}
-						onSelectFolder={setSelectedFolderId}
-						selectedFolderId={selectedFolderId}
-					/>
-				</div>
-
-				<FilesExplorerCard
-					activeFolder={activeFolder}
-					canCreateStorage={canCreateStorage}
-					canDeleteStorage={canDeleteStorage}
-					canUpdateStorage={canUpdateStorage}
-					folderMap={folderMap}
-					indexingUploadId={
-						indexKnowledgeMutation.isPending
-							? (indexKnowledgeMutation.variables ?? null)
-							: null
-					}
-					isPending={uploadsQuery.isPending}
-					isUploading={isUploading}
-					onDeleteUpload={setUploadToDelete}
-					onFilesDropped={processSelectedFiles}
-					onIndexKnowledge={(uploadId) =>
-						indexKnowledgeMutation.mutate(uploadId)
-					}
-					onMoveUpload={setUploadToMove}
-					onRenameUpload={setUploadToRename}
-					onSearchQueryChange={setSearchQuery}
-					onSelectFolder={setSelectedFolderId}
-					onTriggerUpload={() => fileInputRef.current?.click()}
-					searchInputId={searchInputId}
-					searchQuery={searchQuery}
-					totalMatches={totalMatches}
-					uploads={uploads}
-				/>
-			</div>
-
+		<>
 			<RenameDialog
 				description={t.rich("dialogs.renameFolderDescription", {
 					name: folderToRename?.name ?? "",
@@ -370,6 +326,227 @@ export function FilesWorkspaceClient() {
 				processingLabel={t("common.processing")}
 				title={t("dialogs.deleteFolder")}
 			/>
+		</>
+	);
+}
+
+function useWorkspaceFileMutations({
+	activeOrgId,
+	selectedFolderId,
+	setSelectedFolderId,
+	t,
+}: {
+	activeOrgId: ReturnType<typeof useCurrentOrganization>["activeOrgId"];
+	selectedFolderId: string | null;
+	setSelectedFolderId: React.Dispatch<React.SetStateAction<string | null>>;
+	t: ReturnType<typeof useTranslations<"Files">>;
+}) {
+	const [newFolderName, setNewFolderName] = useState("");
+
+	const [uploadToDelete, setUploadToDelete] =
+		useState<StorageUploadItem | null>(null);
+	const [uploadToRename, setUploadToRename] =
+		useState<StorageUploadItem | null>(null);
+	const [uploadToMove, setUploadToMove] = useState<StorageUploadItem | null>(
+		null
+	);
+	const [folderToRename, setFolderToRename] =
+		useState<StorageFolderItem | null>(null);
+	const [folderToDelete, setFolderToDelete] =
+		useState<StorageFolderItem | null>(null);
+
+	const {
+		createFolderMutation,
+		deleteFolderMutation,
+		deleteUploadMutation,
+		indexKnowledgeMutation,
+		invalidateStorage,
+		renameFolderMutation,
+		updateUploadMutation,
+	} = useStorageMutations({
+		activeOrgId,
+		onCreatedFolder: (created) => {
+			setNewFolderName("");
+			setSelectedFolderId(created.id);
+		},
+		onDeletedFolder: (deletedId, deletedFilesCount) => {
+			if (selectedFolderId === deletedId) {
+				setSelectedFolderId(null);
+			}
+			setFolderToDelete(null);
+			toast.success(t("notices.folderDeleted", { count: deletedFilesCount }));
+		},
+		onDeletedUpload: () => setUploadToDelete(null),
+		onMovedUpload: () => setUploadToMove(null),
+		onRenamedFolder: () => setFolderToRename(null),
+		onRenamedUpload: () => setUploadToRename(null),
+	});
+
+	const handleCreateFolder = (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		const trimmed = newFolderName.trim();
+		if (!trimmed || createFolderMutation.isPending) {
+			return;
+		}
+		createFolderMutation.mutate(trimmed);
+	};
+
+	return {
+		createFolderMutation,
+		handleCreateFolder,
+		indexKnowledgeMutation,
+		invalidateStorage,
+		newFolderName,
+		setNewFolderName,
+		dialogs: {
+			deleteFolderMutation,
+			deleteUploadMutation,
+			folderDeleteCount: folderToDelete?.fileCount ?? 0,
+			folderToDelete,
+			folderToRename,
+			renameFolderMutation,
+			setFolderToDelete,
+			setFolderToRename,
+			setUploadToDelete,
+			setUploadToMove,
+			setUploadToRename,
+			updateUploadMutation,
+			uploadToDelete,
+			uploadToMove,
+			uploadToRename,
+		},
+	};
+}
+
+export function FilesWorkspaceClient() {
+	const t = useTranslations("Files");
+	const tErrors = useTranslations("Files.errors");
+	const tUpload = useTranslations("Files.upload");
+	const searchInputId = useId();
+	const folderInputId = useId();
+	const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+	const { activeOrg, activeOrgId, hasPermission } = useCurrentOrganization();
+	const canCreateStorage = hasPermission("storage:create");
+	const canUpdateStorage =
+		hasPermission("storage:update") || hasPermission("storage:create");
+	const canDeleteStorage = hasPermission("storage:delete");
+
+	const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+	const [searchQuery, setSearchQuery] = useState("");
+	const [isUploading, setIsUploading] = useState(false);
+
+	const { foldersQuery, uploadsQuery, usageQuery } = useStorageQueries({
+		activeOrgId,
+		searchQuery,
+		selectedFolderId,
+	});
+
+	const {
+		createFolderMutation,
+		dialogs,
+		handleCreateFolder,
+		indexKnowledgeMutation,
+		invalidateStorage,
+		newFolderName,
+		setNewFolderName,
+	} = useWorkspaceFileMutations({
+		activeOrgId,
+		selectedFolderId,
+		setSelectedFolderId,
+		t,
+	});
+
+	const { handleFilesSelected, processSelectedFiles } = createStorageFilePicker(
+		{
+			activeOrgId,
+			canCreateStorage,
+			invalidateStorage,
+			selectedFolderId,
+			setIsUploading,
+			tErrors,
+			tUpload,
+		}
+	);
+
+	const folders = foldersQuery.data ?? [];
+	const uploads = uploadsQuery.data?.items ?? [];
+	const totalMatches = uploadsQuery.data?.pagination.total ?? uploads.length;
+
+	const folderMap = useMemo(() => {
+		const map = new Map<string, StorageFolderItem>();
+		for (const folder of folders) {
+			map.set(folder.id, folder);
+		}
+		return map;
+	}, [folders]);
+
+	const activeFolder = selectedFolderId
+		? (folderMap.get(selectedFolderId) ?? null)
+		: null;
+
+	return (
+		<div className="flex flex-col gap-6">
+			<FilesWorkspaceHeader
+				activeOrg={activeOrg}
+				canCreateStorage={canCreateStorage}
+				fileInputRef={fileInputRef}
+				handleFilesSelected={handleFilesSelected}
+				isUploading={isUploading}
+				t={t}
+			/>
+
+			<div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+				<div className="flex flex-col gap-4">
+					<StorageQuotaCard usage={usageQuery.data} />
+					<FoldersSidebarCard
+						canCreateStorage={canCreateStorage}
+						canDeleteStorage={canDeleteStorage}
+						canUpdateStorage={canUpdateStorage}
+						folderInputId={folderInputId}
+						folders={folders}
+						isCreatingFolder={createFolderMutation.isPending}
+						newFolderName={newFolderName}
+						onCreateFolder={handleCreateFolder}
+						onDeleteFolder={dialogs.setFolderToDelete}
+						onNewFolderNameChange={setNewFolderName}
+						onRenameFolder={dialogs.setFolderToRename}
+						onSelectFolder={setSelectedFolderId}
+						selectedFolderId={selectedFolderId}
+					/>
+				</div>
+
+				<FilesExplorerCard
+					activeFolder={activeFolder}
+					canCreateStorage={canCreateStorage}
+					canDeleteStorage={canDeleteStorage}
+					canUpdateStorage={canUpdateStorage}
+					folderMap={folderMap}
+					indexingUploadId={
+						indexKnowledgeMutation.isPending
+							? (indexKnowledgeMutation.variables ?? null)
+							: null
+					}
+					isPending={uploadsQuery.isPending}
+					isUploading={isUploading}
+					onDeleteUpload={dialogs.setUploadToDelete}
+					onFilesDropped={processSelectedFiles}
+					onIndexKnowledge={(uploadId) =>
+						indexKnowledgeMutation.mutate(uploadId)
+					}
+					onMoveUpload={dialogs.setUploadToMove}
+					onRenameUpload={dialogs.setUploadToRename}
+					onSearchQueryChange={setSearchQuery}
+					onSelectFolder={setSelectedFolderId}
+					onTriggerUpload={() => fileInputRef.current?.click()}
+					searchInputId={searchInputId}
+					searchQuery={searchQuery}
+					totalMatches={totalMatches}
+					uploads={uploads}
+				/>
+			</div>
+
+			<StorageManagementDialogs {...dialogs} folders={folders} t={t} />
 		</div>
 	);
 }

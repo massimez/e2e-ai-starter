@@ -285,69 +285,187 @@ function WorkspaceLogoSection({
 	);
 }
 
-export default function GeneralSettingsPage() {
-	const t = useTranslations("WorkspaceSettings.general");
-	const tCommon = useTranslations("WorkspaceSettings.common");
-	const { fullOrg, activeOrg, activeOrgId, canManageSettings, isLoading } =
-		useCurrentOrganization();
-	const { updateOrganization, isSubmitting } = useOrganizationMutations({
-		showToasts: false,
-	});
+function WorkspaceProfileForm({
+	canManageSettings,
+	email,
+	handleSaveProfile,
+	isSubmitting,
+	isUploadingLogo,
+	name,
+	onEmailChange,
+	onNameChange,
+	onSlugChange,
+	onWebsiteChange,
+	orgEmailId,
+	orgNameId,
+	orgSlugId,
+	orgWebsiteId,
+	slug,
+	t,
+	tCommon,
+	website,
+}: {
+	canManageSettings: boolean;
+	email: string;
+	handleSaveProfile: (e: React.FormEvent) => Promise<void>;
+	isSubmitting: boolean;
+	isUploadingLogo: boolean;
+	name: string;
+	onEmailChange: (value: string) => void;
+	onNameChange: (value: string) => void;
+	onSlugChange: (value: string) => void;
+	onWebsiteChange: (value: string) => void;
+	orgEmailId: string;
+	orgNameId: string;
+	orgSlugId: string;
+	orgWebsiteId: string;
+	slug: string;
+	t: ReturnType<typeof useTranslations<"WorkspaceSettings.general">>;
+	tCommon: ReturnType<typeof useTranslations<"WorkspaceSettings.common">>;
+	website: string;
+}) {
+	return (
+		<SettingsSection>
+			<SettingsSectionHeader
+				description={t("attributes.description")}
+				title={t("attributes.title")}
+			/>
+			<SettingsSectionContent>
+				<form className="space-y-6" onSubmit={handleSaveProfile}>
+					<div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+						<div className="space-y-2">
+							<Label
+								className="text-foreground flex items-center gap-1.5 text-xs font-medium"
+								htmlFor={orgNameId}
+							>
+								<Building2 className="text-muted-foreground h-3.5 w-3.5" />
+								{t("fields.name.label")}
+							</Label>
+							<Input
+								disabled={!canManageSettings || isSubmitting}
+								id={orgNameId}
+								onChange={(e) => onNameChange(e.target.value)}
+								placeholder={t("fields.name.placeholder")}
+								required
+								value={name}
+							/>
+						</div>
 
-	const orgNameId = useId();
-	const orgSlugId = useId();
-	const orgEmailId = useId();
-	const orgWebsiteId = useId();
+						<div className="space-y-2">
+							<Label
+								className="text-foreground flex items-center gap-1.5 text-xs font-medium"
+								htmlFor={orgSlugId}
+							>
+								{t("fields.slug.label")}
+							</Label>
+							<div className="relative">
+								<Input
+									dir="ltr"
+									disabled={!canManageSettings || isSubmitting}
+									id={orgSlugId}
+									onChange={(e) => onSlugChange(e.target.value)}
+									placeholder={t("fields.slug.placeholder")}
+									required
+									value={slug}
+								/>
+							</div>
+							<p className="text-muted-foreground font-mono text-[11px]">
+								{t.rich("fields.slug.identifier", {
+									slug: slug || t("fields.slug.fallback"),
+									value: (chunks) => (
+										<bdi className="text-foreground" dir="ltr">
+											{chunks}
+										</bdi>
+									),
+								})}
+							</p>
+						</div>
 
-	const {
-		email,
-		logoUrl,
-		name,
-		onEmailChange,
-		onNameChange,
-		onSlugChange,
-		onWebsiteChange,
-		resetDirty,
-		setLogoUrl,
-		setSlug,
-		slug,
-		website,
-	} = useOrgProfileForm({ activeOrg, activeOrgId, fullOrg });
-	const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-	const fileInputRef = useRef<HTMLInputElement>(null);
+						<div className="space-y-2">
+							<Label
+								className="text-foreground flex items-center gap-1.5 text-xs font-medium"
+								htmlFor={orgEmailId}
+							>
+								<Mail className="text-muted-foreground h-3.5 w-3.5" />
+								{t("fields.email.label")}
+							</Label>
+							<Input
+								dir="ltr"
+								disabled={!canManageSettings || isSubmitting}
+								id={orgEmailId}
+								onChange={(e) => onEmailChange(e.target.value)}
+								placeholder={t("fields.email.placeholder")}
+								type="email"
+								value={email}
+							/>
+						</div>
 
-	const handleSaveProfile = async (e: React.FormEvent) => {
-		e.preventDefault();
-		if (!activeOrgId || isUploadingLogo) {
-			return;
-		}
+						<div className="space-y-2">
+							<Label
+								className="text-foreground flex items-center gap-1.5 text-xs font-medium"
+								htmlFor={orgWebsiteId}
+							>
+								<Globe className="text-muted-foreground h-3.5 w-3.5" />
+								{t("fields.website.label")}
+							</Label>
+							<Input
+								dir="ltr"
+								disabled={!canManageSettings || isSubmitting}
+								id={orgWebsiteId}
+								onChange={(e) => onWebsiteChange(e.target.value)}
+								placeholder={t("fields.website.placeholder")}
+								type="url"
+								value={website}
+							/>
+						</div>
+					</div>
 
-		const validated = validateProfileInput(name, slug, t);
-		if (!validated) {
-			return;
-		}
+					{canManageSettings ? (
+						<div className="border-border/50 flex items-center justify-end border-t pt-5">
+							<Button
+								disabled={isSubmitting || isUploadingLogo}
+								size="sm"
+								type="submit"
+								variant="primary"
+							>
+								{isSubmitting ? (
+									<>
+										<Loader2 className="me-2 h-4 w-4 animate-spin" />
+										{tCommon("saving")}
+									</>
+								) : (
+									tCommon("saveChanges")
+								)}
+							</Button>
+						</div>
+					) : null}
+				</form>
+			</SettingsSectionContent>
+		</SettingsSection>
+	);
+}
 
-		try {
-			await updateOrganization({
-				logo: logoUrl,
-				metadata: {
-					email: email.trim(),
-					website: website.trim(),
-				},
-				name: validated.trimmedName,
-				organizationId: activeOrgId,
-				slug: validated.formattedSlug,
-			});
-			resetDirty();
-			setSlug(validated.formattedSlug);
-			toast.success(t("toasts.profileUpdated"));
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : t("toasts.profileUpdateFailed")
-			);
-		}
-	};
-
+function useWorkspaceLogoActions({
+	activeOrgId,
+	fileInputRef,
+	isUploadingLogo,
+	logoUrl,
+	setIsUploadingLogo,
+	setLogoUrl,
+	t,
+	updateOrganization,
+}: {
+	activeOrgId: string | undefined;
+	fileInputRef: React.RefObject<HTMLInputElement | null>;
+	isUploadingLogo: boolean;
+	logoUrl: string | null;
+	setIsUploadingLogo: React.Dispatch<React.SetStateAction<boolean>>;
+	setLogoUrl: React.Dispatch<React.SetStateAction<string | null>>;
+	t: ReturnType<typeof useTranslations<"WorkspaceSettings.general">>;
+	updateOrganization: ReturnType<
+		typeof useOrganizationMutations
+	>["updateOrganization"];
+}) {
 	const tUploadToasts = useTranslations(
 		"WorkspaceSettings.hookToasts.storageUpload"
 	);
@@ -414,6 +532,82 @@ export default function GeneralSettingsPage() {
 			);
 		}
 	};
+	return { handleLogoUpload, handleRemoveLogo };
+}
+
+export default function GeneralSettingsPage() {
+	const t = useTranslations("WorkspaceSettings.general");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const { fullOrg, activeOrg, activeOrgId, canManageSettings, isLoading } =
+		useCurrentOrganization();
+	const { updateOrganization, isSubmitting } = useOrganizationMutations({
+		showToasts: false,
+	});
+
+	const orgNameId = useId();
+	const orgSlugId = useId();
+	const orgEmailId = useId();
+	const orgWebsiteId = useId();
+
+	const {
+		email,
+		logoUrl,
+		name,
+		onEmailChange,
+		onNameChange,
+		onSlugChange,
+		onWebsiteChange,
+		resetDirty,
+		setLogoUrl,
+		setSlug,
+		slug,
+		website,
+	} = useOrgProfileForm({ activeOrg, activeOrgId, fullOrg });
+	const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+	const fileInputRef = useRef<HTMLInputElement>(null);
+
+	const handleSaveProfile = async (e: React.FormEvent) => {
+		e.preventDefault();
+		if (!activeOrgId || isUploadingLogo) {
+			return;
+		}
+
+		const validated = validateProfileInput(name, slug, t);
+		if (!validated) {
+			return;
+		}
+
+		try {
+			await updateOrganization({
+				logo: logoUrl,
+				metadata: {
+					email: email.trim(),
+					website: website.trim(),
+				},
+				name: validated.trimmedName,
+				organizationId: activeOrgId,
+				slug: validated.formattedSlug,
+			});
+			resetDirty();
+			setSlug(validated.formattedSlug);
+			toast.success(t("toasts.profileUpdated"));
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : t("toasts.profileUpdateFailed")
+			);
+		}
+	};
+
+	const { handleLogoUpload, handleRemoveLogo } = useWorkspaceLogoActions({
+		activeOrgId,
+		fileInputRef,
+		isUploadingLogo,
+		logoUrl,
+		setIsUploadingLogo,
+		setLogoUrl,
+		t,
+		updateOrganization,
+	});
 
 	if (isLoading && !activeOrg) {
 		return (
@@ -461,123 +655,26 @@ export default function GeneralSettingsPage() {
 			/>
 
 			{/* Core Organization Details */}
-			<SettingsSection>
-				<SettingsSectionHeader
-					description={t("attributes.description")}
-					title={t("attributes.title")}
-				/>
-				<SettingsSectionContent>
-					<form className="space-y-6" onSubmit={handleSaveProfile}>
-						<div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-							<div className="space-y-2">
-								<Label
-									className="text-foreground flex items-center gap-1.5 text-xs font-medium"
-									htmlFor={orgNameId}
-								>
-									<Building2 className="text-muted-foreground h-3.5 w-3.5" />
-									{t("fields.name.label")}
-								</Label>
-								<Input
-									disabled={!canManageSettings || isSubmitting}
-									id={orgNameId}
-									onChange={(e) => onNameChange(e.target.value)}
-									placeholder={t("fields.name.placeholder")}
-									required
-									value={name}
-								/>
-							</div>
-
-							<div className="space-y-2">
-								<Label
-									className="text-foreground flex items-center gap-1.5 text-xs font-medium"
-									htmlFor={orgSlugId}
-								>
-									{t("fields.slug.label")}
-								</Label>
-								<div className="relative">
-									<Input
-										dir="ltr"
-										disabled={!canManageSettings || isSubmitting}
-										id={orgSlugId}
-										onChange={(e) => onSlugChange(e.target.value)}
-										placeholder={t("fields.slug.placeholder")}
-										required
-										value={slug}
-									/>
-								</div>
-								<p className="text-muted-foreground font-mono text-[11px]">
-									{t.rich("fields.slug.identifier", {
-										slug: slug || t("fields.slug.fallback"),
-										value: (chunks) => (
-											<bdi className="text-foreground" dir="ltr">
-												{chunks}
-											</bdi>
-										),
-									})}
-								</p>
-							</div>
-
-							<div className="space-y-2">
-								<Label
-									className="text-foreground flex items-center gap-1.5 text-xs font-medium"
-									htmlFor={orgEmailId}
-								>
-									<Mail className="text-muted-foreground h-3.5 w-3.5" />
-									{t("fields.email.label")}
-								</Label>
-								<Input
-									dir="ltr"
-									disabled={!canManageSettings || isSubmitting}
-									id={orgEmailId}
-									onChange={(e) => onEmailChange(e.target.value)}
-									placeholder={t("fields.email.placeholder")}
-									type="email"
-									value={email}
-								/>
-							</div>
-
-							<div className="space-y-2">
-								<Label
-									className="text-foreground flex items-center gap-1.5 text-xs font-medium"
-									htmlFor={orgWebsiteId}
-								>
-									<Globe className="text-muted-foreground h-3.5 w-3.5" />
-									{t("fields.website.label")}
-								</Label>
-								<Input
-									dir="ltr"
-									disabled={!canManageSettings || isSubmitting}
-									id={orgWebsiteId}
-									onChange={(e) => onWebsiteChange(e.target.value)}
-									placeholder={t("fields.website.placeholder")}
-									type="url"
-									value={website}
-								/>
-							</div>
-						</div>
-
-						{canManageSettings ? (
-							<div className="border-border/50 flex items-center justify-end border-t pt-5">
-								<Button
-									disabled={isSubmitting || isUploadingLogo}
-									size="sm"
-									type="submit"
-									variant="primary"
-								>
-									{isSubmitting ? (
-										<>
-											<Loader2 className="me-2 h-4 w-4 animate-spin" />
-											{tCommon("saving")}
-										</>
-									) : (
-										tCommon("saveChanges")
-									)}
-								</Button>
-							</div>
-						) : null}
-					</form>
-				</SettingsSectionContent>
-			</SettingsSection>
+			<WorkspaceProfileForm
+				canManageSettings={canManageSettings}
+				email={email}
+				handleSaveProfile={handleSaveProfile}
+				isSubmitting={isSubmitting}
+				isUploadingLogo={isUploadingLogo}
+				name={name}
+				onEmailChange={onEmailChange}
+				onNameChange={onNameChange}
+				onSlugChange={onSlugChange}
+				onWebsiteChange={onWebsiteChange}
+				orgEmailId={orgEmailId}
+				orgNameId={orgNameId}
+				orgSlugId={orgSlugId}
+				orgWebsiteId={orgWebsiteId}
+				slug={slug}
+				t={t}
+				tCommon={tCommon}
+				website={website}
+			/>
 		</SettingsPage>
 	);
 }

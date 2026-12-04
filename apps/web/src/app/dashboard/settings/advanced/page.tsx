@@ -34,6 +34,127 @@ import {
 	useOrganizationMutations,
 } from "@/lib/organization-hooks";
 
+function OwnershipTransferDialog({
+	eligibleTransferMembers,
+	handleTransferOwnership,
+	isTransferOpen,
+	isTransferringOwnership,
+	locale,
+	orgName,
+	selectNewOwnerId,
+	selectedTransferUserId,
+	setIsTransferOpen,
+	setSelectedTransferUserId,
+	t,
+	tCommon,
+}: {
+	eligibleTransferMembers: NonNullable<
+		ReturnType<typeof useCurrentOrganization>["fullOrg"]
+	>["members"];
+	handleTransferOwnership: (e: React.FormEvent) => Promise<void>;
+	isTransferOpen: boolean;
+	isTransferringOwnership: boolean;
+	locale: "en" | "fr" | "ar";
+	orgName: string;
+	selectNewOwnerId: string;
+	selectedTransferUserId: string;
+	setIsTransferOpen: React.Dispatch<React.SetStateAction<boolean>>;
+	setSelectedTransferUserId: React.Dispatch<React.SetStateAction<string>>;
+	t: ReturnType<typeof useTranslations<"WorkspaceSettings.advanced">>;
+	tCommon: ReturnType<typeof useTranslations<"WorkspaceSettings.common">>;
+}) {
+	return (
+		<Dialog
+			onOpenChange={(open) => {
+				setIsTransferOpen(open);
+				if (!open) {
+					setSelectedTransferUserId("");
+				}
+			}}
+			open={isTransferOpen}
+		>
+			<DialogContent className="sm:max-w-md" closeLabel={tCommon("close")}>
+				<DialogHeader>
+					<DialogTitle className="flex items-center gap-2 text-lg font-bold">
+						<KeyRound className="h-5 w-5 text-amber-500" />
+						{t("transferDialog.title")}
+					</DialogTitle>
+					<DialogDescription className="text-xs leading-relaxed">
+						{t.rich("transferDialog.description", {
+							name: orgName,
+							workspace: (chunks) => (
+								<bdi className="text-foreground font-semibold">{chunks}</bdi>
+							),
+						})}
+					</DialogDescription>
+				</DialogHeader>
+
+				<form className="space-y-4 py-2" onSubmit={handleTransferOwnership}>
+					<div className="space-y-1.5">
+						<Label className="text-xs font-medium" htmlFor={selectNewOwnerId}>
+							{t("transferDialog.selectLabel")}
+						</Label>
+						<Select
+							dir={getLocaleDirection(locale)}
+							onValueChange={setSelectedTransferUserId}
+							value={selectedTransferUserId}
+						>
+							<SelectTrigger id={selectNewOwnerId}>
+								<SelectValue
+									placeholder={t("transferDialog.selectPlaceholder")}
+								/>
+							</SelectTrigger>
+							<SelectContent>
+								{eligibleTransferMembers.map((m) => (
+									<SelectItem key={m.id} value={m.userId}>
+										{m.user.name} ({m.user.email})
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+
+					<div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-xs text-amber-700 dark:text-amber-400">
+						{t.rich("transferDialog.warning", {
+							strong: (chunks) => <strong>{chunks}</strong>,
+						})}
+					</div>
+
+					<DialogFooter className="pt-2">
+						<Button
+							disabled={isTransferringOwnership}
+							onClick={() => {
+								setIsTransferOpen(false);
+								setSelectedTransferUserId("");
+							}}
+							size="sm"
+							type="button"
+							variant="ghost"
+						>
+							{tCommon("cancel")}
+						</Button>
+						<Button
+							disabled={!selectedTransferUserId || isTransferringOwnership}
+							size="sm"
+							type="submit"
+							variant="primary"
+						>
+							{isTransferringOwnership ? (
+								<>
+									<Loader2 className="me-2 h-4 w-4 animate-spin" />
+									{t("transferDialog.transferring")}
+								</>
+							) : (
+								t("transferDialog.confirm")
+							)}
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
 export default function AdvancedSettingsPage() {
 	const t = useTranslations("WorkspaceSettings.advanced");
 	const tCommon = useTranslations("WorkspaceSettings.common");
@@ -182,94 +303,20 @@ export default function AdvancedSettingsPage() {
 			</SettingsSection>
 
 			{/* Transfer Ownership Modal Dialog */}
-			<Dialog
-				onOpenChange={(open) => {
-					setIsTransferOpen(open);
-					if (!open) {
-						setSelectedTransferUserId("");
-					}
-				}}
-				open={isTransferOpen}
-			>
-				<DialogContent className="sm:max-w-md" closeLabel={tCommon("close")}>
-					<DialogHeader>
-						<DialogTitle className="flex items-center gap-2 text-lg font-bold">
-							<KeyRound className="h-5 w-5 text-amber-500" />
-							{t("transferDialog.title")}
-						</DialogTitle>
-						<DialogDescription className="text-xs leading-relaxed">
-							{t.rich("transferDialog.description", {
-								name: orgName,
-								workspace: (chunks) => (
-									<bdi className="text-foreground font-semibold">{chunks}</bdi>
-								),
-							})}
-						</DialogDescription>
-					</DialogHeader>
-
-					<form className="space-y-4 py-2" onSubmit={handleTransferOwnership}>
-						<div className="space-y-1.5">
-							<Label className="text-xs font-medium" htmlFor={selectNewOwnerId}>
-								{t("transferDialog.selectLabel")}
-							</Label>
-							<Select
-								dir={getLocaleDirection(locale)}
-								onValueChange={setSelectedTransferUserId}
-								value={selectedTransferUserId}
-							>
-								<SelectTrigger id={selectNewOwnerId}>
-									<SelectValue
-										placeholder={t("transferDialog.selectPlaceholder")}
-									/>
-								</SelectTrigger>
-								<SelectContent>
-									{eligibleTransferMembers.map((m) => (
-										<SelectItem key={m.id} value={m.userId}>
-											{m.user.name} ({m.user.email})
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-
-						<div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5 text-xs text-amber-700 dark:text-amber-400">
-							{t.rich("transferDialog.warning", {
-								strong: (chunks) => <strong>{chunks}</strong>,
-							})}
-						</div>
-
-						<DialogFooter className="pt-2">
-							<Button
-								disabled={isTransferringOwnership}
-								onClick={() => {
-									setIsTransferOpen(false);
-									setSelectedTransferUserId("");
-								}}
-								size="sm"
-								type="button"
-								variant="ghost"
-							>
-								{tCommon("cancel")}
-							</Button>
-							<Button
-								disabled={!selectedTransferUserId || isTransferringOwnership}
-								size="sm"
-								type="submit"
-								variant="primary"
-							>
-								{isTransferringOwnership ? (
-									<>
-										<Loader2 className="me-2 h-4 w-4 animate-spin" />
-										{t("transferDialog.transferring")}
-									</>
-								) : (
-									t("transferDialog.confirm")
-								)}
-							</Button>
-						</DialogFooter>
-					</form>
-				</DialogContent>
-			</Dialog>
+			<OwnershipTransferDialog
+				eligibleTransferMembers={eligibleTransferMembers}
+				handleTransferOwnership={handleTransferOwnership}
+				isTransferOpen={isTransferOpen}
+				isTransferringOwnership={isTransferringOwnership}
+				locale={locale}
+				orgName={orgName}
+				selectedTransferUserId={selectedTransferUserId}
+				selectNewOwnerId={selectNewOwnerId}
+				setIsTransferOpen={setIsTransferOpen}
+				setSelectedTransferUserId={setSelectedTransferUserId}
+				t={t}
+				tCommon={tCommon}
+			/>
 		</SettingsPage>
 	);
 }

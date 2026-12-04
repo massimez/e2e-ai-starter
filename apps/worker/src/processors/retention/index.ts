@@ -43,6 +43,52 @@ export interface RunDataRetentionOptions {
 	now?: Date;
 }
 
+async function pruneExpiredInvitations(
+	now: Date,
+	invitationDeleteCutoff: Date
+) {
+	const marked = await db
+		.update(invitation)
+		.set({ status: "expired" })
+		.where(
+			and(eq(invitation.status, "pending"), lt(invitation.expiresAt, now))
+		);
+	const deleted = await db
+		.delete(invitation)
+		.where(
+			and(
+				eq(invitation.status, "expired"),
+				lt(invitation.expiresAt, invitationDeleteCutoff)
+			)
+		);
+	return { deleted: deleted.count ?? 0, marked: marked.count ?? 0 };
+}
+
+function markAbandonedUploads(abandonedUploadCutoff: Date) {
+	return db
+		.update(uploads)
+		.set({ status: "failed" })
+		.where(
+			and(
+				eq(uploads.status, "pending"),
+				isNull(uploads.deletedAt),
+				lt(uploads.expiresAt, abandonedUploadCutoff)
+			)
+		);
+}
+
+function cancelStaleBillingOrders(staleBillingOrderCutoff: Date) {
+	return db
+		.update(billingOrder)
+		.set({ status: "canceled" })
+		.where(
+			and(
+				eq(billingOrder.status, "pending"),
+				lt(billingOrder.createdAt, staleBillingOrderCutoff)
+			)
+		);
+}
+
 /**
  * Runs deterministic ISO 27001 A.8.10 / A.5.33 data retention cleanup across
  * verification tokens, invitations, abandoned uploads, old read notifications,
@@ -79,36 +125,9 @@ export async function runDataRetentionCleanup(
 		// 1. Delete expired verification tokens
 		db.delete(verification).where(lt(verification.expiresAt, now)),
 
-		// 2. Mark expired invitations, then delete those archived >30 days past expiry
-		(async () => {
-			const marked = await db
-				.update(invitation)
-				.set({ status: "expired" })
-				.where(
-					and(eq(invitation.status, "pending"), lt(invitation.expiresAt, now))
-				);
-			const deleted = await db
-				.delete(invitation)
-				.where(
-					and(
-						eq(invitation.status, "expired"),
-						lt(invitation.expiresAt, invitationDeleteCutoff)
-					)
-				);
-			return { deleted: deleted.count ?? 0, marked: marked.count ?? 0 };
-		})(),
+		pruneExpiredInvitations(now, invitationDeleteCutoff),
 
-		// 3. Mark abandoned pending uploads as 'failed' after 1 hour past expiration
-		db
-			.update(uploads)
-			.set({ status: "failed" })
-			.where(
-				and(
-					eq(uploads.status, "pending"),
-					isNull(uploads.deletedAt),
-					lt(uploads.expiresAt, abandonedUploadCutoff)
-				)
-			),
+		markAbandonedUploads(abandonedUploadCutoff),
 
 		// 4. Prune old read notifications beyond NOTIFICATION_RETENTION_DAYS
 		db
@@ -125,16 +144,7 @@ export async function runDataRetentionCleanup(
 			sql`SELECT public.prune_expired_audit_logs(${auditRetentionDays}::integer) AS deleted_count`
 		),
 
-		// 6. Cancel abandoned pending billing orders older than 120 hours
-		db
-			.update(billingOrder)
-			.set({ status: "canceled" })
-			.where(
-				and(
-					eq(billingOrder.status, "pending"),
-					lt(billingOrder.createdAt, staleBillingOrderCutoff)
-				)
-			),
+		cancelStaleBillingOrders(staleBillingOrderCutoff),
 	]);
 
 	const summary: RetentionCleanupSummary = {

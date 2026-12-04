@@ -219,6 +219,123 @@ function createMutationTxAdapter(runner: QueryRunner): AdminUserMutationTx {
 	};
 }
 
+async function listUserMemberships(
+	database: typeof db,
+	userId: string
+): Promise<AdminUserMembership[]> {
+	return await database
+		.select({
+			createdAt: member.createdAt,
+			memberId: member.id,
+			organizationId: organization.id,
+			organizationName: organization.name,
+			organizationSlug: organization.slug,
+			role: member.role,
+		})
+		.from(member)
+		.innerJoin(organization, eq(member.organizationId, organization.id))
+		.where(eq(member.userId, userId))
+		.orderBy(desc(member.createdAt), desc(member.id));
+}
+
+async function listUsers(
+	database: typeof db,
+	params: AdminUserFilterParams & { limit: number; offset: number }
+): Promise<{ items: AdminUserListItem[]; total: number }> {
+	const whereClause = buildUserWhereClause(params);
+	const now = new Date();
+
+	const [rows, totalRows] = await Promise.all([
+		database
+			.select(userSelectFields)
+			.from(user)
+			.where(whereClause)
+			.orderBy(desc(user.createdAt), desc(user.id))
+			.limit(params.limit)
+			.offset(params.offset),
+		database.select({ total: count() }).from(user).where(whereClause),
+	]);
+
+	const userIds = rows.map((row) => row.id);
+	let orgCountByUser = new Map<string, number>();
+	let sessionCountByUser = new Map<string, number>();
+
+	if (userIds.length > 0) {
+		const [orgCounts, sessionCounts] = await Promise.all([
+			database
+				.select({ total: count(), userId: member.userId })
+				.from(member)
+				.where(inArray(member.userId, userIds))
+				.groupBy(member.userId),
+			database
+				.select({ total: count(), userId: session.userId })
+				.from(session)
+				.where(
+					and(inArray(session.userId, userIds), gt(session.expiresAt, now))
+				)
+				.groupBy(session.userId),
+		]);
+
+		orgCountByUser = toCountMap(orgCounts, (entry) => entry.userId);
+		sessionCountByUser = toCountMap(sessionCounts, (entry) => entry.userId);
+	}
+
+	return {
+		items: rows.map((row) => ({
+			activeSessionCount: sessionCountByUser.get(row.id) ?? 0,
+			banExpires: row.banExpires,
+			banned: isActiveUserBan(row),
+			banReason: row.banReason,
+			createdAt: row.createdAt,
+			email: row.email,
+			emailVerified: row.emailVerified,
+			id: row.id,
+			image: row.image,
+			name: row.name,
+			organizationCount: orgCountByUser.get(row.id) ?? 0,
+			role: row.role,
+			twoFactorEnabled: Boolean(row.twoFactorEnabled),
+		})),
+		total: Number(totalRows[0]?.total ?? 0),
+	};
+}
+
+async function listUserSessions(
+	database: typeof db,
+	userId: string
+): Promise<AdminUserSessionItem[]> {
+	const now = new Date();
+	return await database
+		.select({
+			activeOrganizationId: session.activeOrganizationId,
+			createdAt: session.createdAt,
+			expiresAt: session.expiresAt,
+			id: session.id,
+			impersonatedBy: session.impersonatedBy,
+			ipAddress: session.ipAddress,
+			userAgent: session.userAgent,
+		})
+		.from(session)
+		.where(and(eq(session.userId, userId), gt(session.expiresAt, now)))
+		.orderBy(desc(session.createdAt), desc(session.id));
+}
+
+async function unbanUser(
+	database: typeof db,
+	userId: string
+): Promise<AdminUserRecord | null> {
+	const [updated] = await database
+		.update(user)
+		.set({
+			banExpires: null,
+			banned: false,
+			banReason: null,
+		})
+		.where(eq(user.id, userId))
+		.returning(userSelectFields);
+	return updated ?? null;
+}
+
 /**
  * Builds the Drizzle-backed repository for platform backoffice user management.
  * Intentionally cross-tenant and guarded exclusively by `platformAdminMiddleware`.
@@ -249,99 +366,11 @@ export function createDrizzleAdminUsersRepository(database = db) {
 		invalidateUserSessionsCache: (userId: string, tokens: readonly string[]) =>
 			invalidateUserSessionCache(userId, tokens),
 
-		async listUserMemberships(userId: string): Promise<AdminUserMembership[]> {
-			return await database
-				.select({
-					createdAt: member.createdAt,
-					memberId: member.id,
-					organizationId: organization.id,
-					organizationName: organization.name,
-					organizationSlug: organization.slug,
-					role: member.role,
-				})
-				.from(member)
-				.innerJoin(organization, eq(member.organizationId, organization.id))
-				.where(eq(member.userId, userId))
-				.orderBy(desc(member.createdAt), desc(member.id));
-		},
+		listUserMemberships: listUserMemberships.bind(null, database),
 
-		async listUsers(
-			params: AdminUserFilterParams & { limit: number; offset: number }
-		): Promise<{ items: AdminUserListItem[]; total: number }> {
-			const whereClause = buildUserWhereClause(params);
-			const now = new Date();
+		listUsers: listUsers.bind(null, database),
 
-			const [rows, totalRows] = await Promise.all([
-				database
-					.select(userSelectFields)
-					.from(user)
-					.where(whereClause)
-					.orderBy(desc(user.createdAt), desc(user.id))
-					.limit(params.limit)
-					.offset(params.offset),
-				database.select({ total: count() }).from(user).where(whereClause),
-			]);
-
-			const userIds = rows.map((row) => row.id);
-			let orgCountByUser = new Map<string, number>();
-			let sessionCountByUser = new Map<string, number>();
-
-			if (userIds.length > 0) {
-				const [orgCounts, sessionCounts] = await Promise.all([
-					database
-						.select({ total: count(), userId: member.userId })
-						.from(member)
-						.where(inArray(member.userId, userIds))
-						.groupBy(member.userId),
-					database
-						.select({ total: count(), userId: session.userId })
-						.from(session)
-						.where(
-							and(inArray(session.userId, userIds), gt(session.expiresAt, now))
-						)
-						.groupBy(session.userId),
-				]);
-
-				orgCountByUser = toCountMap(orgCounts, (entry) => entry.userId);
-				sessionCountByUser = toCountMap(sessionCounts, (entry) => entry.userId);
-			}
-
-			return {
-				items: rows.map((row) => ({
-					activeSessionCount: sessionCountByUser.get(row.id) ?? 0,
-					banExpires: row.banExpires,
-					banned: isActiveUserBan(row),
-					banReason: row.banReason,
-					createdAt: row.createdAt,
-					email: row.email,
-					emailVerified: row.emailVerified,
-					id: row.id,
-					image: row.image,
-					name: row.name,
-					organizationCount: orgCountByUser.get(row.id) ?? 0,
-					role: row.role,
-					twoFactorEnabled: Boolean(row.twoFactorEnabled),
-				})),
-				total: Number(totalRows[0]?.total ?? 0),
-			};
-		},
-
-		async listUserSessions(userId: string): Promise<AdminUserSessionItem[]> {
-			const now = new Date();
-			return await database
-				.select({
-					activeOrganizationId: session.activeOrganizationId,
-					createdAt: session.createdAt,
-					expiresAt: session.expiresAt,
-					id: session.id,
-					impersonatedBy: session.impersonatedBy,
-					ipAddress: session.ipAddress,
-					userAgent: session.userAgent,
-				})
-				.from(session)
-				.where(and(eq(session.userId, userId), gt(session.expiresAt, now)))
-				.orderBy(desc(session.createdAt), desc(session.id));
-		},
+		listUserSessions: listUserSessions.bind(null, database),
 
 		revokeAllUserSessions: (userId: string) =>
 			deleteSessionsAndInvalidate(userId, eq(session.userId, userId)),
@@ -358,18 +387,7 @@ export function createDrizzleAdminUsersRepository(database = db) {
 			return countDeleted > 0;
 		},
 
-		async unbanUser(userId: string): Promise<AdminUserRecord | null> {
-			const [updated] = await database
-				.update(user)
-				.set({
-					banExpires: null,
-					banned: false,
-					banReason: null,
-				})
-				.where(eq(user.id, userId))
-				.returning(userSelectFields);
-			return updated ?? null;
-		},
+		unbanUser: unbanUser.bind(null, database),
 
 		async withAdminMutationLock<T>(
 			fn: (tx: AdminUserMutationTx) => Promise<T>

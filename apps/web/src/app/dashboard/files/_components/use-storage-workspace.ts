@@ -209,7 +209,7 @@ export function useStorageQueries(params: {
 	return { foldersQuery, uploadsQuery, usageQuery };
 }
 
-export function useStorageMutations(params: {
+interface StorageMutationParams {
 	activeOrgId: string | undefined;
 	onCreatedFolder: (folder: StorageFolderItem) => void;
 	onDeletedFolder: (folderId: string, deletedFilesCount: number) => void;
@@ -217,18 +217,15 @@ export function useStorageMutations(params: {
 	onMovedUpload: () => void;
 	onRenamedFolder: () => void;
 	onRenamedUpload: () => void;
-}) {
-	const t = useTranslations("Files.notices");
-	const tErrors = useTranslations("Files.errors");
-	const queryClient = useQueryClient();
+}
+
+function useStorageFolderMutations(
+	params: StorageMutationParams,
+	invalidateStorage: () => void,
+	t: ReturnType<typeof useTranslations<"Files.notices">>,
+	tErrors: ReturnType<typeof useTranslations<"Files.errors">>
+) {
 	const { activeOrgId } = params;
-
-	const invalidateStorage = () => {
-		void queryClient.invalidateQueries({
-			queryKey: ["storage"],
-		});
-	};
-
 	const createFolderMutation = useMutation({
 		mutationFn: async (name: string) =>
 			parseApiResponse<StorageFolderItem>(
@@ -286,7 +283,16 @@ export function useStorageMutations(params: {
 			invalidateStorage();
 		},
 	});
+	return { createFolderMutation, deleteFolderMutation, renameFolderMutation };
+}
 
+function useUpdateStorageUpload(
+	params: StorageMutationParams,
+	invalidateStorage: () => void,
+	t: ReturnType<typeof useTranslations<"Files.notices">>,
+	tErrors: ReturnType<typeof useTranslations<"Files.errors">>
+) {
+	const { activeOrgId } = params;
 	const updateUploadMutation = useMutation({
 		mutationFn: async ({
 			fileName,
@@ -324,6 +330,30 @@ export function useStorageMutations(params: {
 			invalidateStorage();
 		},
 	});
+	return { updateUploadMutation };
+}
+
+export function useStorageMutations(params: StorageMutationParams) {
+	const t = useTranslations("Files.notices");
+	const tErrors = useTranslations("Files.errors");
+	const queryClient = useQueryClient();
+	const { activeOrgId } = params;
+
+	const invalidateStorage = () => {
+		void queryClient.invalidateQueries({
+			queryKey: ["storage"],
+		});
+	};
+
+	const { createFolderMutation, deleteFolderMutation, renameFolderMutation } =
+		useStorageFolderMutations(params, invalidateStorage, t, tErrors);
+
+	const { updateUploadMutation } = useUpdateStorageUpload(
+		params,
+		invalidateStorage,
+		t,
+		tErrors
+	);
 
 	const indexKnowledgeMutation = useMutation({
 		mutationFn: (uploadId: string) => indexWorkspaceFile(uploadId, activeOrgId),

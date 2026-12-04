@@ -83,38 +83,12 @@ export function resolveAgentStatus({
 	};
 }
 
-export function useAiWorkspaceData({
-	activeOrgId,
-	activeThreadId,
-	canReadWallet,
-	currentUserId,
-	onDeletedActiveThread,
-	page,
-	selectedExistingThreadId,
-}: {
-	activeOrgId: string | undefined;
-	activeThreadId: string | null;
-	canReadWallet: boolean;
-	currentUserId: string | undefined;
-	onDeletedActiveThread: () => void;
-	page: number;
-	selectedExistingThreadId: string | null;
-}) {
-	const queryClient = useQueryClient();
-	const orgScope = activeOrgId ?? "none";
-
-	const walletQuery = useWorkspaceWallet({
-		activeOrgId,
-		enabled: canReadWallet,
-		userId: currentUserId,
-	});
-
-	const invalidateWallet = () => {
-		void queryClient.invalidateQueries({
-			queryKey: organizationKeys.wallet(orgScope),
-		});
-	};
-
+function useAiConversationQueries(
+	activeOrgId: string | undefined,
+	orgScope: string,
+	page: number,
+	selectedExistingThreadId: string | null
+) {
 	const agentsQuery = useQuery<AiAgentsResponse>({
 		enabled: Boolean(activeOrgId),
 		queryFn: async () =>
@@ -152,6 +126,48 @@ export function useAiWorkspaceData({
 		},
 		queryKey: ["ai", "thread", orgScope, selectedExistingThreadId ?? "none"],
 	});
+	return { agentsQuery, threadDetailQuery, threadsQuery };
+}
+
+export function useAiWorkspaceData({
+	activeOrgId,
+	activeThreadId,
+	canReadWallet,
+	currentUserId,
+	onDeletedActiveThread,
+	page,
+	selectedExistingThreadId,
+}: {
+	activeOrgId: string | undefined;
+	activeThreadId: string | null;
+	canReadWallet: boolean;
+	currentUserId: string | undefined;
+	onDeletedActiveThread: () => void;
+	page: number;
+	selectedExistingThreadId: string | null;
+}) {
+	const queryClient = useQueryClient();
+	const orgScope = activeOrgId ?? "none";
+
+	const walletQuery = useWorkspaceWallet({
+		activeOrgId,
+		enabled: canReadWallet,
+		userId: currentUserId,
+	});
+
+	const invalidateWallet = () => {
+		void queryClient.invalidateQueries({
+			queryKey: organizationKeys.wallet(orgScope),
+		});
+	};
+
+	const { agentsQuery, threadsQuery, threadDetailQuery } =
+		useAiConversationQueries(
+			activeOrgId,
+			orgScope,
+			page,
+			selectedExistingThreadId
+		);
 
 	const deleteThreadMutation = useMutation<
 		{ deleted: boolean; id: string },

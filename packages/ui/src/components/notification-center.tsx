@@ -93,21 +93,158 @@ function getNotificationLink(item: NotificationItem): string | null {
 	return sanitizeSameOriginPath(rawLink);
 }
 
-export function NotificationCenter({
-	apiUrl = "",
-	dir,
-	enabled = true,
-	labels: labelsProp,
-	onNavigate,
-}: NotificationCenterProps) {
-	const labels: NotificationCenterLabels = {
-		...DEFAULT_NOTIFICATION_CENTER_LABELS,
-		...labelsProp,
-		categories: {
-			...DEFAULT_NOTIFICATION_CENTER_LABELS.categories,
-			...labelsProp?.categories,
-		},
+function createNotificationListRenderer({
+	errorMessage,
+	fetchNotifications,
+	handleMarkAsRead,
+	isLoading,
+	labels,
+	navigateTo,
+	notifications,
+}: {
+	errorMessage: string | null;
+	fetchNotifications: () => Promise<void>;
+	handleMarkAsRead: (id: string) => Promise<void>;
+	isLoading: boolean;
+	labels: NotificationCenterLabels;
+	navigateTo: (path: string) => void;
+	notifications: NotificationItem[];
+}) {
+	const getCategoryBadgeVariant = (
+		category: NotificationItem["category"]
+	): "destructive" | "outline" | "primary" | "secondary" => {
+		switch (category) {
+			case "security":
+				return "destructive";
+			case "billing":
+				return "secondary";
+			case "team":
+			case "project":
+				return "primary";
+			default:
+				return "outline";
+		}
 	};
+
+	const renderContent = () => {
+		if (isLoading && notifications.length === 0) {
+			return (
+				<div className="text-muted-foreground flex items-center justify-center py-8 text-sm">
+					<Loader2 className="text-primary me-2 h-4 w-4 animate-spin" />
+					{labels.loading}
+				</div>
+			);
+		}
+
+		if (errorMessage && notifications.length === 0) {
+			return (
+				<div className="text-muted-foreground flex flex-col items-center justify-center gap-2 py-8 text-center">
+					<AlertCircle className="text-destructive h-6 w-6" />
+					<p className="text-xs font-medium">{errorMessage}</p>
+					<Button
+						onClick={() => void fetchNotifications()}
+						size="sm"
+						type="button"
+						variant="outline"
+					>
+						{labels.retry}
+					</Button>
+				</div>
+			);
+		}
+
+		if (notifications.length === 0) {
+			return (
+				<div className="text-muted-foreground flex flex-col items-center justify-center py-8 text-center">
+					<Inbox className="text-muted-foreground/50 mb-2 h-8 w-8" />
+					<p className="text-sm font-medium">{labels.emptyTitle}</p>
+					<p className="text-xs">{labels.emptyDescription}</p>
+				</div>
+			);
+		}
+
+		return notifications.map((n) => {
+			const safeLink = getNotificationLink(n);
+			const bodyText = getNotificationBody(n);
+
+			return (
+				<div
+					className={`hover:bg-muted/50 flex items-start gap-2 p-1.5 transition-colors ${
+						n.isRead ? "" : "bg-muted/20"
+					}`}
+					key={n.id}
+				>
+					<DropdownMenuItem
+						className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-md p-2 text-start"
+						onSelect={() => {
+							if (!n.isRead) {
+								void handleMarkAsRead(n.id);
+							}
+							if (safeLink) {
+								navigateTo(safeLink);
+							}
+						}}
+					>
+						<div className="flex w-full items-center gap-1.5">
+							<Badge
+								className="h-4 px-1.5 text-[10px] font-medium tracking-wide uppercase"
+								variant={getCategoryBadgeVariant(n.category)}
+							>
+								{labels.categories?.[n.category] ?? n.category}
+							</Badge>
+							<span
+								className={`truncate text-sm leading-none font-medium ${
+									n.isRead ? "" : "text-foreground font-semibold"
+								}`}
+							>
+								{n.title}
+							</span>
+						</div>
+
+						{bodyText ? (
+							<p className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">
+								{bodyText}
+							</p>
+						) : null}
+
+						{safeLink ? (
+							<span className="text-primary inline-flex items-center text-[11px] hover:underline">
+								{labels.viewDetails}{" "}
+								<ExternalLink className="ms-1 h-2.5 w-2.5 rtl:-scale-x-100" />
+							</span>
+						) : null}
+					</DropdownMenuItem>
+
+					{!n.isRead && (
+						<Button
+							aria-label={labels.markAsReadAriaLabel}
+							className="text-muted-foreground hover:text-foreground mt-1 size-8 shrink-0 p-0"
+							onClick={() => void handleMarkAsRead(n.id)}
+							size="sm"
+							type="button"
+							variant="ghost"
+						>
+							<Check className="h-3.5 w-3.5" />
+						</Button>
+					)}
+				</div>
+			);
+		});
+	};
+	return { renderContent };
+}
+
+function useNotificationFeed({
+	apiUrl,
+	enabled,
+	labels,
+	onNavigate,
+}: {
+	apiUrl: string;
+	enabled: boolean;
+	labels: NotificationCenterLabels;
+	onNavigate: ((path: string) => void) | undefined;
+}) {
 	const loadErrorLabel = labels.loadError;
 	const [unreadCount, setUnreadCount] = useState<number>(0);
 	const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -237,6 +374,51 @@ export function NotificationCenter({
 			abortControllerRef.current?.abort();
 		};
 	}, [enabled, fetchUnreadCount]);
+	return {
+		errorMessage,
+		fetchNotifications,
+		isLoading,
+		isOpen,
+		markingReadIdsRef,
+		navigateTo,
+		notifications,
+		setErrorMessage,
+		setIsOpen,
+		setNotifications,
+		setUnreadCount,
+		unreadCount,
+	};
+}
+
+export function NotificationCenter({
+	apiUrl = "",
+	dir,
+	enabled = true,
+	labels: labelsProp,
+	onNavigate,
+}: NotificationCenterProps) {
+	const labels: NotificationCenterLabels = {
+		...DEFAULT_NOTIFICATION_CENTER_LABELS,
+		...labelsProp,
+		categories: {
+			...DEFAULT_NOTIFICATION_CENTER_LABELS.categories,
+			...labelsProp?.categories,
+		},
+	};
+	const {
+		errorMessage,
+		fetchNotifications,
+		isLoading,
+		isOpen,
+		markingReadIdsRef,
+		navigateTo,
+		notifications,
+		setErrorMessage,
+		setIsOpen,
+		setNotifications,
+		setUnreadCount,
+		unreadCount,
+	} = useNotificationFeed({ apiUrl, enabled, labels, onNavigate });
 
 	const handleOpenChange = (open: boolean) => {
 		setIsOpen(open);
@@ -297,127 +479,15 @@ export function NotificationCenter({
 		}
 	};
 
-	const getCategoryBadgeVariant = (
-		category: NotificationItem["category"]
-	): "destructive" | "outline" | "primary" | "secondary" => {
-		switch (category) {
-			case "security":
-				return "destructive";
-			case "billing":
-				return "secondary";
-			case "team":
-			case "project":
-				return "primary";
-			default:
-				return "outline";
-		}
-	};
-
-	const renderContent = () => {
-		if (isLoading && notifications.length === 0) {
-			return (
-				<div className="text-muted-foreground flex items-center justify-center py-8 text-sm">
-					<Loader2 className="text-primary me-2 h-4 w-4 animate-spin" />
-					{labels.loading}
-				</div>
-			);
-		}
-
-		if (errorMessage && notifications.length === 0) {
-			return (
-				<div className="text-muted-foreground flex flex-col items-center justify-center gap-2 py-8 text-center">
-					<AlertCircle className="text-destructive h-6 w-6" />
-					<p className="text-xs font-medium">{errorMessage}</p>
-					<Button
-						onClick={() => void fetchNotifications()}
-						size="sm"
-						type="button"
-						variant="outline"
-					>
-						{labels.retry}
-					</Button>
-				</div>
-			);
-		}
-
-		if (notifications.length === 0) {
-			return (
-				<div className="text-muted-foreground flex flex-col items-center justify-center py-8 text-center">
-					<Inbox className="text-muted-foreground/50 mb-2 h-8 w-8" />
-					<p className="text-sm font-medium">{labels.emptyTitle}</p>
-					<p className="text-xs">{labels.emptyDescription}</p>
-				</div>
-			);
-		}
-
-		return notifications.map((n) => {
-			const safeLink = getNotificationLink(n);
-			const bodyText = getNotificationBody(n);
-
-			return (
-				<div
-					className={`hover:bg-muted/50 flex items-start gap-2 p-1.5 transition-colors ${
-						n.isRead ? "" : "bg-muted/20"
-					}`}
-					key={n.id}
-				>
-					<DropdownMenuItem
-						className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 rounded-md p-2 text-start"
-						onSelect={() => {
-							if (!n.isRead) {
-								void handleMarkAsRead(n.id);
-							}
-							if (safeLink) {
-								navigateTo(safeLink);
-							}
-						}}
-					>
-						<div className="flex w-full items-center gap-1.5">
-							<Badge
-								className="h-4 px-1.5 text-[10px] font-medium tracking-wide uppercase"
-								variant={getCategoryBadgeVariant(n.category)}
-							>
-								{labels.categories?.[n.category] ?? n.category}
-							</Badge>
-							<span
-								className={`truncate text-sm leading-none font-medium ${
-									n.isRead ? "" : "text-foreground font-semibold"
-								}`}
-							>
-								{n.title}
-							</span>
-						</div>
-
-						{bodyText ? (
-							<p className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">
-								{bodyText}
-							</p>
-						) : null}
-
-						{safeLink ? (
-							<span className="text-primary inline-flex items-center text-[11px] hover:underline">
-								{labels.viewDetails}{" "}
-								<ExternalLink className="ms-1 h-2.5 w-2.5 rtl:-scale-x-100" />
-							</span>
-						) : null}
-					</DropdownMenuItem>
-
-					{!n.isRead && (
-						<Button
-							aria-label={labels.markAsReadAriaLabel}
-							className="text-muted-foreground hover:text-foreground mt-1 size-8 shrink-0 p-0"
-							onClick={() => void handleMarkAsRead(n.id)}
-							size="sm"
-							type="button"
-							variant="ghost"
-						>
-							<Check className="h-3.5 w-3.5" />
-						</Button>
-					)}
-				</div>
-			);
-		});
-	};
+	const { renderContent } = createNotificationListRenderer({
+		errorMessage,
+		fetchNotifications,
+		handleMarkAsRead,
+		isLoading,
+		labels,
+		navigateTo,
+		notifications,
+	});
 
 	return (
 		<DropdownMenu dir={dir} onOpenChange={handleOpenChange} open={isOpen}>

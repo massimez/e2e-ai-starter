@@ -96,6 +96,115 @@ export interface OrganizationSwitcherProps {
 	organizations: OrganizationItem[];
 }
 
+function CreateWorkspaceDialog({
+	handleCreate,
+	handleCreateOpenChange,
+	isCreateOpen,
+	isSlugManuallyEdited,
+	isSubmitting,
+	labels,
+	newOrgName,
+	newOrgSlug,
+	orgNameId,
+	orgSlugId,
+	setIsSlugManuallyEdited,
+	setNewOrgName,
+	setNewOrgSlug,
+}: {
+	handleCreate: (e: React.FormEvent) => Promise<void>;
+	handleCreateOpenChange: (open: boolean) => void;
+	isCreateOpen: boolean;
+	isSlugManuallyEdited: boolean;
+	isSubmitting: boolean;
+	labels: OrganizationSwitcherLabels;
+	newOrgName: string;
+	newOrgSlug: string;
+	orgNameId: string;
+	orgSlugId: string;
+	setIsSlugManuallyEdited: React.Dispatch<React.SetStateAction<boolean>>;
+	setNewOrgName: React.Dispatch<React.SetStateAction<string>>;
+	setNewOrgSlug: React.Dispatch<React.SetStateAction<string>>;
+}) {
+	return (
+		<Dialog onOpenChange={handleCreateOpenChange} open={isCreateOpen}>
+			<DialogContent className="sm:max-w-106.25" closeLabel={labels.close}>
+				<DialogHeader>
+					<DialogTitle className="flex items-center gap-2 text-lg font-bold">
+						<Sparkles className="text-primary h-5 w-5" />
+						{labels.createDialogTitle}
+					</DialogTitle>
+					<DialogDescription className="text-xs leading-relaxed">
+						{labels.createDialogDescription}
+					</DialogDescription>
+				</DialogHeader>
+
+				<form className="space-y-4 py-2" onSubmit={handleCreate}>
+					<div className="space-y-1.5">
+						<Label className="text-xs font-medium" htmlFor={orgNameId}>
+							{labels.workspaceNameLabel}
+						</Label>
+						<Input
+							id={orgNameId}
+							onChange={(e) => {
+								const nextName = e.target.value;
+								setNewOrgName(nextName);
+								if (!isSlugManuallyEdited) {
+									setNewOrgSlug(sanitizeSlug(nextName));
+								}
+							}}
+							placeholder={labels.workspaceNamePlaceholder}
+							required
+							value={newOrgName}
+						/>
+					</div>
+
+					<div className="space-y-1.5">
+						<Label className="text-xs font-medium" htmlFor={orgSlugId}>
+							{labels.workspaceSlugLabel}
+						</Label>
+						<Input
+							dir="ltr"
+							id={orgSlugId}
+							onChange={(e) => {
+								setIsSlugManuallyEdited(true);
+								setNewOrgSlug(e.target.value);
+							}}
+							placeholder={labels.workspaceSlugPlaceholder}
+							value={newOrgSlug}
+						/>
+					</div>
+
+					<DialogFooter className="pt-2">
+						<Button
+							onClick={() => handleCreateOpenChange(false)}
+							size="sm"
+							type="button"
+							variant="ghost"
+						>
+							{labels.cancel}
+						</Button>
+						<Button
+							disabled={isSubmitting}
+							size="sm"
+							type="submit"
+							variant="primary"
+						>
+							{isSubmitting ? (
+								<>
+									<Loader2 className="me-2 h-4 w-4 animate-spin" />
+									{labels.creating}
+								</>
+							) : (
+								labels.createSubmit
+							)}
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
 export function OrganizationSwitcher({
 	organizations,
 	activeOrgId,
@@ -273,82 +382,21 @@ export function OrganizationSwitcher({
 				</DropdownMenuContent>
 			</DropdownMenu>
 
-			<Dialog onOpenChange={handleCreateOpenChange} open={isCreateOpen}>
-				<DialogContent className="sm:max-w-106.25" closeLabel={labels.close}>
-					<DialogHeader>
-						<DialogTitle className="flex items-center gap-2 text-lg font-bold">
-							<Sparkles className="text-primary h-5 w-5" />
-							{labels.createDialogTitle}
-						</DialogTitle>
-						<DialogDescription className="text-xs leading-relaxed">
-							{labels.createDialogDescription}
-						</DialogDescription>
-					</DialogHeader>
-
-					<form className="space-y-4 py-2" onSubmit={handleCreate}>
-						<div className="space-y-1.5">
-							<Label className="text-xs font-medium" htmlFor={orgNameId}>
-								{labels.workspaceNameLabel}
-							</Label>
-							<Input
-								id={orgNameId}
-								onChange={(e) => {
-									const nextName = e.target.value;
-									setNewOrgName(nextName);
-									if (!isSlugManuallyEdited) {
-										setNewOrgSlug(sanitizeSlug(nextName));
-									}
-								}}
-								placeholder={labels.workspaceNamePlaceholder}
-								required
-								value={newOrgName}
-							/>
-						</div>
-
-						<div className="space-y-1.5">
-							<Label className="text-xs font-medium" htmlFor={orgSlugId}>
-								{labels.workspaceSlugLabel}
-							</Label>
-							<Input
-								dir="ltr"
-								id={orgSlugId}
-								onChange={(e) => {
-									setIsSlugManuallyEdited(true);
-									setNewOrgSlug(e.target.value);
-								}}
-								placeholder={labels.workspaceSlugPlaceholder}
-								value={newOrgSlug}
-							/>
-						</div>
-
-						<DialogFooter className="pt-2">
-							<Button
-								onClick={() => handleCreateOpenChange(false)}
-								size="sm"
-								type="button"
-								variant="ghost"
-							>
-								{labels.cancel}
-							</Button>
-							<Button
-								disabled={isSubmitting}
-								size="sm"
-								type="submit"
-								variant="primary"
-							>
-								{isSubmitting ? (
-									<>
-										<Loader2 className="me-2 h-4 w-4 animate-spin" />
-										{labels.creating}
-									</>
-								) : (
-									labels.createSubmit
-								)}
-							</Button>
-						</DialogFooter>
-					</form>
-				</DialogContent>
-			</Dialog>
+			<CreateWorkspaceDialog
+				handleCreate={handleCreate}
+				handleCreateOpenChange={handleCreateOpenChange}
+				isCreateOpen={isCreateOpen}
+				isSlugManuallyEdited={isSlugManuallyEdited}
+				isSubmitting={isSubmitting}
+				labels={labels}
+				newOrgName={newOrgName}
+				newOrgSlug={newOrgSlug}
+				orgNameId={orgNameId}
+				orgSlugId={orgSlugId}
+				setIsSlugManuallyEdited={setIsSlugManuallyEdited}
+				setNewOrgName={setNewOrgName}
+				setNewOrgSlug={setNewOrgSlug}
+			/>
 		</>
 	);
 }

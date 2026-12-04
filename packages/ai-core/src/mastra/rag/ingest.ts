@@ -6,7 +6,7 @@ import {
 	knowledgeDocuments,
 	uploads,
 } from "@workspace/db/schema";
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import {
 	DEFAULT_CHAT_MODEL,
 	DEFAULT_EMBEDDING_DIMENSIONS,
@@ -104,24 +104,39 @@ function indexedStatus(
 	return truncated || chunkCount === MAX_DOCUMENT_CHUNKS ? "partial" : "ready";
 }
 
-export async function processKnowledgeDocumentIndex(params: {
+interface KnowledgeIndexInput {
 	config?: KnowledgeIndexConfig;
 	database?: typeof db;
 	documentId: string;
 	embedFn?: EmbedKnowledgeFn;
 	force?: boolean;
 	organizationId: string;
-}): Promise<ProcessKnowledgeIndexResult> {
-	const database = params.database ?? db;
-	const embeddingModel =
-		params.config?.embeddingModel ?? DEFAULT_EMBEDDING_MODEL;
-	const embeddingDimension =
-		params.config?.embeddingDimension ?? DEFAULT_EMBEDDING_DIMENSIONS;
-	const chunkerVersion = knowledgeChunkerVersion(params.config);
-	const chunkTokens = params.config?.chunkTokens ?? DEFAULT_CHUNK_TOKENS;
-	const contextualChunks = params.config?.contextualChunks ?? false;
-	const contextModel = params.config?.contextModel ?? DEFAULT_CHAT_MODEL;
+}
 
+function resolveIndexConfig(config?: KnowledgeIndexConfig) {
+	const embeddingModel = config?.embeddingModel ?? DEFAULT_EMBEDDING_MODEL;
+	const embeddingDimension =
+		config?.embeddingDimension ?? DEFAULT_EMBEDDING_DIMENSIONS;
+	const chunkerVersion = knowledgeChunkerVersion(config);
+	const chunkTokens = config?.chunkTokens ?? DEFAULT_CHUNK_TOKENS;
+	const contextualChunks = config?.contextualChunks ?? false;
+	const contextModel = config?.contextModel ?? DEFAULT_CHAT_MODEL;
+	return {
+		chunkerVersion,
+		chunkTokens,
+		contextualChunks,
+		contextModel,
+		embeddingDimension,
+		embeddingModel,
+	};
+}
+
+type ResolvedIndexConfig = ReturnType<typeof resolveIndexConfig>;
+
+async function readIndexState(
+	database: typeof db,
+	params: KnowledgeIndexInput
+) {
 	// Check current state for idempotent short-circuit before claiming the lease.
 	const [existing] = await database
 		.select({
@@ -145,34 +160,38 @@ export async function processKnowledgeDocumentIndex(params: {
 			)
 		)
 		.limit(1);
+	return existing;
+}
 
-	if (!existing) {
-		return {
-			chunkCount: 0,
-			documentId: params.documentId,
-			skipped: true,
-			status: "failed",
-		};
-	}
+function skippedIndexResult(
+	documentId: string,
+	status: KnowledgeIndexStatus,
+	chunkCount = 0
+): ProcessKnowledgeIndexResult {
+	return { chunkCount, documentId, skipped: true, status };
+}
 
-	const alreadyCurrent =
-		!params.force &&
+function isCurrentIndex(
+	existing: NonNullable<Awaited<ReturnType<typeof readIndexState>>>,
+	force: boolean | undefined,
+	config: ResolvedIndexConfig
+) {
+	return (
+		!force &&
 		(existing.status === "ready" || existing.status === "partial") &&
 		existing.chunkCount > 0 &&
 		Boolean(existing.contentHash) &&
-		existing.embeddingModel === embeddingModel &&
-		existing.embeddingDimensions === embeddingDimension &&
-		existing.chunkerVersion === chunkerVersion;
+		existing.embeddingModel === config.embeddingModel &&
+		existing.embeddingDimensions === config.embeddingDimension &&
+		existing.chunkerVersion === config.chunkerVersion
+	);
+}
 
-	if (alreadyCurrent) {
-		return {
-			chunkCount: existing.chunkCount,
-			documentId: existing.id,
-			skipped: true,
-			status: existing.status,
-		};
-	}
-
+async function claimDocumentIndex(
+	database: typeof db,
+	params: KnowledgeIndexInput,
+	previousStatus: KnowledgeIndexStatus
+) {
 	const now = new Date();
 	const leaseExpiresAt = new Date(now.getTime() + INDEX_LEASE_MS);
 	const claimStatuses: KnowledgeIndexStatus[] = params.force
@@ -184,7 +203,7 @@ export async function processKnowledgeDocumentIndex(params: {
 		.update(knowledgeDocuments)
 		.set({
 			attempts:
-				existing.status === "ready" || existing.status === "partial"
+				previousStatus === "ready" || previousStatus === "partial"
 					? 1
 					: sql`${knowledgeDocuments.attempts} + 1`,
 			errorCode: null,
@@ -207,22 +226,14 @@ export async function processKnowledgeDocumentIndex(params: {
 			)
 		)
 		.returning();
+	return claimed;
+}
 
-	if (!claimed) {
-		return {
-			chunkCount: existing.chunkCount,
-			documentId: existing.id,
-			skipped: true,
-			status: existing.status,
-		};
-	}
-
-	const ownsClaim = and(
-		eq(knowledgeDocuments.id, claimed.id),
-		eq(knowledgeDocuments.attempts, claimed.attempts),
-		eq(knowledgeDocuments.status, "processing"),
-		eq(knowledgeDocuments.updatedAt, claimed.updatedAt)
-	);
+function startIndexLease(
+	database: typeof db,
+	claimed: KnowledgeDocument,
+	ownsClaim: SQL | undefined
+) {
 	const abortController = new AbortController();
 	const { signal } = abortController;
 	const deadline = Date.now() + INDEX_ATTEMPT_TIMEOUT_MS;
@@ -256,6 +267,216 @@ export async function processKnowledgeDocumentIndex(params: {
 		}
 	}, INDEX_LEASE_RENEWAL_MS);
 	heartbeat.unref();
+	return {
+		signal,
+		timedOut,
+		release: () => {
+			clearTimeout(timeout);
+			clearInterval(heartbeat);
+		},
+	};
+}
+
+async function prepareIndex(
+	extractedDoc: ReturnType<typeof deserializeExtractedDocument>,
+	config: ResolvedIndexConfig,
+	embedFn: EmbedKnowledgeFn | undefined,
+	signal: AbortSignal
+) {
+	const {
+		contextModel,
+		contextualChunks,
+		chunkTokens,
+		embeddingDimension,
+		embeddingModel,
+	} = config;
+	const chunks = await chunkExtractedDocument(extractedDoc, {
+		contextModel,
+		contextualChunks,
+		targetTokens: chunkTokens,
+	});
+	signal.throwIfAborted();
+	const valuesToEmbed = chunks.map((chunk) => {
+		const headingPrefix =
+			chunk.headingPath.length > 0 ? `${chunk.headingPath.join(" > ")}\n` : "";
+		return chunk.context
+			? `${chunk.context}\n\n${headingPrefix}${chunk.text}`
+			: `${headingPrefix}${chunk.text}`;
+	});
+	const vectors = await embedTexts({
+		abortSignal: signal,
+		embedFn,
+		embeddingDimension,
+		embeddingModel,
+		taskType: "document",
+		values: valuesToEmbed,
+	});
+	return { chunks, vectors };
+}
+
+function buildKnowledgeChunkRows(
+	chunks: Awaited<ReturnType<typeof prepareIndex>>["chunks"],
+	vectors: Awaited<ReturnType<typeof prepareIndex>>["vectors"],
+	claimed: KnowledgeDocument,
+	organizationId: string
+) {
+	return chunks.map((chunk, index) => {
+		const embedding = vectors[index];
+		if (!embedding) {
+			throw new Error(`Missing embedding for chunk ${chunk.chunkIndex}`);
+		}
+		return {
+			chunkIndex: chunk.chunkIndex,
+			context: chunk.context,
+			documentId: claimed.id,
+			embedding,
+			headingPath: chunk.headingPath,
+			headingText: chunk.headingText,
+			organizationId,
+			pageEnd: chunk.pageEnd,
+			pageStart: chunk.pageStart,
+			text: chunk.text,
+			tokenCount: chunk.tokenCount,
+			uploadId: claimed.uploadId,
+		};
+	});
+}
+
+async function publishKnowledgeIndex(
+	database: typeof db,
+	config: ResolvedIndexConfig,
+	{
+		chunks,
+		vectors,
+		claimed,
+		organizationId,
+		ownsClaim,
+		finalStatus,
+	}: Awaited<ReturnType<typeof prepareIndex>> & {
+		claimed: KnowledgeDocument;
+		organizationId: string;
+		ownsClaim: SQL | undefined;
+		finalStatus: KnowledgeIndexStatus;
+	}
+) {
+	const {
+		chunkerVersion,
+		contextualChunks,
+		embeddingDimension,
+		embeddingModel,
+	} = config;
+	const partial = finalStatus === "partial";
+	const finishedAt = new Date();
+
+	return await database.transaction(async (tx) => {
+		const [publishedDocument] = await tx
+			.update(knowledgeDocuments)
+			.set({
+				chunkCount: chunks.length,
+				chunkerVersion,
+				contextualized: contextualChunks,
+				embeddingDimensions: embeddingDimension,
+				embeddingModel,
+				errorCode: partial ? "too_large" : null,
+				errorMessage: partial
+					? "Document reached an indexing limit. Only part of it was indexed."
+					: null,
+				indexedAt: finishedAt,
+				leaseExpiresAt: null,
+				status: finalStatus,
+				updatedAt: finishedAt,
+			})
+			.where(ownsClaim)
+			.returning({ id: knowledgeDocuments.id });
+		if (!publishedDocument) {
+			return false;
+		}
+
+		await tx
+			.delete(knowledgeChunks)
+			.where(eq(knowledgeChunks.documentId, claimed.id));
+
+		const chunkRows = buildKnowledgeChunkRows(
+			chunks,
+			vectors,
+			claimed,
+			organizationId
+		);
+
+		// Insert in batches to stay well below Postgres parameter limits.
+		const INSERT_BATCH_SIZE = 100;
+		for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
+			// biome-ignore lint/performance/noAwaitInLoops: sequential batched insert inside a single transaction
+			await tx
+				.insert(knowledgeChunks)
+				.values(chunkRows.slice(i, i + INSERT_BATCH_SIZE));
+		}
+
+		return true;
+	});
+}
+
+async function recordIndexFailure(
+	database: typeof db,
+	ownsClaim: SQL | undefined,
+	error: unknown
+): Promise<never> {
+	const classified = classifyIndexError(error);
+	await database
+		.update(knowledgeDocuments)
+		.set({
+			errorCode: classified.code,
+			errorMessage: classified.message,
+			leaseExpiresAt: null,
+			status: "failed",
+			updatedAt: new Date(),
+		})
+		.where(ownsClaim)
+		.catch(() => undefined);
+	// The original error can contain private document content.
+	throw new Error(classified.message);
+}
+
+export async function processKnowledgeDocumentIndex(
+	params: KnowledgeIndexInput
+): Promise<ProcessKnowledgeIndexResult> {
+	const database = params.database ?? db;
+	const config = resolveIndexConfig(params.config);
+
+	const existing = await readIndexState(database, params);
+	if (!existing) {
+		return skippedIndexResult(params.documentId, "failed");
+	}
+	if (isCurrentIndex(existing, params.force, config)) {
+		return skippedIndexResult(
+			existing.id,
+			existing.status,
+			existing.chunkCount
+		);
+	}
+
+	const claimed = await claimDocumentIndex(database, params, existing.status);
+
+	if (!claimed) {
+		return skippedIndexResult(
+			existing.id,
+			existing.status,
+			existing.chunkCount
+		);
+	}
+
+	const ownsClaim = and(
+		eq(knowledgeDocuments.id, claimed.id),
+		eq(knowledgeDocuments.attempts, claimed.attempts),
+		eq(knowledgeDocuments.status, "processing"),
+		eq(knowledgeDocuments.updatedAt, claimed.updatedAt)
+	);
+	const { signal, timedOut, release } = startIndexLease(
+		database,
+		claimed,
+		ownsClaim
+	);
+
 	const superseded = {
 		chunkCount: existing.chunkCount,
 		documentId: claimed.id,
@@ -269,125 +490,36 @@ export async function processKnowledgeDocumentIndex(params: {
 		}
 
 		const extractedDoc = deserializeExtractedDocument(claimed.extractedText);
-		const prepareIndex = async () => {
-			const chunks = await chunkExtractedDocument(extractedDoc, {
-				contextModel,
-				contextualChunks,
-				targetTokens: chunkTokens,
-			});
-			signal.throwIfAborted();
-			const valuesToEmbed = chunks.map((chunk) => {
-				const headingPrefix =
-					chunk.headingPath.length > 0
-						? `${chunk.headingPath.join(" > ")}\n`
-						: "";
-				return chunk.context
-					? `${chunk.context}\n\n${headingPrefix}${chunk.text}`
-					: `${headingPrefix}${chunk.text}`;
-			});
-			const vectors = await embedTexts({
-				abortSignal: signal,
-				embedFn: params.embedFn,
-				embeddingDimension,
-				embeddingModel,
-				taskType: "document",
-				values: valuesToEmbed,
-			});
-			return { chunks, vectors };
-		};
-		const { chunks, vectors } = await Promise.race([prepareIndex(), timedOut]);
 
-		const finalStatus = indexedStatus(chunks.length, claimed.truncated);
-		const partial = finalStatus === "partial";
-		const finishedAt = new Date();
+		const preparedIndex = await Promise.race([
+			prepareIndex(extractedDoc, config, params.embedFn, signal),
+			timedOut,
+		]);
 
-		const published = await database.transaction(async (tx) => {
-			const [publishedDocument] = await tx
-				.update(knowledgeDocuments)
-				.set({
-					chunkCount: chunks.length,
-					chunkerVersion,
-					contextualized: contextualChunks,
-					embeddingDimensions: embeddingDimension,
-					embeddingModel,
-					errorCode: partial ? "too_large" : null,
-					errorMessage: partial
-						? "Document reached an indexing limit. Only part of it was indexed."
-						: null,
-					indexedAt: finishedAt,
-					leaseExpiresAt: null,
-					status: finalStatus,
-					updatedAt: finishedAt,
-				})
-				.where(ownsClaim)
-				.returning({ id: knowledgeDocuments.id });
-			if (!publishedDocument) {
-				return false;
-			}
-
-			await tx
-				.delete(knowledgeChunks)
-				.where(eq(knowledgeChunks.documentId, claimed.id));
-
-			const chunkRows = chunks.map((chunk, index) => {
-				const embedding = vectors[index];
-				if (!embedding) {
-					throw new Error(`Missing embedding for chunk ${chunk.chunkIndex}`);
-				}
-				return {
-					chunkIndex: chunk.chunkIndex,
-					context: chunk.context,
-					documentId: claimed.id,
-					embedding,
-					headingPath: chunk.headingPath,
-					headingText: chunk.headingText,
-					organizationId: params.organizationId,
-					pageEnd: chunk.pageEnd,
-					pageStart: chunk.pageStart,
-					text: chunk.text,
-					tokenCount: chunk.tokenCount,
-					uploadId: claimed.uploadId,
-				};
-			});
-
-			// Insert in batches to stay well below Postgres parameter limits.
-			const INSERT_BATCH_SIZE = 100;
-			for (let i = 0; i < chunkRows.length; i += INSERT_BATCH_SIZE) {
-				// biome-ignore lint/performance/noAwaitInLoops: sequential batched insert inside a single transaction
-				await tx
-					.insert(knowledgeChunks)
-					.values(chunkRows.slice(i, i + INSERT_BATCH_SIZE));
-			}
-
-			return true;
+		const finalStatus = indexedStatus(
+			preparedIndex.chunks.length,
+			claimed.truncated
+		);
+		const published = await publishKnowledgeIndex(database, config, {
+			...preparedIndex,
+			claimed,
+			finalStatus,
+			organizationId: params.organizationId,
+			ownsClaim,
 		});
 		if (!published) {
 			return superseded;
 		}
 
 		return {
-			chunkCount: chunks.length,
+			chunkCount: preparedIndex.chunks.length,
 			documentId: claimed.id,
 			skipped: false,
 			status: finalStatus,
 		};
 	} catch (error) {
-		const classified = classifyIndexError(error);
-		await database
-			.update(knowledgeDocuments)
-			.set({
-				errorCode: classified.code,
-				errorMessage: classified.message,
-				leaseExpiresAt: null,
-				status: "failed",
-				updatedAt: new Date(),
-			})
-			.where(ownsClaim)
-			.catch(() => undefined);
-		// biome-ignore lint/style/useErrorCause: the original error can contain private document content
-		throw new Error(classified.message);
+		return await recordIndexFailure(database, ownsClaim, error);
 	} finally {
-		clearTimeout(timeout);
-		clearInterval(heartbeat);
+		release();
 	}
 }

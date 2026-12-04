@@ -204,6 +204,46 @@ function createPgStores(
 	return { memory, storage, vector };
 }
 
+function createObservability(config: MastraRuntimeConfig, enabled: boolean) {
+	return enabled
+		? new Observability({
+				configs: {
+					default: {
+						exporters: [new MastraStorageExporter()],
+						requestContextKeys: [
+							AI_CONTEXT_KEYS.organizationId,
+							AI_CONTEXT_KEYS.userId,
+							AI_CONTEXT_KEYS.userRole,
+							AI_CONTEXT_KEYS.requestId,
+						],
+						serviceName: config.serviceName?.trim() || "e2e-ai-starter",
+					},
+				},
+			})
+		: undefined;
+}
+
+function createRuntimeKnowledgeTool(
+	config: MastraRuntimeConfig,
+	embeddingModel: string,
+	embeddingDimension: number,
+	model: string
+) {
+	const enableSemanticRecall = config.enableSemanticRecall ?? true;
+	return createWorkspaceKnowledgeTool({
+		candidates: config.ragCandidates,
+		embeddingDimension,
+		embeddingModel,
+		enabled: () => enableSemanticRecall,
+		minRerankScore: config.ragMinRerankScore,
+		onRerankError: config.onRagRerankError,
+		onTelemetry: config.onRagTelemetry,
+		rerankDriver: config.ragRerankDriver,
+		rerankModel: config.ragRerankModel ?? RAG_CONFIG.rerankModel ?? model,
+		reranker: config.ragReranker,
+	});
+}
+
 /**
  * Instantiates Mastra with PostgreSQL vNext storage/observability & pgvector persistence
  * (isolated schema), provider-agnostic agent defaults, semantic recall memory, and trace context.
@@ -224,19 +264,12 @@ export function createMastraRuntime(
 		schemaName
 	);
 
-	const enableSemanticRecall = config.enableSemanticRecall ?? true;
-	const knowledgeTool = createWorkspaceKnowledgeTool({
-		candidates: config.ragCandidates,
-		embeddingDimension,
+	const knowledgeTool = createRuntimeKnowledgeTool(
+		config,
 		embeddingModel,
-		enabled: () => enableSemanticRecall,
-		minRerankScore: config.ragMinRerankScore,
-		onRerankError: config.onRagRerankError,
-		onTelemetry: config.onRagTelemetry,
-		rerankDriver: config.ragRerankDriver,
-		rerankModel: config.ragRerankModel ?? RAG_CONFIG.rerankModel ?? model,
-		reranker: config.ragReranker,
-	});
+		embeddingDimension,
+		model
+	);
 	const documentSectionTool = createWorkspaceDocumentSectionTool();
 
 	const workspaceAssistant = createWorkspaceAssistantAgent({
@@ -249,23 +282,10 @@ export function createMastraRuntime(
 		[DEFAULT_AI_AGENT_ID]: workspaceAssistant,
 	};
 
-	const observability =
-		storage && !config.disableStorageInit
-			? new Observability({
-					configs: {
-						default: {
-							exporters: [new MastraStorageExporter()],
-							requestContextKeys: [
-								AI_CONTEXT_KEYS.organizationId,
-								AI_CONTEXT_KEYS.userId,
-								AI_CONTEXT_KEYS.userRole,
-								AI_CONTEXT_KEYS.requestId,
-							],
-							serviceName: config.serviceName?.trim() || "e2e-ai-starter",
-						},
-					},
-				})
-			: undefined;
+	const observability = createObservability(
+		config,
+		Boolean(storage) && !config.disableStorageInit
+	);
 
 	const logger = config.disableStorageInit
 		? noopLogger

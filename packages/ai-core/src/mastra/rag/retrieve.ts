@@ -268,12 +268,12 @@ async function configureHnswSession(tx: {
 	}
 }
 
-export async function retrieveWorkspaceKnowledge(params: {
+interface WorkspaceKnowledgeSearch {
 	candidates?: number;
 	database?: typeof db;
-	embedFn?: EmbedKnowledgeFn;
 	embeddingDimension?: number;
 	embeddingModel?: string;
+	embedFn?: EmbedKnowledgeFn;
 	folderIds?: readonly string[];
 	limit?: number;
 	minRerankScore?: number;
@@ -282,44 +282,43 @@ export async function retrieveWorkspaceKnowledge(params: {
 	organizationId: string;
 	query: string;
 	rerankDriver?: RagRerankDriver;
-	rerankModel?: string;
 	reranker?: RagReranker;
+	rerankModel?: string;
 	uploadIds?: readonly string[];
-}): Promise<WorkspaceKnowledgeChunk[]> {
-	const startedAt = Date.now();
-	const organizationId = params.organizationId.trim();
-	const query = params.query.trim();
-	if (!(organizationId && query)) {
-		return [];
-	}
+}
 
-	const database = params.database ?? db;
-	const limit = Math.min(10, Math.max(1, params.limit ?? DEFAULT_RAG_LIMIT));
-	const candidateLimit = Math.max(
-		limit,
-		Math.min(100, params.candidates ?? DEFAULT_RAG_CANDIDATES)
-	);
-	const legLimit = Math.max(40, candidateLimit);
-	const embeddingModel = params.embeddingModel ?? DEFAULT_EMBEDDING_MODEL;
-	const embeddingDimension =
-		params.embeddingDimension ?? DEFAULT_EMBEDDING_DIMENSIONS;
-
-	const [queryVector] = await embedTexts({
-		embedFn: params.embedFn,
-		embeddingDimension,
+async function findHybridCandidates(
+	database: typeof db,
+	{
+		candidateLimit,
+		queryVector,
+		query,
+		organizationId,
+		legLimit,
 		embeddingModel,
-		taskType: "query",
-		values: [query],
-	}).catch(() => []);
-
+		embeddingDimension,
+		folderIds,
+		uploadIds,
+	}: {
+		candidateLimit: number;
+		queryVector: number[] | undefined;
+		query: string;
+		organizationId: string;
+		legLimit: number;
+		embeddingModel: string;
+		embeddingDimension: number;
+		folderIds?: readonly string[];
+		uploadIds?: readonly string[];
+	}
+) {
 	const vectorParam = sql.param(queryVector ?? null, knowledgeChunks.embedding);
 	const lexicalTsQuery = buildLexicalTsQuerySql(query);
 	const extraFilters = buildOptionalUploadFilters({
-		folderIds: params.folderIds,
-		uploadIds: params.uploadIds,
+		folderIds,
+		uploadIds,
 	});
 
-	const rawRows = await database.transaction(async (tx) => {
+	return await database.transaction(async (tx) => {
 		if (queryVector) {
 			await configureHnswSession(tx);
 		}
@@ -402,7 +401,46 @@ export async function retrieveWorkspaceKnowledge(params: {
 
 		return Array.from(result) as Record<string, unknown>[];
 	});
+}
 
+function toWorkspaceKnowledgeChunks(
+	items: readonly (HybridCandidateRow & { rerankScore?: number | null })[]
+): WorkspaceKnowledgeChunk[] {
+	return items.map((item) => ({
+		chunkIndex: item.chunkIndex,
+		fileName: item.fileName,
+		folderId: item.folderId,
+		headingPath: item.headingPath,
+		pageEnd: item.pageEnd,
+		pageStart: item.pageStart,
+		retrieval: {
+			denseRank: item.denseRank,
+			lexicalRank: item.lexicalRank,
+			rerankScore: item.rerankScore ?? null,
+		},
+		score: item.score,
+		text: item.text,
+		uploadId: item.uploadId,
+	}));
+}
+
+async function rankHybridCandidates(
+	params: WorkspaceKnowledgeSearch,
+	rawRows: Record<string, unknown>[],
+	{
+		limit,
+		startedAt,
+		organizationId,
+		query,
+		embeddingUnavailable,
+	}: {
+		limit: number;
+		startedAt: number;
+		organizationId: string;
+		query: string;
+		embeddingUnavailable: boolean;
+	}
+): Promise<WorkspaceKnowledgeChunk[]> {
 	const candidates = rawRows.map(mapHybridCandidateRow);
 	let denseCount = 0;
 	let lexicalCount = 0;
@@ -418,7 +456,7 @@ export async function retrieveWorkspaceKnowledge(params: {
 	if (candidates.length === 0) {
 		params.onTelemetry?.({
 			candidateCount: 0,
-			embeddingUnavailable: !queryVector,
+			embeddingUnavailable,
 			denseCount: 0,
 			finalCount: 0,
 			lexicalCount: 0,
@@ -442,26 +480,11 @@ export async function retrieveWorkspaceKnowledge(params: {
 	});
 
 	const diverse = applyDocumentDiversityCap(rerankResult.items, limit);
-	const chunks: WorkspaceKnowledgeChunk[] = diverse.map((item) => ({
-		chunkIndex: item.chunkIndex,
-		fileName: item.fileName,
-		folderId: item.folderId,
-		headingPath: item.headingPath,
-		pageEnd: item.pageEnd,
-		pageStart: item.pageStart,
-		retrieval: {
-			denseRank: item.denseRank,
-			lexicalRank: item.lexicalRank,
-			rerankScore: item.rerankScore ?? null,
-		},
-		score: item.score,
-		text: item.text,
-		uploadId: item.uploadId,
-	}));
+	const chunks = toWorkspaceKnowledgeChunks(diverse);
 
 	params.onTelemetry?.({
 		candidateCount: candidates.length,
-		embeddingUnavailable: !queryVector,
+		embeddingUnavailable,
 		denseCount,
 		finalCount: chunks.length,
 		lexicalCount,
@@ -472,6 +495,89 @@ export async function retrieveWorkspaceKnowledge(params: {
 	});
 
 	return chunks;
+}
+
+export async function retrieveWorkspaceKnowledge(
+	params: WorkspaceKnowledgeSearch
+): Promise<WorkspaceKnowledgeChunk[]> {
+	const startedAt = Date.now();
+	const organizationId = params.organizationId.trim();
+	const query = params.query.trim();
+	if (!(organizationId && query)) {
+		return [];
+	}
+
+	const database = params.database ?? db;
+	const limit = Math.min(10, Math.max(1, params.limit ?? DEFAULT_RAG_LIMIT));
+	const candidateLimit = Math.max(
+		limit,
+		Math.min(100, params.candidates ?? DEFAULT_RAG_CANDIDATES)
+	);
+	const legLimit = Math.max(40, candidateLimit);
+	const embeddingModel = params.embeddingModel ?? DEFAULT_EMBEDDING_MODEL;
+	const embeddingDimension =
+		params.embeddingDimension ?? DEFAULT_EMBEDDING_DIMENSIONS;
+
+	const [queryVector] = await embedTexts({
+		embedFn: params.embedFn,
+		embeddingDimension,
+		embeddingModel,
+		taskType: "query",
+		values: [query],
+	}).catch(() => []);
+
+	const rawRows = await findHybridCandidates(database, {
+		candidateLimit,
+		queryVector,
+		query,
+		organizationId,
+		legLimit,
+		embeddingModel,
+		embeddingDimension,
+		folderIds: params.folderIds,
+		uploadIds: params.uploadIds,
+	});
+
+	return await rankHybridCandidates(params, rawRows, {
+		limit,
+		startedAt,
+		organizationId,
+		query,
+		embeddingUnavailable: !queryVector,
+	});
+}
+
+function findSectionNeighbors(
+	database: typeof db,
+	organizationId: string,
+	uploadId: string,
+	minIndex: number,
+	maxIndex: number
+) {
+	return database
+		.select({
+			chunkIndex: knowledgeChunks.chunkIndex,
+			fileKey: uploads.fileKey,
+			headingPath: knowledgeChunks.headingPath,
+			metadata: uploads.metadata,
+			pageEnd: knowledgeChunks.pageEnd,
+			pageStart: knowledgeChunks.pageStart,
+			text: knowledgeChunks.text,
+		})
+		.from(knowledgeChunks)
+		.innerJoin(uploads, eq(uploads.id, knowledgeChunks.uploadId))
+		.where(
+			and(
+				eq(knowledgeChunks.organizationId, organizationId),
+				eq(knowledgeChunks.uploadId, uploadId),
+				gte(knowledgeChunks.chunkIndex, minIndex),
+				lte(knowledgeChunks.chunkIndex, maxIndex),
+				eq(uploads.organizationId, organizationId),
+				eq(uploads.status, "committed"),
+				isNull(uploads.deletedAt)
+			)
+		)
+		.orderBy(asc(knowledgeChunks.chunkIndex));
 }
 
 export async function readWorkspaceDocumentSection(params: {
@@ -490,30 +596,13 @@ export async function readWorkspaceDocumentSection(params: {
 	const minIndex = Math.max(0, params.chunkIndex - radius);
 	const maxIndex = params.chunkIndex + radius;
 
-	const neighbors = await database
-		.select({
-			chunkIndex: knowledgeChunks.chunkIndex,
-			fileKey: uploads.fileKey,
-			headingPath: knowledgeChunks.headingPath,
-			metadata: uploads.metadata,
-			pageEnd: knowledgeChunks.pageEnd,
-			pageStart: knowledgeChunks.pageStart,
-			text: knowledgeChunks.text,
-		})
-		.from(knowledgeChunks)
-		.innerJoin(uploads, eq(uploads.id, knowledgeChunks.uploadId))
-		.where(
-			and(
-				eq(knowledgeChunks.organizationId, organizationId),
-				eq(knowledgeChunks.uploadId, params.uploadId),
-				gte(knowledgeChunks.chunkIndex, minIndex),
-				lte(knowledgeChunks.chunkIndex, maxIndex),
-				eq(uploads.organizationId, organizationId),
-				eq(uploads.status, "committed"),
-				isNull(uploads.deletedAt)
-			)
-		)
-		.orderBy(asc(knowledgeChunks.chunkIndex));
+	const neighbors = await findSectionNeighbors(
+		database,
+		organizationId,
+		params.uploadId,
+		minIndex,
+		maxIndex
+	);
 
 	const anchor = neighbors.find(
 		(item) => item.chunkIndex === params.chunkIndex

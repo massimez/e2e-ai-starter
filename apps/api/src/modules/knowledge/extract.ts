@@ -15,7 +15,7 @@ import {
 	normalizeStorageContentType,
 	STORAGE_CONFIG,
 } from "@workspace/shared/storage";
-import { and, eq, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import { env } from "../../env";
 import { isSemanticRecallEnabled } from "../ai/runtime";
 import { getS3ObjectStream } from "../storage/s3";
@@ -117,11 +117,13 @@ async function readBoundedBytes(
 	return combined;
 }
 
-async function runUploadExtraction(params: {
+interface UploadExtractionInput {
 	documentId: string;
 	organizationId: string;
 	reason: "backfill" | "commit" | "reindex" | "retry";
-}): Promise<void> {
+}
+
+async function findExtractableUpload(params: UploadExtractionInput) {
 	const [row] = await db
 		.select({
 			bucket: uploads.bucket,
@@ -143,19 +145,17 @@ async function runUploadExtraction(params: {
 			)
 		)
 		.limit(1);
+	return row;
+}
 
-	if (!row) {
-		return;
-	}
-	const normalizedType = normalizeStorageContentType(row.contentType);
-	if (!isRagIndexableContentType(normalizedType)) {
-		return;
-	}
-
+async function claimExtraction(
+	params: UploadExtractionInput,
+	documentId: string
+) {
 	const now = new Date();
 	const lease = new Date(now.getTime() + EXTRACT_LEASE_MS);
 	const extracting = and(
-		eq(knowledgeDocuments.id, row.documentId),
+		eq(knowledgeDocuments.id, documentId),
 		eq(knowledgeDocuments.organizationId, params.organizationId),
 		eq(knowledgeDocuments.status, "extracting")
 	);
@@ -181,72 +181,97 @@ async function runUploadExtraction(params: {
 		return;
 	}
 
-	const ownsClaim = and(
-		extracting,
-		eq(knowledgeDocuments.leaseExpiresAt, lease)
-	);
+	return and(extracting, eq(knowledgeDocuments.leaseExpiresAt, lease));
+}
+
+async function extractAndQueueUpload(
+	params: UploadExtractionInput,
+	row: NonNullable<Awaited<ReturnType<typeof findExtractableUpload>>>,
+	normalizedType: ReturnType<typeof normalizeStorageContentType>,
+	ownsClaim: SQL
+) {
+	const stream = await getS3ObjectStream({
+		bucket: row.bucket,
+		fileKey: row.fileKey,
+	});
+	if (!stream) {
+		throw new Error("Object stream missing from storage");
+	}
+	const bytes = await readBoundedBytes(stream, STORAGE_CONFIG.MAX_FILE_SIZE);
+	const parsed = await parseKnowledgeDocument({
+		bytes,
+		contentType: normalizedType,
+		maxChars: RAG_CONFIG.maxDocumentChars,
+	});
+
+	const canIndex = isSemanticRecallEnabled();
+	const [saved] = await db
+		.update(knowledgeDocuments)
+		.set({
+			attempts: 0,
+			contentHash: parsed.contentHash,
+			errorCode: null,
+			errorMessage: canIndex
+				? null
+				: "Embedding provider API key is not configured.",
+			extractedText: parsed.serialized,
+			leaseExpiresAt: null,
+			pageCount: parsed.pageCount,
+			parser: parsed.parser,
+			parserVersion: parsed.parserVersion,
+			status: canIndex ? "queued" : "unavailable",
+			truncated: parsed.truncated,
+			updatedAt: new Date(),
+		})
+		.where(ownsClaim)
+		.returning({ id: knowledgeDocuments.id });
+	if (!(saved && canIndex)) {
+		return;
+	}
 
 	try {
-		const stream = await getS3ObjectStream({
-			bucket: row.bucket,
-			fileKey: row.fileKey,
+		await enqueueKnowledgeIndex({
+			documentId: row.documentId,
+			organizationId: params.organizationId,
+			reason: params.reason,
 		});
-		if (!stream) {
-			throw new Error("Object stream missing from storage");
-		}
-		const bytes = await readBoundedBytes(stream, STORAGE_CONFIG.MAX_FILE_SIZE);
-		const parsed = await parseKnowledgeDocument({
-			bytes,
-			contentType: normalizedType,
-			maxChars: RAG_CONFIG.maxDocumentChars,
+		logInfo("KnowledgeExtract", "Extracted and queued knowledge document", {
+			documentId: row.documentId,
+			organizationId: params.organizationId,
+			pageCount: parsed.pageCount,
+			truncated: parsed.truncated,
+			uploadId: row.uploadId,
 		});
+	} catch (enqueueError) {
+		// Document stays in `queued` so the sweeper retries enqueueing automatically.
+		logError("KnowledgeExtract:Enqueue", enqueueError, {
+			documentId: row.documentId,
+			organizationId: params.organizationId,
+			uploadId: row.uploadId,
+		});
+	}
+}
 
-		const canIndex = isSemanticRecallEnabled();
-		const [saved] = await db
-			.update(knowledgeDocuments)
-			.set({
-				attempts: 0,
-				contentHash: parsed.contentHash,
-				errorCode: null,
-				errorMessage: canIndex
-					? null
-					: "Embedding provider API key is not configured.",
-				extractedText: parsed.serialized,
-				leaseExpiresAt: null,
-				pageCount: parsed.pageCount,
-				parser: parsed.parser,
-				parserVersion: parsed.parserVersion,
-				status: canIndex ? "queued" : "unavailable",
-				truncated: parsed.truncated,
-				updatedAt: new Date(),
-			})
-			.where(ownsClaim)
-			.returning({ id: knowledgeDocuments.id });
-		if (!(saved && canIndex)) {
-			return;
-		}
+async function runUploadExtraction(
+	params: UploadExtractionInput
+): Promise<void> {
+	const row = await findExtractableUpload(params);
 
-		try {
-			await enqueueKnowledgeIndex({
-				documentId: row.documentId,
-				organizationId: params.organizationId,
-				reason: params.reason,
-			});
-			logInfo("KnowledgeExtract", "Extracted and queued knowledge document", {
-				documentId: row.documentId,
-				organizationId: params.organizationId,
-				pageCount: parsed.pageCount,
-				truncated: parsed.truncated,
-				uploadId: row.uploadId,
-			});
-		} catch (enqueueError) {
-			// Document stays in `queued` so the sweeper retries enqueueing automatically.
-			logError("KnowledgeExtract:Enqueue", enqueueError, {
-				documentId: row.documentId,
-				organizationId: params.organizationId,
-				uploadId: row.uploadId,
-			});
-		}
+	if (!row) {
+		return;
+	}
+	const normalizedType = normalizeStorageContentType(row.contentType);
+	if (!isRagIndexableContentType(normalizedType)) {
+		return;
+	}
+
+	const ownsClaim = await claimExtraction(params, row.documentId);
+	if (!ownsClaim) {
+		return;
+	}
+
+	try {
+		await extractAndQueueUpload(params, row, normalizedType, ownsClaim);
 	} catch (error) {
 		let errorCode: KnowledgeErrorCode = "storage_read_failed";
 		let errorMessage =

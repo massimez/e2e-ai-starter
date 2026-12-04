@@ -461,47 +461,23 @@ function RoleEditorPanel({
 	);
 }
 
-export default function RolesSettingsPage() {
-	const t = useTranslations("WorkspaceSettings.roles");
-	const tCommon = useTranslations("WorkspaceSettings.common");
-	const tResources = useTranslations(
-		"WorkspaceSettings.roles.permissions.resources"
-	);
-	const slugInputId = useId();
-	const filterInputId = useId();
-	const {
-		activeOrgId,
-		canManageRoles,
-		isLoading: orgLoading,
-	} = useCurrentOrganization();
-
-	const rolesQuery = useOrganizationRoles(activeOrgId);
-
-	const tRoleToasts = useTranslations("WorkspaceSettings.hookToasts.roles");
-	const createRoleMutation = useCreateOrganizationRole(activeOrgId, {
-		messages: {
-			errorFallback: tRoleToasts("createError"),
-			noActiveOrganization: tRoleToasts("noActiveOrganization"),
-			success: ({ name }) => tRoleToasts("createSuccess", { name }),
-		},
-	});
-	const updateRoleMutation = useUpdateOrganizationRole(activeOrgId, {
-		messages: {
-			errorFallback: tRoleToasts("updateError"),
-			noActiveOrganization: tRoleToasts("noActiveOrganization"),
-			success: ({ name }) => tRoleToasts("updateSuccess", { name }),
-		},
-	});
-	const deleteRoleMutation = useDeleteOrganizationRole(activeOrgId, {
-		messages: {
-			errorFallback: tRoleToasts("deleteError"),
-			noActiveOrganization: tRoleToasts("noActiveOrganization"),
-			success: tRoleToasts("deleteSuccess"),
-		},
-	});
-
-	const roles = rolesQuery.data ?? [];
-
+function useWorkspaceRoleEditor({
+	canManageRoles,
+	createRoleMutation,
+	deleteRoleMutation,
+	roles,
+	tResources,
+	updateRoleMutation,
+}: {
+	canManageRoles: boolean;
+	createRoleMutation: ReturnType<typeof useCreateOrganizationRole>;
+	deleteRoleMutation: ReturnType<typeof useDeleteOrganizationRole>;
+	roles: OrganizationRoleSummary[];
+	tResources: ReturnType<
+		typeof useTranslations<"WorkspaceSettings.roles.permissions.resources">
+	>;
+	updateRoleMutation: ReturnType<typeof useUpdateOrganizationRole>;
+}) {
 	const [isCreating, setIsCreating] = useState(false);
 	const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
 	const [slug, setSlug] = useState("");
@@ -615,6 +591,98 @@ export default function RolesSettingsPage() {
 		setDeleteDialogOpen(false);
 		setSelectedRoleId(roles[0]?.id ?? null);
 	};
+	return {
+		deleteDialogOpen,
+		filter,
+		filteredCatalog,
+		handleDelete,
+		handleSave,
+		handleSelectRole,
+		handleStartCreate,
+		handleTogglePermissions,
+		isCreating,
+		isDirty,
+		isEditable,
+		isSaving,
+		selectedRole,
+		selectedSet,
+		setDeleteDialogOpen,
+		setFilter,
+		setIsCreating,
+		setSlug,
+		slug,
+	};
+}
+
+export default function RolesSettingsPage() {
+	const t = useTranslations("WorkspaceSettings.roles");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const tResources = useTranslations(
+		"WorkspaceSettings.roles.permissions.resources"
+	);
+	const slugInputId = useId();
+	const filterInputId = useId();
+	const {
+		activeOrgId,
+		canManageRoles,
+		isLoading: orgLoading,
+	} = useCurrentOrganization();
+
+	const rolesQuery = useOrganizationRoles(activeOrgId);
+
+	const tRoleToasts = useTranslations("WorkspaceSettings.hookToasts.roles");
+	const createRoleMutation = useCreateOrganizationRole(activeOrgId, {
+		messages: {
+			errorFallback: tRoleToasts("createError"),
+			noActiveOrganization: tRoleToasts("noActiveOrganization"),
+			success: ({ name }) => tRoleToasts("createSuccess", { name }),
+		},
+	});
+	const updateRoleMutation = useUpdateOrganizationRole(activeOrgId, {
+		messages: {
+			errorFallback: tRoleToasts("updateError"),
+			noActiveOrganization: tRoleToasts("noActiveOrganization"),
+			success: ({ name }) => tRoleToasts("updateSuccess", { name }),
+		},
+	});
+	const deleteRoleMutation = useDeleteOrganizationRole(activeOrgId, {
+		messages: {
+			errorFallback: tRoleToasts("deleteError"),
+			noActiveOrganization: tRoleToasts("noActiveOrganization"),
+			success: tRoleToasts("deleteSuccess"),
+		},
+	});
+
+	const roles = rolesQuery.data ?? [];
+
+	const {
+		deleteDialogOpen,
+		filter,
+		filteredCatalog,
+		handleDelete,
+		handleSave,
+		handleSelectRole,
+		handleStartCreate,
+		handleTogglePermissions,
+		isCreating,
+		isDirty,
+		isEditable,
+		isSaving,
+		selectedRole,
+		selectedSet,
+		setDeleteDialogOpen,
+		setFilter,
+		setIsCreating,
+		setSlug,
+		slug,
+	} = useWorkspaceRoleEditor({
+		canManageRoles,
+		createRoleMutation,
+		deleteRoleMutation,
+		roles,
+		tResources,
+		updateRoleMutation,
+	});
 
 	if (orgLoading || rolesQuery.isPending) {
 		return (

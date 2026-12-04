@@ -48,6 +48,98 @@ function resolveNavTarget(
 	}
 }
 
+function createOtpKeyboardHandlers({
+	applyCharactersAt,
+	commitDigits,
+	digits,
+	disabled,
+	focusSlot,
+	numInputs,
+}: {
+	applyCharactersAt: (startIndex: number, rawText: string) => void;
+	commitDigits: (nextDigits: string[]) => void;
+	digits: string[];
+	disabled: boolean;
+	focusSlot: (index: number) => void;
+	numInputs: number;
+}) {
+	const handleDeleteKey = (key: string, index: number) => {
+		const nextDigits = [...digits];
+		if (nextDigits[index]) {
+			nextDigits[index] = "";
+			commitDigits(nextDigits);
+			return;
+		}
+		if (key === "Backspace" && index > 0) {
+			nextDigits[index - 1] = "";
+			commitDigits(nextDigits);
+			focusSlot(index - 1);
+		}
+	};
+
+	const handleKeyDown = (
+		event: KeyboardEvent<HTMLInputElement>,
+		index: number
+	) => {
+		if (disabled) {
+			return;
+		}
+		const navTarget = resolveNavTarget(event.key, index, numInputs);
+		if (navTarget !== null) {
+			event.preventDefault();
+			focusSlot(navTarget);
+			return;
+		}
+		if (event.key === "Backspace" || event.key === "Delete") {
+			event.preventDefault();
+			handleDeleteKey(event.key, index);
+			return;
+		}
+		if (DIGIT_REGEX.test(event.key)) {
+			event.preventDefault();
+			const nextDigits = [...digits];
+			nextDigits[index] = event.key;
+			commitDigits(nextDigits);
+			if (index < numInputs - 1) {
+				focusSlot(index + 1);
+			}
+		}
+	};
+
+	const handlePaste = (
+		event: ClipboardEvent<HTMLInputElement>,
+		index: number
+	) => {
+		if (disabled) {
+			return;
+		}
+		event.preventDefault();
+		const pasted = event.clipboardData.getData("text/plain");
+		const startAt = pasted.replace(/\s/gu, "").length >= numInputs ? 0 : index;
+		applyCharactersAt(startAt, pasted);
+	};
+	return { handleKeyDown, handlePaste };
+}
+
+function focusOtpSlot(
+	inputRefs: React.RefObject<Array<HTMLInputElement | null>>,
+	numInputs: number,
+	disabled: boolean,
+	index: number
+) {
+	if (disabled) {
+		return;
+	}
+	const clamped = Math.max(0, Math.min(numInputs - 1, index));
+	requestAnimationFrame(() => {
+		const el = inputRefs.current[clamped];
+		if (el) {
+			el.focus();
+			el.select();
+		}
+	});
+}
+
 export default function OTPInput({
 	"aria-describedby": ariaDescribedBy,
 	"aria-invalid": ariaInvalid,
@@ -79,19 +171,8 @@ export default function OTPInput({
 		return () => clearTimeout(timer);
 	}, [shouldAutoFocus, disabled]);
 
-	const focusSlot = (index: number) => {
-		if (disabled) {
-			return;
-		}
-		const clamped = Math.max(0, Math.min(numInputs - 1, index));
-		requestAnimationFrame(() => {
-			const el = inputRefs.current[clamped];
-			if (el) {
-				el.focus();
-				el.select();
-			}
-		});
-	};
+	const focusSlot = (index: number) =>
+		focusOtpSlot(inputRefs, numInputs, disabled, index);
 
 	const commitDigits = (nextDigits: string[]) => {
 		const normalized = nextDigits.slice(0, numInputs);
@@ -153,61 +234,14 @@ export default function OTPInput({
 		}
 	};
 
-	const handleDeleteKey = (key: string, index: number) => {
-		const nextDigits = [...digits];
-		if (nextDigits[index]) {
-			nextDigits[index] = "";
-			commitDigits(nextDigits);
-			return;
-		}
-		if (key === "Backspace" && index > 0) {
-			nextDigits[index - 1] = "";
-			commitDigits(nextDigits);
-			focusSlot(index - 1);
-		}
-	};
-
-	const handleKeyDown = (
-		event: KeyboardEvent<HTMLInputElement>,
-		index: number
-	) => {
-		if (disabled) {
-			return;
-		}
-		const navTarget = resolveNavTarget(event.key, index, numInputs);
-		if (navTarget !== null) {
-			event.preventDefault();
-			focusSlot(navTarget);
-			return;
-		}
-		if (event.key === "Backspace" || event.key === "Delete") {
-			event.preventDefault();
-			handleDeleteKey(event.key, index);
-			return;
-		}
-		if (DIGIT_REGEX.test(event.key)) {
-			event.preventDefault();
-			const nextDigits = [...digits];
-			nextDigits[index] = event.key;
-			commitDigits(nextDigits);
-			if (index < numInputs - 1) {
-				focusSlot(index + 1);
-			}
-		}
-	};
-
-	const handlePaste = (
-		event: ClipboardEvent<HTMLInputElement>,
-		index: number
-	) => {
-		if (disabled) {
-			return;
-		}
-		event.preventDefault();
-		const pasted = event.clipboardData.getData("text/plain");
-		const startAt = pasted.replace(/\s/gu, "").length >= numInputs ? 0 : index;
-		applyCharactersAt(startAt, pasted);
-	};
+	const { handleKeyDown, handlePaste } = createOtpKeyboardHandlers({
+		applyCharactersAt,
+		commitDigits,
+		digits,
+		disabled,
+		focusSlot,
+		numInputs,
+	});
 
 	const middleIndex = Math.floor(numInputs / 2) - 1;
 

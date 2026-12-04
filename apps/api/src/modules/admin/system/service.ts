@@ -141,93 +141,99 @@ const MONITORED_QUEUES = [
 	RETENTION_QUEUE_NAME,
 ] as const;
 
+async function readQueueDepths(
+	deps: AdminSystemDeps
+): Promise<QueueDepthSnapshot[]> {
+	if (deps.queueDriver === "inline") {
+		return MONITORED_QUEUES.map((name) => ({
+			counts: null,
+			error: null,
+			mode: "inline",
+			name,
+		}));
+	}
+	return await Promise.all(
+		MONITORED_QUEUES.map(async (name): Promise<QueueDepthSnapshot> => {
+			try {
+				const raw = await withTimeout(
+					deps.getQueueCounts(name),
+					HEALTH_TIMEOUT_MS
+				);
+				return {
+					counts: {
+						active: Number(raw.active ?? 0),
+						completed: Number(raw.completed ?? 0),
+						delayed: Number(raw.delayed ?? 0),
+						failed: Number(raw.failed ?? 0),
+						waiting: Number(raw.waiting ?? 0),
+					},
+					error: null,
+					mode: "redis",
+					name,
+				};
+			} catch (error) {
+				return {
+					counts: null,
+					error: sanitizeInfraError(
+						`AdminSystem:Queue:${name}`,
+						error,
+						"Unable to read queue counts"
+					),
+					mode: "redis",
+					name,
+				};
+			}
+		})
+	);
+}
+
+async function getSystemStatus(deps: AdminSystemDeps) {
+	const [dbCheck, redisCheck] = await Promise.all([
+		measureCheck("PostgreSQL", async () => {
+			await deps.checkDatabase();
+			return "Connected";
+		}),
+		measureCheck("Redis", async () => {
+			const pong = await deps.checkRedis();
+			if (pong !== "PONG") {
+				throw new Error(`Unexpected response: ${pong}`);
+			}
+			return "Connected (PONG)";
+		}),
+	]);
+
+	const s3Check: DependencyCheckStatus = {
+		detail: deps.s3Configured
+			? `Bucket ${deps.s3Bucket} (${deps.s3Region}${deps.s3UseIamRole ? ", IAM role" : ""})`
+			: "S3 credentials not configured",
+		latencyMs: null,
+		name: "Object Storage (S3)",
+		status: deps.s3Configured ? "healthy" : "degraded",
+	};
+
+	const queues = await readQueueDepths(deps);
+
+	const dependencies = [dbCheck, redisCheck, s3Check];
+	const overallStatus = dependencies.some((d) => d.status === "unhealthy")
+		? ("degraded" as const)
+		: ("ok" as const);
+
+	return {
+		checkedAt: new Date().toISOString(),
+		dependencies,
+		environment: env.NODE_ENV,
+		queueDriver: deps.queueDriver,
+		queues,
+		status: overallStatus,
+		uptimeSeconds: Math.floor(process.uptime()),
+	};
+}
+
 export function createAdminSystemService(
 	deps: AdminSystemDeps = defaultSystemDeps
 ) {
 	return {
-		async getSystemStatus() {
-			const [dbCheck, redisCheck] = await Promise.all([
-				measureCheck("PostgreSQL", async () => {
-					await deps.checkDatabase();
-					return "Connected";
-				}),
-				measureCheck("Redis", async () => {
-					const pong = await deps.checkRedis();
-					if (pong !== "PONG") {
-						throw new Error(`Unexpected response: ${pong}`);
-					}
-					return "Connected (PONG)";
-				}),
-			]);
-
-			const s3Check: DependencyCheckStatus = {
-				detail: deps.s3Configured
-					? `Bucket ${deps.s3Bucket} (${deps.s3Region}${deps.s3UseIamRole ? ", IAM role" : ""})`
-					: "S3 credentials not configured",
-				latencyMs: null,
-				name: "Object Storage (S3)",
-				status: deps.s3Configured ? "healthy" : "degraded",
-			};
-
-			let queues: QueueDepthSnapshot[];
-			if (deps.queueDriver === "inline") {
-				queues = MONITORED_QUEUES.map((name) => ({
-					counts: null,
-					error: null,
-					mode: "inline",
-					name,
-				}));
-			} else {
-				queues = await Promise.all(
-					MONITORED_QUEUES.map(async (name): Promise<QueueDepthSnapshot> => {
-						try {
-							const raw = await withTimeout(
-								deps.getQueueCounts(name),
-								HEALTH_TIMEOUT_MS
-							);
-							return {
-								counts: {
-									active: Number(raw.active ?? 0),
-									completed: Number(raw.completed ?? 0),
-									delayed: Number(raw.delayed ?? 0),
-									failed: Number(raw.failed ?? 0),
-									waiting: Number(raw.waiting ?? 0),
-								},
-								error: null,
-								mode: "redis",
-								name,
-							};
-						} catch (error) {
-							return {
-								counts: null,
-								error: sanitizeInfraError(
-									`AdminSystem:Queue:${name}`,
-									error,
-									"Unable to read queue counts"
-								),
-								mode: "redis",
-								name,
-							};
-						}
-					})
-				);
-			}
-
-			const dependencies = [dbCheck, redisCheck, s3Check];
-			const overallStatus = dependencies.some((d) => d.status === "unhealthy")
-				? ("degraded" as const)
-				: ("ok" as const);
-
-			return {
-				checkedAt: new Date().toISOString(),
-				dependencies,
-				environment: env.NODE_ENV,
-				queueDriver: deps.queueDriver,
-				queues,
-				status: overallStatus,
-				uptimeSeconds: Math.floor(process.uptime()),
-			};
-		},
+		getSystemStatus: getSystemStatus.bind(null, deps),
 
 		async triggerRagReindex(params?: {
 			force?: boolean;
