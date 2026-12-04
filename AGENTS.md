@@ -4,11 +4,12 @@
 
 This is a Bun workspaces monorepo using Turborepo:
 - `packages/shared`: Leaf shared package (`@workspace/shared`) with pure subpath exports (`config`, `logger`, `network`, `permissions`, `queues`, `storage`) using `"default"` export conditions for both Bun and Node tooling (`drizzle-kit`). Contains `APP_CONFIG`, Pino logger/redaction, SSRF IP checks, Better Auth RBAC `ac`/`roles`/`statements`, BullMQ queue schemas, and storage allowlists.
-- `apps/api`: Hono API service running natively on Bun (Port 3001). Hosts Better Auth endpoints (`organization` + native `dynamicAccessControl`), `hasOrgPermission` (`auth.api.hasPermission`), tenant isolation middleware (`query`, `param`, `x-organization-id`), `auditMiddleware` (`audit_log`), organization ownership transfer, private S3/R2/MinIO object storage, BullMQ/inline queue producers (`QUEUE_DRIVER=redis|inline`), Mastra AI runtime endpoints (`/api/ai/*`), and notifications. Exposes type-only RPC via `@workspace/api/hc`.
+- `packages/api-core`: Reusable SaaS backend core (`@workspace/api-core`) containing Better Auth configuration (`organization` + native `dynamicAccessControl`), `hasOrgPermission` (`auth.api.hasPermission`), tenant isolation middleware (`query`, `param`, `x-organization-id`), `auditMiddleware` (`audit_log`), core Hono app factory (`createCoreApiApp`), composable core env validation (`@workspace/api-core/env`), hook seams (`@workspace/api-core/hooks`), and platform modules (`health`, `auth`, `organization`, `storage`, `email`, `notification`, `wallet`, `billing`, `admin`). Zero dependency on `@workspace/ai-core`.
+- `apps/api`: Thin project-owned Hono API service running natively on Bun (Port 3001). Composes `createCoreApiApp()` from `@workspace/api-core`, wires AI lifecycle/RAG hooks (`registerAiCoreHooks()`), extends core env with AI/Mastra settings, mounts project/AI routes (`/api/ai/*`), and exposes type-only RPC via `@workspace/api/hc`.
 - `apps/web`: Next.js 16 App Router web application (Port 3000) with Tailwind CSS v4, React 19, `src/proxy.ts` optimistic session routing guard (`["/dashboard/:path*", "/onboarding"]`), runtime streaming `/api/[...path]` proxy (`getInternalApiUrl()`), isolated `apps/web/.env` configuration (no backend secrets), typed Hono RPC client (`client`, `parseApiResponse`), Better Auth browser client (`authClient`), React Query organization hooks in `src/lib/`, `SiteFooter`, and `/dashboard/ai` streaming chat UI using `@ai-sdk/react`.
 - `apps/worker`: Standalone BullMQ worker process (Port 3002 health probe server) processing `email` and `notification` queues (in-app, Resend/dev-preview email, Web Push via `web-push`).
 - `packages/ai-core`: Mastra AI core workspace (`@workspace/ai-core`) containing `workspace-assistant` (`AI_PROVIDERS` registry), tenant-scoped `RequestContext` tools backed by `@workspace/db`, `@mastra/pg` (`PostgresStore` + `PgVector`) isolated in `MASTRA_DB_SCHEMA` (`mastra`), `workspace-brief` workflow, and browser-safe contracts (`@workspace/ai-core/contracts`).
-- `packages/db`: Drizzle ORM schema (`schemaFilter: ["public"]`), SQL migrations (with `pgvector`), connection pool with HMR caching and graceful shutdown, relations, and seed script.
+- `packages/db`: Drizzle ORM schema (`schemaFilter: ["public"]`) split into `src/schema/core/` (starter tables), `src/schema/custom/` (project-owned tables), and `src/schema/helpers/`, plus SQL migrations (with `pgvector`), connection pool with HMR caching and graceful shutdown, and seed script.
 - `packages/ui`: Shared React components, auth modal/form flows, notification center, organization switcher, and brand icons.
 - `.agents/skills`: Specialized agent skills for architecture, security, design, and Next.js best practices.
 - `docs/specs`: Optional short design specs (`YYYY-MM-DD-<feature>-design.md`) for major or radical changes.
@@ -40,10 +41,10 @@ This is a Bun workspaces monorepo using Turborepo:
   - Keep object storage private (no SVG uploads), infer Drizzle row types via `typeof table.$inferSelect`, and populate Mastra `RequestContext` + `${organizationId}:${userId}` memory `resourceId` strictly server-side.
   - Declare every package dependency explicitly in its workspace `package.json` (`bunfig.toml` uses `linker = "isolated"`).
 - **Package Boundaries**:
-  - `apps/api` owns database persistence, Better Auth configuration, object storage access, and BullMQ job enqueueing.
+  - `packages/api-core` owns reusable SaaS persistence, Better Auth configuration, object storage, wallet/billing, admin backoffice, middleware, and BullMQ job enqueueing; `apps/api` composes `@workspace/api-core` with project-specific routes, env extensions, and AI runtime wiring.
   - `apps/web` reads only web-scoped variables from `apps/web/.env` and forwards `/api/*` via `apps/web/src/app/api/[...path]/route.ts`.
-  - Shared constants/contracts live in `@workspace/shared/{config,logger,network,permissions,queues,storage}` — never import runtime code from `@workspace/api`.
-  - `@workspace/ai-core` depends only on Mastra, AI SDK, Zod, Drizzle, and `@workspace/db` — never `@workspace/api`.
+  - Shared constants/contracts live in `@workspace/shared/{config,logger,network,permissions,queues,storage}` — never import runtime code from `@workspace/api` or `@workspace/api-core` into `apps/web`.
+  - `@workspace/ai-core` depends only on Mastra, AI SDK, Zod, Drizzle, and `@workspace/db` — never `@workspace/api` or `@workspace/api-core`.
 
 ## Architecture Decisions Rule (Major Changes Only)
 

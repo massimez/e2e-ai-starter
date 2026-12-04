@@ -49,28 +49,12 @@ A TypeScript Turborepo monorepo template powered by **Next.js 16 (App Router)**,
 ```
 e2e-ai-starter/
 ├── apps/
-│   ├── api/                        # Hono backend API (Port 3001)
-│   │   ├── src/app.ts              # App composition mounting domain routes, audit logs & CORS
-│   │   ├── src/env.ts              # Zod runtime env validation (fail-fast in production)
-│   │   ├── src/lib/
-│   │   │   ├── audit.ts            # PostgreSQL audit_log writer & sensitive read path helpers
-│   │   │   ├── auth/               # Better Auth setup, Turnstile captcha, org lifecycle
-│   │   │   ├── hc/                 # Type-only Hono RPC client exporter (`@workspace/api/hc`)
-│   │   │   ├── redis/              # Shared IORedis client, BullMQ producer & atomic rate-limit scripts
-│   │   │   ├── create-hono-app.ts  # Standard response envelopes, secure headers & CORS
-│   │   │   ├── errors.ts           # Typed AppError subclasses
-│   │   │   ├── ip.ts               # Trusted proxy matching & client IP resolution
-│   │   │   ├── storage.ts          # Safe key generation & shared storage re-exports
-│   │   │   └── tenant.ts           # Drizzle tenant query helpers (withOrg, scopedWhere)
-│   │   ├── src/middleware/         # Request ID, auth/ban, rate limit, tenant boundary, RBAC, audit
+│   ├── api/                        # Project-owned Hono backend API (Port 3001)
+│   │   ├── src/app.ts              # Composes `createCoreApiApp()` + project/AI routes & exports `AppType`
+│   │   ├── src/env.ts              # Extends `@workspace/api-core/env` with AI/Mastra env validation
+│   │   ├── src/lib/hc/             # Type-only Hono RPC client exporter (`@workspace/api/hc`)
 │   │   └── src/modules/
-│   │       ├── ai/                 # Mastra /api/ai/* chat stream, agents & tenant thread history
-│   │       ├── auth/               # Better Auth handler with per-endpoint rate limiting
-│   │       ├── email/              # Typed BullMQ (or dev inline) email producer
-│   │       ├── health/             # /api/health, /api/health/live, /api/health/ready
-│   │       ├── notification/       # In-app notifications, preferences, Web Push & BullMQ producer
-│   │       ├── organization/       # Active org lookup, profile updates, member removal & ownership transfer
-│   │       └── storage/            # Private S3/R2/MinIO presign, commit, stream/URL, quota & delete
+│   │       └── ai/                 # Mastra /api/ai/* chat stream, workflows, thread history & core hooks
 │   ├── web/                        # Next.js 16 App Router web app (Port 3000)
 │   │   ├── .env.example            # Strictly web-scoped env template (copied to apps/web/.env)
 │   │   ├── public/sw.js            # PWA service worker (Web Push and offline fallback)
@@ -85,7 +69,8 @@ e2e-ai-starter/
 │   └── worker/                     # Dedicated BullMQ worker process (Port 3002 probes)
 ├── packages/
 │   ├── ai-core/                    # Mastra agents, tools, workflows, @mastra/pg & browser contracts
-│   ├── db/                         # Drizzle ORM schemas (public), pgvector init/migrations & seed
+│   ├── api-core/                   # Reusable SaaS API core (auth, orgs, storage, billing, wallet, admin, middleware)
+│   ├── db/                         # Drizzle ORM schemas (`src/schema/{core,custom,helpers}/`), migrations & seed
 │   ├── shared/                     # Leaf shared contracts (@workspace/shared/{config,logger,network,permissions,queues,storage})
 │   └── ui/                         # Tailwind CSS v4 tokens, components, auth flows, brand icons & notifications
 ├── .github/workflows/ci.yml        # CI pipeline (check, check-types, test, build)
@@ -170,15 +155,15 @@ The Mastra workspace (`packages/ai-core`) uses Mastra's `provider/model` router 
 
 1. **Leaf Shared Contracts (`@workspace/shared/{config,logger,network,permissions,queues,storage}`)**:
    - Concrete, runtime-neutral modules in `packages/shared/src/` shared by `apps/api`, `apps/web`, `apps/worker`, and `packages/db`. Export paths use `"default"` conditions so both Bun and Node tooling (`drizzle-kit`) resolve cleanly.
-2. **Authentication, Tenant Isolation & Dynamic RBAC**:
-   - `apps/api/src/lib/auth/index.ts` configures Better Auth with Drizzle ORM (`organizationRole`), Redis `secondaryStorage`, hashed Email OTPs (`storeOTP: "hashed"`), `requireEmailVerification: true`, and `organization({ ac, roles, dynamicAccessControl: { enabled: true } })`.
+2. **Authentication, Tenant Isolation & Dynamic RBAC (`packages/api-core`)**:
+   - `packages/api-core/src/lib/auth/index.ts` configures Better Auth with Drizzle ORM (`organizationRole`), Redis `secondaryStorage`, hashed Email OTPs (`storeOTP: "hashed"`), `requireEmailVerification: true`, and `organization({ ac, roles, dynamicAccessControl: { enabled: true } })`.
    - `createTenantBoundaryMiddleware` enforces strict active-organization matching across route params, query strings, and `x-organization-id` headers.
    - `hasOrgPermission` delegates permission checks to `auth.api.hasPermission(...)` with per-request caching on Hono context.
    - `POST /api/organizations/transfer-ownership` transfers ownership atomically from `owner` to an active `admin`.
-3. **Private Multi-Tenant Storage (`apps/api/src/modules/storage/`)**:
+3. **Private Multi-Tenant Storage (`packages/api-core/src/modules/storage/`)**:
    - Uses S3/R2/MinIO presigned PUT uploads, `HeadObject` size/MIME verification on commit, row-locked per-organization storage quotas, and private file streaming / short-lived signed downloads.
    - Buckets remain private by default; SVG uploads (`image/svg+xml`) are rejected to prevent stored XSS.
-4. **Multi-Channel Notifications (`apps/api/src/modules/notification/` & `apps/worker`)**:
+4. **Multi-Channel Notifications (`packages/api-core/src/modules/notification/` & `apps/worker`)**:
    - Supports in-app, Resend HTML email (with console preview in `NODE_ENV=development` when `RESEND_API_KEY` is unset), and Web Push via `web-push` (`apps/web/public/sw.js`). Set `QUEUE_DRIVER="inline"` in local dev to skip Redis email queueing if running without `apps/worker`.
 5. **Web Routing & Next.js Proxy (`apps/web`)**:
    - `apps/web/src/proxy.ts` performs optimistic session cookie checks for `["/dashboard/:path*", "/onboarding"]`; Server Components verify sessions via `getServerSession()`.
