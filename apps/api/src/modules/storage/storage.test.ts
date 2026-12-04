@@ -2,8 +2,8 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { S3Client } from "@aws-sdk/client-s3";
 import { db } from "@workspace/db";
 import { STORAGE_CONFIG } from "@workspace/shared/storage";
-import { env } from "../src/env";
-import { generateStorageKey, sanitizeFileName } from "../src/lib/storage";
+import { env } from "../../env";
+import { generateStorageKey, sanitizeFileName } from "../../lib/storage";
 import {
 	commitUploadsSchema,
 	deleteUploadBodySchema,
@@ -11,7 +11,7 @@ import {
 	updateStorageFolderSchema,
 	updateUploadSchema,
 	uploadIdParamSchema,
-} from "../src/modules/storage/schema";
+} from "./schema";
 import {
 	commitUploads,
 	deleteStorageFolder,
@@ -21,7 +21,7 @@ import {
 	presignUpload,
 	updateStorageFolder,
 	updateUpload,
-} from "../src/modules/storage/service";
+} from "./service";
 
 function createQueryChain<T>(result: T) {
 	const chain = {

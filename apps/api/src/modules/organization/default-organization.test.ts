@@ -3,8 +3,8 @@ import { ac, roles } from "@workspace/shared/permissions";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { organization } from "better-auth/plugins";
-import { auth } from "../src/lib/auth";
-import { createOrganizationLifecycleHooks } from "../src/lib/auth/organization-lifecycle";
+import { auth } from "../../lib/auth";
+import { createOrganizationLifecycleHooks } from "../../lib/auth/organization-lifecycle";
 import {
 	type DefaultOrganizationStore,
 	enforceActiveOnOrganizationCreateBody,
@@ -12,7 +12,7 @@ import {
 	persistDefaultOrganizationOnCreate,
 	resolveSessionOrganizationOnConnect,
 	syncDefaultOrganizationOnSessionActivation,
-} from "../src/modules/organization/default-organization";
+} from "./default-organization";
 
 interface MemoryUserRecord {
 	createdAt?: Date;

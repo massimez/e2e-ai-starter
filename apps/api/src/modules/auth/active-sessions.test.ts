@@ -2,10 +2,10 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { Hono } from "hono";
-import { auth } from "../src/lib/auth";
-import { redis } from "../src/lib/redis/client";
-import { authRoutes } from "../src/modules/auth/route";
-import * as defaults from "../src/modules/organization/default-organization";
+import { auth } from "../../lib/auth";
+import { redis } from "../../lib/redis/client";
+import * as defaults from "../organization/default-organization";
+import { authRoutes } from "./route";
 
 afterEach(() => mock.restore());
 

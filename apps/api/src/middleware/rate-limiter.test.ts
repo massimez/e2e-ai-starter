@@ -8,13 +8,9 @@ import {
 	test,
 } from "bun:test";
 import { Hono } from "hono";
-import type { AppEnv } from "../src/lib/create-hono-app";
-import { redis } from "../src/lib/redis/client";
-import { checkRateLimit } from "../src/lib/redis/rate-limit";
-import {
-	rateLimiter,
-	resetMemoryRateLimiter,
-} from "../src/middleware/rate-limiter";
+import type { AppEnv } from "../lib/create-hono-app";
+import { redis } from "../lib/redis/client";
+import { rateLimiter, resetMemoryRateLimiter } from "./rate-limiter";
 
 function createRateLimitedApp(
 	maxRequests = 3,
@@ -36,35 +32,13 @@ function createRateLimitedApp(
 		.get(path, (c) => c.json({ ok: true }));
 }
 
-describe("rate limiter middleware and redis script", () => {
+describe("rate limiter middleware", () => {
 	beforeEach(() => {
 		resetMemoryRateLimiter();
 	});
 
 	afterEach(() => {
 		mock.restore();
-	});
-
-	test("checkRateLimit evaluates Redis response when Redis is healthy", async () => {
-		const evalSpy = spyOn(redis, "eval").mockResolvedValueOnce([1, 60]);
-
-		const allowed = await checkRateLimit("ip:127.0.0.1", "GET:/ping", 5, 60);
-		expect(evalSpy).toHaveBeenCalledTimes(1);
-		expect(allowed.success).toBe(true);
-		expect(allowed.remaining).toBe(4);
-
-		evalSpy.mockResolvedValueOnce([6, 45]);
-		const blocked = await checkRateLimit("ip:127.0.0.1", "GET:/ping", 5, 60);
-		expect(blocked.success).toBe(false);
-		expect(blocked.remaining).toBe(0);
-	});
-
-	test("checkRateLimit throws when Redis returns malformed tuple", async () => {
-		spyOn(redis, "eval").mockResolvedValueOnce("unexpected" as never);
-
-		await expect(
-			checkRateLimit("ip:127.0.0.1", "GET:/ping", 5, 60)
-		).rejects.toThrow("Redis rate limit Lua script returned invalid response");
 	});
 
 	test("attaches rate limit headers on fallback when Redis is unavailable", async () => {

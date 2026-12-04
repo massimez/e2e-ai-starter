@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { healthRoutes } from "../src/modules/health/route";
+import { healthRoutes } from "./route";
 
 function createHealthApp() {
 	return new Hono().route("/health", healthRoutes);

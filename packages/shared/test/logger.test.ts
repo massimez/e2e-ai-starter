@@ -5,12 +5,6 @@ import {
 	redactRequestLog,
 	sanitizeRequestPath,
 } from "@workspace/shared/logger";
-import { Hono } from "hono";
-import { parseApiEnv } from "../src/env";
-import type { AppEnv } from "../src/lib/create-hono-app";
-import { AppError, AuthError } from "../src/lib/errors";
-import { httpLoggerMiddleware } from "../src/middleware/http-logger";
-import { requestIdMiddleware } from "../src/middleware/request-id";
 
 const PRETTY_LOG_REGEX =
 	/^\[\d{2}:\d{2}:\d{2}\.\d{3}\] INFO: \[WorkerService\] Workers registered \{"concurrency":5,"queues":\["email-queue","notification-queue"\]\}$/u;
@@ -248,107 +242,5 @@ describe("structured logger formatting and levels", () => {
 		logger.logError("Test", new Error("boom"));
 
 		expect(entries.map((entry) => entry.level)).toEqual(["warn", "error"]);
-	});
-});
-
-describe("httpLoggerMiddleware", () => {
-	test("logs one completion entry with accurate status codes including handled 4xx AppErrors", async () => {
-		const { entries, sink } = createBufferedSink();
-		const testLogger = createLogger({
-			colors: false,
-			format: "json",
-			level: "info",
-			service: "api",
-			sink,
-		});
-
-		const app = new Hono<AppEnv>()
-			.use(requestIdMiddleware())
-			.use(httpLoggerMiddleware({ logger: testLogger }))
-			.get("/api/auth/get-session", (c) => c.json({ ok: true }))
-			.get("/api/auth/organization/get-full-organization", () => {
-				throw new AuthError("Unauthorized");
-			})
-			.get("/api/boom", () => {
-				throw new AppError("Database failed", 500);
-			})
-			.onError((err, c) => {
-				const status = err instanceof AppError ? err.statusCode : 500;
-				return c.json({ error: err.message }, status as 401 | 500);
-			});
-
-		const okRes = await app.request("/api/auth/get-session", {
-			headers: { "x-request-id": "req-ok-1" },
-		});
-		expect(okRes.status).toBe(200);
-
-		const unauthRes = await app.request(
-			"/api/auth/organization/get-full-organization?token=secret_123",
-			{ headers: { "x-request-id": "req-auth-401" } }
-		);
-		expect(unauthRes.status).toBe(401);
-
-		const errRes = await app.request("/api/boom", {
-			headers: { "x-request-id": "req-boom-500" },
-		});
-		expect(errRes.status).toBe(500);
-
-		expect(entries).toHaveLength(3);
-
-		const log1 = JSON.parse(entries[0]?.line ?? "{}") as Record<
-			string,
-			unknown
-		>;
-		expect(log1.level).toBe("info");
-		expect(log1.path).toBe("/api/auth/get-session");
-		expect(log1.status).toBe(200);
-		expect(log1.requestId).toBe("req-ok-1");
-
-		const log2 = JSON.parse(entries[1]?.line ?? "{}") as Record<
-			string,
-			unknown
-		>;
-		expect(log2.level).toBe("warn");
-		expect(log2.path).toBe(
-			"/api/auth/organization/get-full-organization?token=[REDACTED]"
-		);
-		expect(log2.status).toBe(401);
-		expect(log2.requestId).toBe("req-auth-401");
-
-		const log3 = JSON.parse(entries[2]?.line ?? "{}") as Record<
-			string,
-			unknown
-		>;
-		expect(log3.level).toBe("error");
-		expect(log3.path).toBe("/api/boom");
-		expect(log3.status).toBe(500);
-		expect(log3.requestId).toBe("req-boom-500");
-	});
-});
-
-describe("logger environment configuration", () => {
-	test("validates LOG_LEVEL and LOG_FORMAT in parseApiEnv", () => {
-		const valid = parseApiEnv({
-			LOG_FORMAT: "JSON",
-			LOG_LEVEL: "DEBUG",
-			NODE_ENV: "development",
-		});
-		expect(valid.LOG_FORMAT).toBe("json");
-		expect(valid.LOG_LEVEL).toBe("debug");
-
-		const blank = parseApiEnv({
-			LOG_FORMAT: "",
-			LOG_LEVEL: "",
-			NODE_ENV: "development",
-		});
-		expect(blank.LOG_FORMAT).toBeUndefined();
-		expect(blank.LOG_LEVEL).toBeUndefined();
-
-		expect(() =>
-			parseApiEnv({
-				LOG_LEVEL: "verbose",
-				NODE_ENV: "development",
-			})
-		).toThrow("Invalid API environment variables");
 	});
 });

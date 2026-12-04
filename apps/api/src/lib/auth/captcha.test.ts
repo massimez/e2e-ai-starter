@@ -5,7 +5,7 @@ import { emailOTP } from "better-auth/plugins";
 import {
 	CAPTCHA_PROTECTED_ENDPOINTS,
 	createAuthCaptchaPlugin,
-} from "../src/lib/auth/captcha";
+} from "./captcha";
 
 interface SiteVerifyPayload {
 	remoteip?: string;
