@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { db } from "@workspace/db";
 import { STORAGE_CONFIG } from "@workspace/shared/storage";
 import { env } from "../../env";
@@ -7,7 +7,9 @@ import { createApp } from "../../lib/create-hono-app";
 import { AppError } from "../../lib/errors";
 import { registerKnowledgeIndexer } from "../../lib/hooks";
 import { generateStorageKey, sanitizeFileName } from "../../lib/storage";
+import { runObjectDeletionSweep } from "./object-deletion";
 import { drizzleStorageRepository } from "./repository";
+import * as s3Module from "./s3";
 import {
 	commitUploadsSchema,
 	deleteUploadBodySchema,
@@ -624,5 +626,91 @@ describe("storage service controls and route guards", () => {
 		expect(updated.folderId).toBe(targetFolderId);
 		expect(updated.metadata).toEqual({ originalName: "new-report.pdf" });
 		expect(updated.fileUrl).toBe(`/api/storage/files/${uploadId}`);
+	});
+
+	test("runObjectDeletionSweep skips when S3 is unconfigured", async () => {
+		spyOn(s3Module, "hasConfiguredS3Credentials").mockReturnValueOnce(false);
+		const skipped = await runObjectDeletionSweep();
+		expect(skipped).toMatchObject({
+			deletedCount: 0,
+			failedCount: 0,
+			processedCount: 0,
+			skippedReason: "s3_unconfigured",
+		});
+	});
+
+	test("runObjectDeletionSweep continues after a full batch fails", async () => {
+		spyOn(s3Module, "hasConfiguredS3Credentials").mockReturnValue(true);
+		spyOn(s3Module, "deleteS3Object").mockImplementation(({ fileKey }) =>
+			fileKey === "org_1/orphan.pdf"
+				? Promise.resolve()
+				: Promise.reject(new Error("S3 access denied"))
+		);
+		const dueAt = new Date();
+		const claim = spyOn(db, "transaction")
+			.mockResolvedValue([])
+			.mockResolvedValueOnce(
+				Array.from({ length: 25 }, (_, index) => ({
+					bucket: "uploads",
+					dueAt,
+					fileKey: `org_1/denied-${index}.pdf`,
+					uploadId: `upload_denied_${index}`,
+				}))
+			)
+			.mockResolvedValueOnce([
+				{
+					bucket: "uploads",
+					dueAt,
+					fileKey: "org_1/orphan.pdf",
+					uploadId: "upload_orphan_1",
+				},
+			]);
+		const deleteWhere = mock(async () => []);
+		spyOn(db, "delete").mockImplementation((() => ({
+			where: deleteWhere,
+		})) as never);
+
+		const drained = await runObjectDeletionSweep({ drainAll: true });
+		expect(drained).toMatchObject({
+			deletedCount: 1,
+			failedCount: 25,
+			processedCount: 26,
+		});
+		expect(claim).toHaveBeenCalledTimes(2);
+		expect(deleteWhere).toHaveBeenCalledTimes(1);
+	});
+
+	test("runObjectDeletionSweep applies a deadline and leaves aborted deletes queued", async () => {
+		spyOn(s3Module, "hasConfiguredS3Credentials").mockReturnValue(true);
+		const abortSignal = AbortSignal.abort();
+		const deadline = spyOn(AbortSignal, "timeout").mockReturnValue(abortSignal);
+		const send = spyOn(S3Client.prototype, "send").mockImplementation(() =>
+			Promise.reject(abortSignal.reason)
+		);
+		spyOn(db, "transaction").mockImplementationOnce((async () => [
+			{
+				bucket: "uploads",
+				dueAt: new Date(),
+				fileKey: "org_1/still-orphaned.pdf",
+				uploadId: "upload_orphan_2",
+			},
+		]) as never);
+		const deleteWhere = mock(async () => []);
+		spyOn(db, "delete").mockImplementation((() => ({
+			where: deleteWhere,
+		})) as never);
+
+		const failed = await runObjectDeletionSweep();
+
+		expect(deadline).toHaveBeenCalledWith(10_000);
+		expect(send).toHaveBeenCalledWith(expect.any(DeleteObjectCommand), {
+			abortSignal,
+		});
+		expect(failed).toMatchObject({
+			deletedCount: 0,
+			failedCount: 1,
+			processedCount: 1,
+		});
+		expect(deleteWhere).not.toHaveBeenCalled();
 	});
 });

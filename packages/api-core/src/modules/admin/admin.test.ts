@@ -8,7 +8,10 @@ import {
 	NotFoundError,
 	ValidationError,
 } from "../../lib/errors";
-import { createAccessAuditMiddleware } from "../../middleware/audit";
+import {
+	createAccessAuditMiddleware,
+	drainAuditLogs,
+} from "../../middleware/audit";
 import { isActiveUserBan } from "../../middleware/auth";
 import { authRoutes } from "../auth/route";
 import { walletService } from "../wallet/service";
@@ -29,6 +32,7 @@ import { createAdminOverviewService } from "./overview/service";
 import { adminRoutes } from "./route";
 import {
 	type AdminSystemDeps,
+	adminSystemService,
 	createAdminSystemService,
 } from "./system/service";
 import {
@@ -209,6 +213,7 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 			{ method: "GET", path: "/api/admin/billing/orders" },
 			{ method: "GET", path: "/api/admin/system" },
 			{ method: "POST", path: "/api/admin/system/retention/run" },
+			{ method: "POST", path: "/api/admin/system/storage-cleanup" },
 		];
 
 		const responses = await Promise.all(
@@ -219,6 +224,46 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 		for (const res of responses) {
 			expect(res.status).toBe(401);
 		}
+	});
+
+	test("runs storage cleanup for platform admins and records a global audit event", async () => {
+		const summary = {
+			deletedCount: 1,
+			failedCount: 1,
+			processedCount: 2,
+			ranAt: "2026-12-05T12:00:00.000Z",
+		};
+		spyOn(adminSystemService, "triggerStorageCleanup").mockResolvedValue(
+			summary
+		);
+		spyOn(auth.api, "getSession").mockResolvedValue({
+			session: {
+				activeOrganizationId: "org_admin",
+				id: "sess_admin",
+				userId: "usr_admin",
+			},
+			user: { id: "usr_admin", role: "admin" },
+		} as unknown as Awaited<ReturnType<typeof auth.api.getSession>>);
+		const writeAuditLog = mock(async (_record: AuditLogRecord) => undefined);
+		const app = createApp()
+			.use("/api/admin/*", createAccessAuditMiddleware({ writeAuditLog }))
+			.route("/api/admin", adminRoutes);
+
+		const response = await app.request("/api/admin/system/storage-cleanup", {
+			method: "POST",
+		});
+		await drainAuditLogs();
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ data: summary, success: true });
+		expect(writeAuditLog).toHaveBeenCalledWith(
+			expect.objectContaining({
+				action: "admin.system.storage_cleanup",
+				details: expect.objectContaining({ ...summary, skippedReason: null }),
+				organizationId: null,
+				userId: "usr_admin",
+			})
+		);
 	});
 
 	test("blocks direct Better Auth /api/auth/admin/* bypass endpoints while preserving guarded impersonation", async () => {
@@ -772,7 +817,7 @@ describe("admin organizations service", () => {
 });
 
 describe("admin system service", () => {
-	test("reports dependency health, queue depths, and manual retention sweep rules", async () => {
+	test("reports dependency health, queue depths, and manual maintenance sweep rules", async () => {
 		let enqueuedManual = false;
 		const redisDeps: AdminSystemDeps = {
 			checkDatabase: () => Promise.resolve(),
@@ -791,6 +836,13 @@ describe("admin system service", () => {
 					waiting: 2,
 				}),
 			queueDriver: "redis",
+			runObjectDeletionSweep: () =>
+				Promise.resolve({
+					deletedCount: 2,
+					failedCount: 1,
+					processedCount: 3,
+					ranAt: "2026-12-05T12:00:00.000Z",
+				}),
 			s3Bucket: "starter-bucket",
 			s3Configured: true,
 			s3Region: "us-east-1",
@@ -808,6 +860,14 @@ describe("admin system service", () => {
 		expect(enqueuedManual).toBe(true);
 		expect(sweep.jobId).toBe("job_42");
 		expect(sweep.triggeredBy).toBe("manual");
+
+		const cleanup = await service.triggerStorageCleanup();
+		expect(cleanup).toEqual({
+			deletedCount: 2,
+			failedCount: 1,
+			processedCount: 3,
+			ranAt: "2026-12-05T12:00:00.000Z",
+		});
 
 		const inlineService = createAdminSystemService({
 			...redisDeps,
