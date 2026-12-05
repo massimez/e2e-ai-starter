@@ -151,6 +151,7 @@ export async function getS3ObjectStream(params: {
 }
 
 export async function deleteS3Object(params: {
+	abortSignal?: AbortSignal;
 	bucket: string;
 	fileKey: string;
 }): Promise<void> {
@@ -158,6 +159,7 @@ export async function deleteS3Object(params: {
 		new DeleteObjectCommand({
 			Bucket: params.bucket,
 			Key: params.fileKey,
-		})
+		}),
+		{ abortSignal: params.abortSignal }
 	);
 }

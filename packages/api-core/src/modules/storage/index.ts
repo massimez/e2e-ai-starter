@@ -1,4 +1,8 @@
-export { runObjectDeletionSweep } from "./object-deletion";
+export {
+	type ObjectDeletionSweepOptions,
+	type ObjectDeletionSweepSummary,
+	runObjectDeletionSweep,
+} from "./object-deletion";
 export {
 	drizzleStorageRepository,
 	indexableUploadContentType,

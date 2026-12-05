@@ -22,6 +22,7 @@ const SWEEPER_ADVISORY_LOCK_KEY = 7_421_903;
 
 let bootTimer: ReturnType<typeof setTimeout> | null = null;
 let intervalTimer: ReturnType<typeof setInterval> | null = null;
+let objectDeletionSweepInFlight = false;
 
 type KnowledgeSweepTransaction = Parameters<
 	Parameters<typeof db.transaction>[0]
@@ -251,15 +252,36 @@ export async function runKnowledgeSweep(): Promise<{
 	};
 }
 
+async function sweepObjectDeletions(): Promise<void> {
+	if (objectDeletionSweepInFlight) {
+		return;
+	}
+	objectDeletionSweepInFlight = true;
+	try {
+		const summary = await runObjectDeletionSweep({ drainAll: true });
+		if (summary.processedCount > 0) {
+			logInfo(
+				"StorageDeletionSweep",
+				"Completed storage object deletion sweep",
+				{
+					...summary,
+				}
+			);
+		}
+	} catch (error) {
+		logError("StorageDeletionSweep", error);
+	} finally {
+		objectDeletionSweepInFlight = false;
+	}
+}
+
 export function startKnowledgeSweeper(): void {
 	if (env.NODE_ENV === "test") {
 		return;
 	}
 
 	const trigger = () => {
-		void runObjectDeletionSweep().catch((error: unknown) => {
-			logError("StorageDeletionSweep", error);
-		});
+		void sweepObjectDeletions();
 		void runKnowledgeSweep().catch((error) => {
 			logError("KnowledgeSweeper", error);
 		});
