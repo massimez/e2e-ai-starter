@@ -12,6 +12,10 @@ import {
 	redisConnection,
 } from "./lib/redis";
 import {
+	type RegisteredCustomWorker,
+	registerCustomWorkers,
+} from "./processors/custom";
+import {
 	EMAIL_QUEUE_NAME,
 	type EmailJobData,
 	processEmailJob,
@@ -69,6 +73,7 @@ const activeWorkers = {
 		),
 	},
 };
+const customWorkers: RegisteredCustomWorker[] = registerCustomWorkers();
 const retentionQueue = new Queue<RetentionJobData>(RETENTION_QUEUE_NAME, {
 	connection: redisConnection,
 	defaultJobOptions: {
@@ -109,7 +114,10 @@ function attachWorkerListeners(label: string, worker: Worker): void {
 	});
 }
 
-for (const { label, worker } of Object.values(activeWorkers)) {
+for (const { label, worker } of [
+	...Object.values(activeWorkers),
+	...customWorkers,
+]) {
 	attachWorkerListeners(label, worker);
 }
 
@@ -134,7 +142,10 @@ void retentionQueue
 	});
 
 logInfo("WorkerService", "Workers registered", {
-	queues: Object.values(activeWorkers).map(({ worker }) => worker.name),
+	queues: [
+		...Object.values(activeWorkers).map(({ worker }) => worker.name),
+		...customWorkers.map(({ worker }) => worker.name),
+	],
 });
 
 let isShuttingDown = false;
@@ -145,6 +156,13 @@ function handleWorkerLivenessRequest(): Response {
 	for (const [key, { worker }] of Object.entries(activeWorkers)) {
 		const running = worker.isRunning();
 		workers[key] = running;
+		if (!running) {
+			workersHealthy = false;
+		}
+	}
+	for (const { label, worker } of customWorkers) {
+		const running = worker.isRunning();
+		workers[label] = running;
 		if (!running) {
 			workersHealthy = false;
 		}
@@ -257,6 +275,7 @@ async function shutdown(signal: string): Promise<void> {
 		const workerResults = await Promise.allSettled([
 			...Object.values(activeWorkers).map(({ worker }) => worker.close()),
 			retentionQueue.close(),
+			...customWorkers.map(({ worker }) => worker.close()),
 		]);
 		for (const result of workerResults) {
 			if (result.status === "rejected") {

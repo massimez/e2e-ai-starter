@@ -3,6 +3,11 @@ import {
 	adminAc,
 	defaultStatements,
 } from "better-auth/plugins/organization/access";
+import {
+	customPermissionMatrix,
+	customRoleStatements,
+	customStatements,
+} from "./permissions-custom";
 
 /**
  * Single source of truth for **tenant / organization** RBAC statements and roles.
@@ -20,6 +25,7 @@ export const statements = {
 	notification: ["read", "manage"],
 	setting: ["read", "update"],
 	storage: ["create", "read", "update", "delete"],
+	...customStatements,
 } as const;
 
 export const ac = createAccessControl(statements);
@@ -34,18 +40,21 @@ export const roles = {
 		notification: ["read", "manage"],
 		setting: ["read", "update"],
 		storage: ["create", "read", "update", "delete"],
+		...customRoleStatements.admin,
 	}),
 	member: ac.newRole({
 		ai: ["read", "execute"],
 		notification: ["read"],
 		setting: ["read"],
 		storage: ["create", "read", "update"],
+		...customRoleStatements.member,
 	}),
 	viewer: ac.newRole({
 		ai: ["read"],
 		notification: ["read"],
 		setting: ["read"],
 		storage: ["read"],
+		...customRoleStatements.viewer,
 	}),
 } as const;
 
@@ -216,6 +225,7 @@ export const PERMISSION_MATRIX: readonly PermissionMatrixEntry[] = [
 		"billing",
 		"manage"
 	),
+	...customPermissionMatrix,
 ];
 
 export const PLATFORM_ADMIN_ROLE = "admin" as const;

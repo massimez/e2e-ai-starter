@@ -15,6 +15,7 @@ import {
 	organizationStorageLimits,
 	user,
 } from "./schema";
+import { seedCustomData } from "./seed-custom";
 
 const BETTER_AUTH_SCRYPT_CONFIG = {
 	N: 16_384,
@@ -289,6 +290,9 @@ async function seed() {
 			? await hashBetterAuthPassword(demoPassword)
 			: undefined;
 		await seedDemoData(demoPasswordHash);
+		await db.transaction(async (tx) => {
+			await seedCustomData(tx);
+		});
 
 		console.log(
 			demoPassword

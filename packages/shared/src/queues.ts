@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { localeSchema } from "./locales";
+import { CUSTOM_NOTIFICATION_CATEGORIES } from "./queues-custom";
+
+export * from "./queues-custom";
 
 export const EMAIL_QUEUE_NAME = "email-queue";
 export const KNOWLEDGE_INDEX_QUEUE_NAME = "knowledge-index-queue";
@@ -26,6 +29,7 @@ export const NOTIFICATION_CATEGORIES = [
 	"team",
 	"project",
 	"billing",
+	...CUSTOM_NOTIFICATION_CATEGORIES,
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];

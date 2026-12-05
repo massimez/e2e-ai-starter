@@ -19,6 +19,7 @@ import {
 	tenantAiContextSchema,
 } from "./contracts";
 import { createWorkspaceAssistantAgent } from "./mastra/agents/assistant-agent";
+import { createCustomMastraRegistrations } from "./mastra/custom";
 import { createWorkspaceMemoryOptions } from "./mastra/memory/working-memory";
 import { RAG_CONFIG } from "./mastra/rag/config";
 import type { RagReranker } from "./mastra/rag/rerank";
@@ -306,8 +307,14 @@ export function createMastraRuntime(
 		memory,
 		model,
 	});
+	const customRegistrations = createCustomMastraRegistrations({
+		appName: config.appName,
+		memory,
+		model,
+	});
 	const agents: Record<string, Agent> = {
 		[DEFAULT_AI_AGENT_ID]: workspaceAssistant,
+		...customRegistrations.agents,
 	};
 
 	const observability = createObservability(
@@ -326,10 +333,12 @@ export function createMastraRuntime(
 			workspaceFilesTool,
 			workspaceKnowledgeTool: knowledgeTool,
 			workspaceMembersTool,
+			...customRegistrations.tools,
 		},
 		...(vector ? { vectors: { pgVector: vector } } : {}),
 		workflows: {
 			workspaceBriefWorkflow,
+			...customRegistrations.workflows,
 		},
 	});
 	const close = createRuntimeCloseHandler({
