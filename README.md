@@ -70,6 +70,7 @@ Example guard hook output when an agent tries to read secrets or cross a workspa
    Running `bun run setup` updates [package.json](package.json), [packages/shared/src/brand.ts](packages/shared/src/brand.ts) (`BRAND_CONFIG`, re-exported as `APP_CONFIG` from [packages/shared/src/config.ts](packages/shared/src/config.ts)), [apps/web/src/app/icon.svg](apps/web/src/app/icon.svg), [apps/web/public/sw.js](apps/web/public/sw.js), and generates root `.env` (from `.env.example`) plus standalone [apps/web/.env](apps/web/.env) (from `apps/web/.env.example`) when missing (`--force-env` overwrites both).
 3. [docker-compose.yml](docker-compose.yml) scopes container names per Compose project directory automatically, preventing collisions when running multiple cloned projects on one machine.
 4. For advanced rebranding, edit `BRAND_CONFIG` in [packages/shared/src/brand.ts](packages/shared/src/brand.ts) and replace [apps/web/src/app/icon.svg](apps/web/src/app/icon.svg), [apps/web/src/app/favicon.ico](apps/web/src/app/favicon.ico), and [apps/web/src/components/brand-mark.tsx](apps/web/src/components/brand-mark.tsx). Set `BRAND_CONFIG.repositoryUrl` to show a repository link in the footer.
+5. Replace this `README.md` with your project's own documentation; upstream starter-kit docs and ADRs are isolated under [docs/starter/](docs/starter/README.md).
 
 ### Syncing Updates from the Template
 

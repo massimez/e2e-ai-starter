@@ -13,9 +13,10 @@ This is a Bun workspaces monorepo using Turborepo:
 - `packages/ui`: Shared React components, auth modal/form flows, notification center, organization switcher, and brand icons.
 - `.agents/rules`: Path-scoped workspace rules (symlinked into `.claude/rules`) for `apps/api`, `apps/web`, `packages/ai-core`, `packages/db`, and `packages/shared`.
 - `.agents/skills`: Specialized agent skills for architecture, security, design, and Next.js best practices.
+- `docs/starter`: Upstream starter-kit documentation (starter ADRs in `docs/starter/DECISIONS.md`, starter specs, compliance baseline, and starter `TODO.md`), kept separate from child-project docs.
 - `docs/solutions`: Seeded troubleshooting notes and known gotchas (`docs/solutions/README.md`) — check before debugging recurring stack issues.
-- `docs/specs`: Optional short design specs (`YYYY-MM-DD-<feature>-design.md`) for major or radical changes.
-- `docs/DECISIONS.md`: Lightweight log of major architectural changes and replaced core tools (`D1`, `D2`, ...).
+- `docs/specs`: Optional short design specs (`YYYY-MM-DD-<feature>-design.md`) for major or radical project changes.
+- `docs/DECISIONS.md`: Lightweight log of project-specific major architectural changes and replaced core tools (`P1`, `P2`, ...).
 
 ## Build, Test, and Development Commands
 
@@ -55,4 +56,8 @@ This is a Bun workspaces monorepo using Turborepo:
 
 ## Architecture Decisions Rule (Major Changes Only)
 
-Skip `docs/DECISIONS.md` for routine features, UI edits, and normal bug fixes. Append a short `### D<n>. ...` entry to `docs/DECISIONS.md` **only** for major architectural pivots, replaced core tools/abstractions, non-obvious "do not undo" constraints, or major AI eval baselines — with **Context**, **Decision**, and **Why** citing exact file paths and symbol names.
+Skip `docs/DECISIONS.md` (and `docs/starter/DECISIONS.md` when maintaining the starter) for routine features, UI edits, and normal bug fixes. Append a short entry **only** for major architectural pivots, replaced core tools/abstractions, non-obvious "do not undo" constraints, or major AI eval baselines — with **Context**, **Decision**, and **Why** citing exact file paths and symbol names.
+
+## Project-Specific Guidelines
+
+Keep child-project rules and domain-specific agent instructions in `docs/AGENTS.md` rather than editing this file directly.

@@ -25,7 +25,7 @@ Instead, report vulnerabilities privately through GitHub Security Advisories (or
 
 ## Built-In Security Controls
 
-This starter kit implements defense-in-depth technical controls aligned with **ISO/IEC 27001:2022 Annex A** (see [docs/compliance/DATA-LIFECYCLE.md](docs/compliance/DATA-LIFECYCLE.md)):
+This starter kit implements defense-in-depth technical controls aligned with **ISO/IEC 27001:2022 Annex A** (see [docs/starter/compliance/DATA-LIFECYCLE.md](docs/starter/compliance/DATA-LIFECYCLE.md)):
 
 - **Authentication & Access Control**: Better Auth with hashed Email OTPs, TOTP Multi-Factor Authentication (`twoFactor` plugin + single-use backup codes), configurable session lifetimes (`SESSION_EXPIRES_IN_SECONDS`, `SESSION_UPDATE_AGE_SECONDS`), active session listing & revocation, and dynamic organization RBAC (`hasOrgPermission`).
 - **Tenant Isolation & Platform Backoffice Boundary**: Strict 3-scope separation between personal account (`/settings/account/*`), tenant workspaces (`tenantBoundaryMiddleware` + `hasOrgPermission` + `${organizationId}:${userId}` Mastra AI memory isolation), and the internal Platform Backoffice (`/admin/*`, `/api/admin/*`) guarded strictly by `platformAdminMiddleware` (`user.role === "admin"`, separate from organization `member.role`) with self/last-admin safety rails and an always-visible impersonation banner.

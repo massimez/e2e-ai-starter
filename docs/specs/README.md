@@ -1,6 +1,8 @@
 # Architecture & Feature Specs (`docs/specs/`)
 
-Optional directory for short design specs (`YYYY-MM-DD-<feature>-design.md`) before **major, multi-file, or radical changes** (skip for routine features, UI tweaks, and bug fixes). If implementation diverges from a locked spec, record the pivot in [../DECISIONS.md](../DECISIONS.md).
+Optional directory for **project-specific** short design specs (`YYYY-MM-DD-<feature>-design.md`) before **major, multi-file, or radical changes** (skip for routine features, UI tweaks, and bug fixes). If implementation diverges from a locked spec, record the pivot in [../DECISIONS.md](../DECISIONS.md).
+
+> Starter-kit platform specs live in [../starter/specs/](../starter/specs/).
 
 ```markdown
 # <Feature Name> — Design Spec
