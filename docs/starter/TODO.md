@@ -2,15 +2,15 @@
 
 ## 1. First release and agency pilot
 
-- [ ] **Cited document Q&A.** Reuse [workspace document search](packages/ai-core/src/mastra/tools/workspace-knowledge-tool.ts). Show the supporting excerpt and a link to the private file in chat. Verify that citations respect workspace and file permissions.
-- [ ] **Document indexing status.** Show which files are ready for AI search and which failed, with an actionable reason and a retry using the existing index action. Keep the file available after an indexing failure.
-- [ ] **Document Q&A regression cases.** Use the two demo workspaces as fixtures and extend the [existing grounding checks](packages/ai-core/src/mastra/evals/workspace-scorers.ts). Check correct citations, an honest response when the documents lack an answer, and isolation between workspaces.
-- [ ] **Two-workspace demo.** Seed two fictional clients and sample documents in a demo environment. Show the upload, ask, and verify flow in a short walkthrough. Link the walkthrough and quickstart from the homepage and README.
-- [ ] **Fresh-install browser smoke test.** Follow the public quickstart from a clean checkout. Cover sign-in, workspace creation, the first AI workflow with a deterministic response, and separation between the two sample workspaces. Add the test to [CI](.github/workflows/ci.yml).
-- [ ] **One verified deployment path.** Use the existing Dockerfiles. Document environment variables, service dependencies, migrations, health checks, backup and restore, and a smoke test. Add a deploy button once the runbook works from an empty account.
-- [ ] **Production alerts.** Use the [existing health and queue checks](packages/api-core/src/modules/admin/system/service.ts) and logs to alert the operator on outages, failed worker jobs, and sustained AI errors. Verify delivery during the deployment rehearsal.
-- [ ] **Open Graph and social previews.** Reuse the existing [share image](apps/web/src/app/opengraph-image.tsx). Give the homepage and future public pricing and guide pages accurate titles, descriptions, canonical URLs, and Open Graph and X card images with alt text. Verify the generated tags and image URLs on the deployed domain.
-- [ ] **Search indexing.** Keep the [sitemap](apps/web/src/app/sitemap.ts) limited to canonical public pages and verify it in Search Console. Check indexability on production and add `noindex` where needed on crawlable account and preview pages. Add structured data for the public product page and validate it. [Google Search indexing guidance](https://developers.google.com/search/docs/crawling-indexing/block-indexing)
+- [x] **Cited document Q&A.** Chat shows supporting excerpts, page or heading details when available, and links to private files. [Chat citations](../../apps/web/src/app/dashboard/ai/_components/ai-chat-sources.tsx)
+- [x] **Document indexing status and retry.** The file list shows indexing progress, readiness, and failure states. Users with the required permission can retry indexing, and the uploaded file remains available after indexing fails. [File list](../../apps/web/src/app/dashboard/files/_components/files-explorer-card.tsx)
+- [ ] **Document Q&A end-to-end regression cases.** Build on the existing citation, abstention, and workspace-isolation tests. In the browser smoke test, upload a document, wait for indexing, ask a question, and open its cited file as an authorized member. Verify the file is denied to a user without access, the other workspace cannot retrieve it, and chat says when the available documents do not support an answer. Exercise a failed indexing attempt and retry. [RAG tests](../../packages/ai-core/test/rag-integration.test.ts)
+
+- [ ] **Fresh-install browser smoke test.** Follow the public quickstart from a clean checkout. Cover sign-in, workspace creation, the first AI workflow with a deterministic response, and the two-workspace document Q&A cases above. Add the test to [CI](../../.github/workflows/ci.yml).
+- [ ] **One verified deployment path.** Build and start the web, API, and worker images from the [Dockerfiles](../../docker/), apply migrations, verify readiness, and run the browser smoke test. Document environment variables, service dependencies, and backup and restore. Add a deploy button once the runbook works from an empty account.
+- [ ] **Production alerts.** Use the [existing health and queue checks](../../packages/api-core/src/modules/admin/system/service.ts) and logs to alert the operator on outages, failed worker jobs, and sustained AI errors. Verify delivery during the deployment rehearsal.
+- [ ] **Verify social previews.** The localized homepage already defines titles, descriptions, canonical URLs, and social metadata. Verify the generated tags and [share image](../../apps/web/src/app/opengraph-image.tsx) URLs on the deployed domain. Apply the same coverage to pricing and guide pages when added.
+- [ ] **Verify search indexing.** The [sitemap](../../apps/web/src/app/sitemap.xml/route.ts) lists the canonical localized homepages. Verify it in Search Console, check that account and preview pages stay out of the index, and validate structured data for the public product page. [Google Search indexing guidance](https://developers.google.com/search/docs/crawling-indexing/block-indexing)
 - [ ] **Terms of Service.** Publish the terms for using the app.
 - [ ] **Privacy Policy.** Describe how the app handles personal and workspace data.
 - [ ] **Cookie Policy.** Document the cookies and browser storage the app uses.
@@ -20,10 +20,10 @@ Link all four pages from the public footer.
 
 ## 2. Workspace billing and AI spend
 
-- [x] **Workspace credit ledger.** `workspace_wallet` and `wallet_entry` support workspace balances, grants, and charges for workspace briefs. [Wallet service](packages/api-core/src/modules/wallet/service.ts)
-- [ ] **Verify and ship self-serve credit packs.** Catalog, checkout, purchase history, fulfillment, admin billing, and PostgreSQL tests are implemented. Run Stripe test mode separately from the default CI smoke test. Verify checkout return, delayed and repeated webhooks, one credit grant per order, and the resulting wallet balance after a refund. [Billing design](docs/starter/specs/2026-11-27-self-serve-billing-design.md)
+- [x] **Workspace credit ledger.** `workspace_wallet` and `wallet_entry` support workspace balances, grants, and charges for workspace briefs. [Wallet service](../../packages/api-core/src/modules/wallet/service.ts)
+- [ ] **Verify and ship self-serve credit packs.** Catalog, checkout, purchase history, fulfillment, admin billing, and PostgreSQL tests are implemented. Run Stripe test mode separately from the default CI smoke test. Verify checkout return, delayed and repeated webhooks, one credit grant per order, and the resulting wallet balance after a refund. [Billing design](specs/2026-11-27-self-serve-billing-design.md)
 - [ ] **Workspace AI usage and spend limits.** Show model usage and spend in workspace settings, starting with chat. Enforce a workspace budget before paid AI calls, account for concurrent requests, and send low-balance notifications through the existing queue.
-- [ ] **Automated notification deduplication ledger.** Add single and batch `hasBeenSent` / `dedupeKey` checks to the [notification module](packages/api-core/src/modules/notification/service.ts) so recurring BullMQ alerts and reminders (starting with low-balance notifications) never spam users across retries or scheduled runs.
+- [ ] **Automated notification deduplication ledger.** Add single and batch `hasBeenSent` / `dedupeKey` checks to the [notification module](../../packages/api-core/src/modules/notification/service.ts) so recurring BullMQ alerts and reminders (starting with low-balance notifications) never spam users across retries or scheduled runs.
 - [ ] **Public credit-pack pricing.** Show pack prices from the existing catalog and require workspace billing permissions at checkout.
 - [ ] **Recurring plans if customers ask.** Start with one workspace plan and a provider-hosted billing portal for invoices, payment methods, and cancellation. Sync subscription state from the provider and use a stable workspace-to-customer mapping.
 
@@ -36,8 +36,8 @@ Link all four pages from the public footer.
 
 ## 4. PWA and mobile
 
-- [x] **Installable PWA.** Added [web app manifest](apps/web/src/app/manifest.ts), branded 192/512/maskable and Apple touch icons, standalone `/dashboard` launch, production registration, and strict headers reusing the [Web Push service worker](apps/web/public/sw.js).
-- [x] **Offline fallback.** Added [offline fallback page](apps/web/public/offline.html) served only on failed same-origin document navigations, with service-worker caching limited to the generic offline screen and covered by [PWA tests](apps/web/test/pwa.test.ts).
+- [x] **Installable PWA.** Added [web app manifest](../../apps/web/src/app/manifest.ts), branded 192/512/maskable and Apple touch icons, standalone `/dashboard` launch, production registration, and strict headers reusing the [Web Push service worker](../../apps/web/public/sw.js).
+- [x] **Offline fallback.** Added [offline fallback page](../../apps/web/public/offline.html) served only on failed same-origin document navigations, with service-worker caching limited to the generic offline screen and covered by [PWA tests](../../apps/web/test/pwa.test.ts).
 - [ ] **Verify PWA on desktop and mobile.** Verify install, standalone launch into the dashboard sign-in flow, offline fallback, and Web Push notification behavior on real desktop and mobile browsers. [PWA installability guide](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
 
 ## 5. Later AI runtime and scaling work
