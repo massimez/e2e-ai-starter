@@ -35,6 +35,225 @@ function buildOrganizationUpdates(
 	return updates;
 }
 
+async function findOrganizationById(
+	repository: OrganizationRepository,
+	orgId: string
+) {
+	return await repository.findById(orgId);
+}
+
+async function listUserOrganizations(
+	repository: OrganizationRepository,
+	userId: string
+) {
+	return await repository.findUserOrganizations(userId);
+}
+
+async function removeMember(
+	repository: OrganizationRepository,
+	params: {
+		actorUserId: string;
+		memberId: string;
+		organizationId: string;
+	}
+) {
+	const { actorUserId, memberId, organizationId } = params;
+
+	const { sessionTokens, targetMember } = await repository.transaction(
+		async (tx) => {
+			const lockedMember = await tx.findLockedMemberById(
+				organizationId,
+				memberId
+			);
+
+			if (!lockedMember) {
+				throw new NotFoundError("Organization member", "memberId");
+			}
+
+			if (parseMemberRoles(lockedMember.role).includes("owner")) {
+				throw new ForbiddenError(
+					"Organization owner cannot be removed; transfer ownership first"
+				);
+			}
+
+			if (lockedMember.userId === actorUserId) {
+				throw new ValidationError(
+					"Use Leave Organization to remove yourself from the workspace",
+					"memberId"
+				);
+			}
+
+			const deletedMember = await tx.deleteMemberWithRoleCheck(
+				organizationId,
+				lockedMember.id,
+				lockedMember.role
+			);
+
+			if (!deletedMember) {
+				throw new ConflictError(
+					"Organization member was modified concurrently",
+					"memberId"
+				);
+			}
+
+			const fallbackOrganizationId =
+				await healDefaultOrganizationAfterMembershipLoss(
+					{
+						lostOrganizationId: organizationId,
+						userId: lockedMember.userId,
+					},
+					tx.defaultOrgStore
+				);
+
+			const tokens = await tx.clearActiveOrganizationOnSessions(
+				lockedMember.userId,
+				organizationId,
+				fallbackOrganizationId
+			);
+
+			return {
+				sessionTokens: tokens,
+				targetMember: deletedMember,
+			};
+		}
+	);
+
+	await invalidateUserSessionCache(targetMember.userId, sessionTokens);
+
+	try {
+		await runTenantCleanupHooks({
+			organizationId,
+			userIds: [targetMember.userId],
+		});
+	} catch (error) {
+		logError("OrganizationService:removeMemberAiCleanup", error, {
+			organizationId,
+			userId: targetMember.userId,
+		});
+	}
+
+	return {
+		member: targetMember,
+	};
+}
+
+async function transferWorkspaceOwnership(
+	repository: OrganizationRepository,
+	params: {
+		currentOwnerUserId: string;
+		newOwnerUserId: string;
+		organizationId: string;
+	}
+) {
+	const { currentOwnerUserId, newOwnerUserId, organizationId } = params;
+
+	if (currentOwnerUserId === newOwnerUserId) {
+		throw new ValidationError(
+			"Target user is already the organization owner",
+			"newOwnerUserId"
+		);
+	}
+
+	return await repository.transaction(async (tx) => {
+		const lockedMembers = await tx.findLockedMembersByUserIds(organizationId, [
+			currentOwnerUserId,
+			newOwnerUserId,
+		]);
+
+		const currentMember = lockedMembers.find(
+			(row) => row.userId === currentOwnerUserId
+		);
+
+		if (
+			!(currentMember && parseMemberRoles(currentMember.role).includes("owner"))
+		) {
+			throw new ForbiddenError(
+				"Only the organization owner can transfer ownership"
+			);
+		}
+
+		const targetMember = lockedMembers.find(
+			(row) => row.userId === newOwnerUserId
+		);
+
+		if (!targetMember) {
+			throw new NotFoundError("Target organization member", "newOwnerUserId");
+		}
+
+		const targetRoles = parseMemberRoles(targetMember.role);
+		if (!targetRoles.includes("admin")) {
+			throw new ConflictError(
+				"Ownership can only be transferred to an active organization admin",
+				"newOwnerUserId"
+			);
+		}
+
+		const promoted = await tx.updateMemberRoleWithCheck(
+			organizationId,
+			targetMember.id,
+			targetMember.role,
+			"owner"
+		);
+
+		if (!promoted) {
+			throw new ConflictError(
+				"Target member role changed during ownership transfer",
+				"newOwnerUserId"
+			);
+		}
+
+		const demoted = await tx.updateMemberRoleWithCheck(
+			organizationId,
+			currentMember.id,
+			currentMember.role,
+			"admin"
+		);
+
+		if (!demoted) {
+			throw new ConflictError(
+				"Current owner role changed during ownership transfer"
+			);
+		}
+
+		return {
+			newOwnerUserId: promoted.userId,
+			organizationId,
+			previousOwnerUserId: currentOwnerUserId,
+		};
+	});
+}
+
+async function updateOrganization(
+	repository: OrganizationRepository,
+	organizationId: string,
+	input: UpdateOrganizationInput
+) {
+	const existing = await repository.findById(organizationId);
+	if (!existing) {
+		throw new NotFoundError("Organization");
+	}
+
+	if (input.slug !== undefined && input.slug !== existing.slug) {
+		const slugConflict = await repository.existsBySlugExcludingId(
+			input.slug,
+			organizationId
+		);
+		if (slugConflict) {
+			throw new ConflictError("Organization slug already taken", "slug");
+		}
+	}
+
+	const updated = await repository.updateById(
+		organizationId,
+		buildOrganizationUpdates(input)
+	);
+	if (!updated) {
+		throw new NotFoundError("Organization");
+	}
+
+	return updated;
+}
+
 /**
  * Builds the organization domain service backed by the given repository.
  */
@@ -42,217 +261,15 @@ export function createOrganizationService(
 	repository: OrganizationRepository = drizzleOrganizationRepository
 ) {
 	return {
-		async getOrganizationById(orgId: string) {
-			return await repository.findById(orgId);
-		},
+		getOrganizationById: findOrganizationById.bind(null, repository),
 
-		async getUserOrganizations(userId: string) {
-			return await repository.findUserOrganizations(userId);
-		},
+		getUserOrganizations: listUserOrganizations.bind(null, repository),
 
-		async removeOrganizationMember(params: {
-			actorUserId: string;
-			memberId: string;
-			organizationId: string;
-		}) {
-			const { actorUserId, memberId, organizationId } = params;
+		removeOrganizationMember: removeMember.bind(null, repository),
 
-			const { sessionTokens, targetMember } = await repository.transaction(
-				async (tx) => {
-					const lockedMember = await tx.findLockedMemberById(
-						organizationId,
-						memberId
-					);
+		transferOwnership: transferWorkspaceOwnership.bind(null, repository),
 
-					if (!lockedMember) {
-						throw new NotFoundError("Organization member", "memberId");
-					}
-
-					if (parseMemberRoles(lockedMember.role).includes("owner")) {
-						throw new ForbiddenError(
-							"Organization owner cannot be removed; transfer ownership first"
-						);
-					}
-
-					if (lockedMember.userId === actorUserId) {
-						throw new ValidationError(
-							"Use Leave Organization to remove yourself from the workspace",
-							"memberId"
-						);
-					}
-
-					const deletedMember = await tx.deleteMemberWithRoleCheck(
-						organizationId,
-						lockedMember.id,
-						lockedMember.role
-					);
-
-					if (!deletedMember) {
-						throw new ConflictError(
-							"Organization member was modified concurrently",
-							"memberId"
-						);
-					}
-
-					const fallbackOrganizationId =
-						await healDefaultOrganizationAfterMembershipLoss(
-							{
-								lostOrganizationId: organizationId,
-								userId: lockedMember.userId,
-							},
-							tx.defaultOrgStore
-						);
-
-					const tokens = await tx.clearActiveOrganizationOnSessions(
-						lockedMember.userId,
-						organizationId,
-						fallbackOrganizationId
-					);
-
-					return {
-						sessionTokens: tokens,
-						targetMember: deletedMember,
-					};
-				}
-			);
-
-			await invalidateUserSessionCache(targetMember.userId, sessionTokens);
-
-			try {
-				await runTenantCleanupHooks({
-					organizationId,
-					userIds: [targetMember.userId],
-				});
-			} catch (error) {
-				logError("OrganizationService:removeMemberCleanup", error, {
-					organizationId,
-					userId: targetMember.userId,
-				});
-			}
-
-			return {
-				member: targetMember,
-			};
-		},
-
-		async transferOwnership(params: {
-			currentOwnerUserId: string;
-			newOwnerUserId: string;
-			organizationId: string;
-		}) {
-			const { currentOwnerUserId, newOwnerUserId, organizationId } = params;
-
-			if (currentOwnerUserId === newOwnerUserId) {
-				throw new ValidationError(
-					"Target user is already the organization owner",
-					"newOwnerUserId"
-				);
-			}
-
-			return await repository.transaction(async (tx) => {
-				const lockedMembers = await tx.findLockedMembersByUserIds(
-					organizationId,
-					[currentOwnerUserId, newOwnerUserId]
-				);
-
-				const currentMember = lockedMembers.find(
-					(row) => row.userId === currentOwnerUserId
-				);
-
-				if (
-					!(
-						currentMember &&
-						parseMemberRoles(currentMember.role).includes("owner")
-					)
-				) {
-					throw new ForbiddenError(
-						"Only the organization owner can transfer ownership"
-					);
-				}
-
-				const targetMember = lockedMembers.find(
-					(row) => row.userId === newOwnerUserId
-				);
-
-				if (!targetMember) {
-					throw new NotFoundError(
-						"Target organization member",
-						"newOwnerUserId"
-					);
-				}
-
-				const targetRoles = parseMemberRoles(targetMember.role);
-				if (!targetRoles.includes("admin")) {
-					throw new ConflictError(
-						"Ownership can only be transferred to an active organization admin",
-						"newOwnerUserId"
-					);
-				}
-
-				const promoted = await tx.updateMemberRoleWithCheck(
-					organizationId,
-					targetMember.id,
-					targetMember.role,
-					"owner"
-				);
-
-				if (!promoted) {
-					throw new ConflictError(
-						"Target member role changed during ownership transfer",
-						"newOwnerUserId"
-					);
-				}
-
-				const demoted = await tx.updateMemberRoleWithCheck(
-					organizationId,
-					currentMember.id,
-					currentMember.role,
-					"admin"
-				);
-
-				if (!demoted) {
-					throw new ConflictError(
-						"Current owner role changed during ownership transfer"
-					);
-				}
-
-				return {
-					newOwnerUserId: promoted.userId,
-					organizationId,
-					previousOwnerUserId: currentOwnerUserId,
-				};
-			});
-		},
-
-		async updateCurrentOrganization(
-			organizationId: string,
-			input: UpdateOrganizationInput
-		) {
-			const existing = await repository.findById(organizationId);
-			if (!existing) {
-				throw new NotFoundError("Organization");
-			}
-
-			if (input.slug !== undefined && input.slug !== existing.slug) {
-				const slugConflict = await repository.existsBySlugExcludingId(
-					input.slug,
-					organizationId
-				);
-				if (slugConflict) {
-					throw new ConflictError("Organization slug already taken", "slug");
-				}
-			}
-
-			const updated = await repository.updateById(
-				organizationId,
-				buildOrganizationUpdates(input)
-			);
-			if (!updated) {
-				throw new NotFoundError("Organization");
-			}
-
-			return updated;
-		},
+		updateCurrentOrganization: updateOrganization.bind(null, repository),
 	};
 }
 

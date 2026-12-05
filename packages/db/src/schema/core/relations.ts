@@ -1,5 +1,7 @@
 import { relations } from "drizzle-orm";
 import { auditLog } from "./audit";
+import { billingOrder, billingPack, billingPackPrice } from "./billing";
+import { knowledgeChunks, knowledgeDocuments } from "./knowledge";
 import {
 	notification,
 	notificationPreference,
@@ -14,10 +16,12 @@ import {
 import { account, session, twoFactor } from "./session";
 import { organizationStorageLimits, storageFolders, uploads } from "./storage";
 import { user } from "./user";
+import { walletEntry, workspaceWallet } from "./wallet";
 
 export const userRelations = relations(user, ({ many, one }) => ({
 	accounts: many(account),
 	auditLogs: many(auditLog),
+	billingOrders: many(billingOrder),
 	defaultOrganization: one(organization, {
 		fields: [user.defaultOrganizationId],
 		references: [organization.id],
@@ -30,6 +34,7 @@ export const userRelations = relations(user, ({ many, one }) => ({
 	sessions: many(session),
 	twoFactors: many(twoFactor),
 	uploads: many(uploads),
+	walletEntries: many(walletEntry),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -60,7 +65,9 @@ export const twoFactorRelations = relations(twoFactor, ({ one }) => ({
 export const organizationRelations = relations(
 	organization,
 	({ many, one }) => ({
+		billingOrders: many(billingOrder),
 		invitations: many(invitation),
+		knowledgeDocuments: many(knowledgeDocuments),
 		members: many(member),
 		notifications: many(notification),
 		roles: many(organizationRole),
@@ -70,6 +77,7 @@ export const organizationRelations = relations(
 			references: [organizationStorageLimits.organizationId],
 		}),
 		uploads: many(uploads),
+		wallet: one(workspaceWallet),
 	})
 );
 
@@ -137,6 +145,10 @@ export const uploadsRelations = relations(uploads, ({ one }) => ({
 		fields: [uploads.folderId],
 		references: [storageFolders.id],
 	}),
+	knowledgeDocument: one(knowledgeDocuments, {
+		fields: [uploads.id],
+		references: [knowledgeDocuments.uploadId],
+	}),
 	organization: one(organization, {
 		fields: [uploads.organizationId],
 		references: [organization.id],
@@ -146,6 +158,39 @@ export const uploadsRelations = relations(uploads, ({ one }) => ({
 		references: [user.id],
 	}),
 }));
+
+export const knowledgeDocumentsRelations = relations(
+	knowledgeDocuments,
+	({ many, one }) => ({
+		chunks: many(knowledgeChunks),
+		organization: one(organization, {
+			fields: [knowledgeDocuments.organizationId],
+			references: [organization.id],
+		}),
+		upload: one(uploads, {
+			fields: [knowledgeDocuments.uploadId],
+			references: [uploads.id],
+		}),
+	})
+);
+
+export const knowledgeChunksRelations = relations(
+	knowledgeChunks,
+	({ one }) => ({
+		document: one(knowledgeDocuments, {
+			fields: [knowledgeChunks.documentId],
+			references: [knowledgeDocuments.id],
+		}),
+		organization: one(organization, {
+			fields: [knowledgeChunks.organizationId],
+			references: [organization.id],
+		}),
+		upload: one(uploads, {
+			fields: [knowledgeChunks.uploadId],
+			references: [uploads.id],
+		}),
+	})
+);
 
 export const notificationRelations = relations(notification, ({ one }) => ({
 	organization: one(organization, {
@@ -182,5 +227,61 @@ export const auditLogRelations = relations(auditLog, ({ one }) => ({
 	user: one(user, {
 		fields: [auditLog.userId],
 		references: [user.id],
+	}),
+}));
+
+export const billingPackRelations = relations(billingPack, ({ many }) => ({
+	orders: many(billingOrder),
+	prices: many(billingPackPrice),
+}));
+
+export const billingPackPriceRelations = relations(
+	billingPackPrice,
+	({ one }) => ({
+		pack: one(billingPack, {
+			fields: [billingPackPrice.packId],
+			references: [billingPack.id],
+		}),
+	})
+);
+
+export const billingOrderRelations = relations(billingOrder, ({ one }) => ({
+	actor: one(user, {
+		fields: [billingOrder.actorId],
+		references: [user.id],
+	}),
+	organization: one(organization, {
+		fields: [billingOrder.organizationId],
+		references: [organization.id],
+	}),
+	pack: one(billingPack, {
+		fields: [billingOrder.packId],
+		references: [billingPack.id],
+	}),
+	walletEntry: one(walletEntry, {
+		fields: [billingOrder.walletEntryId],
+		references: [walletEntry.id],
+	}),
+}));
+
+export const workspaceWalletRelations = relations(
+	workspaceWallet,
+	({ many, one }) => ({
+		entries: many(walletEntry),
+		organization: one(organization, {
+			fields: [workspaceWallet.organizationId],
+			references: [organization.id],
+		}),
+	})
+);
+
+export const walletEntryRelations = relations(walletEntry, ({ one }) => ({
+	actor: one(user, {
+		fields: [walletEntry.actorId],
+		references: [user.id],
+	}),
+	wallet: one(workspaceWallet, {
+		fields: [walletEntry.organizationId],
+		references: [workspaceWallet.organizationId],
 	}),
 }));

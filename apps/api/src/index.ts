@@ -5,6 +5,11 @@ import { withTimeout } from "@workspace/shared/queues";
 import { app } from "./app";
 import { env } from "./env";
 import { closeAiRuntime } from "./modules/ai/service";
+import { drainKnowledgeWork } from "./modules/knowledge/extract";
+import {
+	startKnowledgeSweeper,
+	stopKnowledgeSweeper,
+} from "./modules/knowledge/sweeper";
 
 const server = Bun.serve({
 	fetch(req, bunServer) {
@@ -19,6 +24,8 @@ logInfo("APIServer", `Listening on http://localhost:${server.port}`, {
 	env: env.NODE_ENV,
 	healthUrl: `http://localhost:${server.port}/api/health`,
 });
+
+startKnowledgeSweeper();
 
 let isShuttingDown = false;
 
@@ -55,7 +62,15 @@ async function shutdown(signal: string): Promise<void> {
 			);
 			await server.stop(true);
 		}
-		await closeCoreApiResources(3000);
+		stopKnowledgeSweeper();
+		await Promise.allSettled([
+			closeCoreApiResources(3000),
+			withTimeout(
+				drainKnowledgeWork(3000),
+				3000,
+				"Knowledge work drain timed out"
+			),
+		]);
 		await Promise.allSettled([closeAiRuntime(), closeDb()]);
 		clearTimeout(forceExitTimer);
 		logInfo("APIServer", "Shutdown complete");

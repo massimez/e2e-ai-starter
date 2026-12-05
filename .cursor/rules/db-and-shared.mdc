@@ -1,0 +1,15 @@
+---
+description: Drizzle ORM schema, pgvector migrations, and leaf shared contract rules for packages/db and packages/shared.
+globs:
+  - "packages/db/**"
+  - "packages/shared/**"
+alwaysApply: false
+---
+
+Follow `.agents/rules/db-and-shared.md` for all edits in `packages/db/**` and `packages/shared/**`.
+
+Key constraints:
+- Keep `schemaFilter: ["public"]` in `packages/db/drizzle.config.ts` so Drizzle never alters Mastra's `mastra` schema.
+- Infer Drizzle row/insert types via `typeof table.$inferSelect` and `typeof table.$inferInsert`.
+- Scope tenant-owned tables with `organizationId` foreign keys and indexes; hard-delete `knowledge_documents` transactionally on file/folder delete.
+- Keep `@workspace/shared` as a pure leaf package with both `"types"` and `"default"` export conditions for Bun + Node (`drizzle-kit`) compatibility.

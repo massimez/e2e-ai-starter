@@ -14,18 +14,24 @@ import {
 	DEFAULT_EMBEDDING_MODEL,
 	DEFAULT_MASTRA_DB_SCHEMA,
 	formatTenantMemoryResourceId,
+	type RagRerankDriver,
 	type TenantAiContext,
 	tenantAiContextSchema,
 } from "./contracts";
 import { createWorkspaceAssistantAgent } from "./mastra/agents/assistant-agent";
 import { createWorkspaceMemoryOptions } from "./mastra/memory/working-memory";
+import { RAG_CONFIG } from "./mastra/rag/config";
+import type { RagReranker } from "./mastra/rag/rerank";
+import type { RetrievalTelemetry } from "./mastra/rag/retrieve";
 import { workspaceContextTool } from "./mastra/tools/workspace-context-tool";
+import { createWorkspaceDocumentSectionTool } from "./mastra/tools/workspace-document-section-tool";
 import { workspaceFilesTool } from "./mastra/tools/workspace-files-tool";
 import { createWorkspaceKnowledgeTool } from "./mastra/tools/workspace-knowledge-tool";
 import { workspaceMembersTool } from "./mastra/tools/workspace-members-tool";
 import { workspaceBriefWorkflow } from "./mastra/workflows/workspace-brief-workflow";
 
 export interface MastraRuntimeConfig {
+	appName?: string;
 	databaseSsl?: boolean;
 	databaseUrl?: string;
 	defaultModel?: string;
@@ -37,7 +43,15 @@ export interface MastraRuntimeConfig {
 	logLevel?: "debug" | "info" | "warn" | "error";
 	/** Maximum connections for the shared Mastra PostgreSQL pool. Defaults to 5. */
 	maxPoolConnections?: number;
+	onRagRerankError?: (error: unknown) => void;
+	onRagTelemetry?: (telemetry: RetrievalTelemetry) => void;
+	ragCandidates?: number;
+	ragMinRerankScore?: number;
+	ragRerankDriver?: RagRerankDriver;
+	ragReranker?: RagReranker;
+	ragRerankModel?: string;
 	schemaName?: string;
+	serviceName?: string;
 }
 
 export interface MastraRuntime {
@@ -111,14 +125,18 @@ export async function deleteTenantMemoryData(params: {
 	if (!runtime.memory || userIds.length === 0) {
 		return 0;
 	}
-	const { memory } = runtime;
+	const { memory, storage } = runtime;
+	const store = await storage?.getStore("memory");
 	const counts = await Promise.all(
-		userIds.map((userId) =>
-			deleteThreadsForResource(
-				memory,
-				formatTenantMemoryResourceId(organizationId, userId)
-			)
-		)
+		userIds.map(async (userId) => {
+			const resourceId = formatTenantMemoryResourceId(organizationId, userId);
+			const count = await deleteThreadsForResource(memory, resourceId);
+			const resource = await store?.getResourceById({ resourceId });
+			if (resource?.workingMemory) {
+				await store?.updateResource({ resourceId, workingMemory: "" });
+			}
+			return count;
+		})
 	);
 	return counts.reduce((sum, count) => sum + count, 0);
 }
@@ -187,6 +205,72 @@ function createPgStores(
 	return { memory, storage, vector };
 }
 
+function createObservability(config: MastraRuntimeConfig, enabled: boolean) {
+	return enabled
+		? new Observability({
+				configs: {
+					default: {
+						exporters: [new MastraStorageExporter()],
+						requestContextKeys: [
+							AI_CONTEXT_KEYS.organizationId,
+							AI_CONTEXT_KEYS.userId,
+							AI_CONTEXT_KEYS.userRole,
+							AI_CONTEXT_KEYS.requestId,
+						],
+						serviceName: config.serviceName?.trim() || "e2e-ai-starter",
+					},
+				},
+			})
+		: undefined;
+}
+
+function createRuntimeKnowledgeTool(
+	config: MastraRuntimeConfig,
+	embeddingModel: string,
+	embeddingDimension: number,
+	model: string
+) {
+	const enableSemanticRecall = config.enableSemanticRecall ?? true;
+	return createWorkspaceKnowledgeTool({
+		candidates: config.ragCandidates,
+		embeddingDimension,
+		embeddingModel,
+		enabled: () => enableSemanticRecall,
+		minRerankScore: config.ragMinRerankScore,
+		onRerankError: config.onRagRerankError,
+		onTelemetry: config.onRagTelemetry,
+		rerankDriver: config.ragRerankDriver,
+		rerankModel: config.ragRerankModel ?? RAG_CONFIG.rerankModel ?? model,
+		reranker: config.ragReranker,
+	});
+}
+
+function createMastraLogger(config: MastraRuntimeConfig) {
+	if (config.disableStorageInit) {
+		return noopLogger;
+	}
+	return new ConsoleLogger({
+		level: MASTRA_LOG_LEVELS[config.logLevel ?? "info"],
+		name: "mastra",
+	});
+}
+
+function createRuntimeCloseHandler(resources: {
+	memory: Memory | undefined;
+	observability: Observability | undefined;
+	storage: PostgresStoreVNext | undefined;
+	vector: PgVector | undefined;
+}) {
+	return async (): Promise<void> => {
+		await Promise.allSettled([resources.memory?.settled()]);
+		await Promise.allSettled([resources.observability?.shutdown()]);
+		await Promise.allSettled([
+			resources.storage?.close(),
+			resources.vector?.disconnect(),
+		]);
+	};
+}
+
 /**
  * Instantiates Mastra with PostgreSQL vNext storage/observability & pgvector persistence
  * (isolated schema), provider-agnostic agent defaults, semantic recall memory, and trace context.
@@ -207,13 +291,17 @@ export function createMastraRuntime(
 		schemaName
 	);
 
-	const knowledgeTool = createWorkspaceKnowledgeTool({
-		embeddingDimension,
+	const knowledgeTool = createRuntimeKnowledgeTool(
+		config,
 		embeddingModel,
-		getVector: () => vector,
-	});
+		embeddingDimension,
+		model
+	);
+	const documentSectionTool = createWorkspaceDocumentSectionTool();
 
 	const workspaceAssistant = createWorkspaceAssistantAgent({
+		appName: config.appName,
+		documentSectionTool,
 		knowledgeTool,
 		memory,
 		model,
@@ -222,31 +310,11 @@ export function createMastraRuntime(
 		[DEFAULT_AI_AGENT_ID]: workspaceAssistant,
 	};
 
-	const observability =
-		storage && !config.disableStorageInit
-			? new Observability({
-					configs: {
-						default: {
-							exporters: [new MastraStorageExporter()],
-							requestContextKeys: [
-								AI_CONTEXT_KEYS.organizationId,
-								AI_CONTEXT_KEYS.userId,
-								AI_CONTEXT_KEYS.userRole,
-								AI_CONTEXT_KEYS.requestId,
-							],
-							serviceName: "e2e-ai-starter",
-						},
-					},
-				})
-			: undefined;
-
-	const logger = config.disableStorageInit
-		? noopLogger
-		: new ConsoleLogger({
-				level: MASTRA_LOG_LEVELS[config.logLevel ?? "info"],
-				name: "mastra",
-			});
-
+	const observability = createObservability(
+		config,
+		Boolean(storage) && !config.disableStorageInit
+	);
+	const logger = createMastraLogger(config);
 	const mastra = new Mastra({
 		agents,
 		logger,
@@ -254,6 +322,7 @@ export function createMastraRuntime(
 		...(observability ? { observability } : {}),
 		tools: {
 			workspaceContextTool,
+			workspaceDocumentSectionTool: documentSectionTool,
 			workspaceFilesTool,
 			workspaceKnowledgeTool: knowledgeTool,
 			workspaceMembersTool,
@@ -263,12 +332,12 @@ export function createMastraRuntime(
 			workspaceBriefWorkflow,
 		},
 	});
-
-	const close = async (): Promise<void> => {
-		await Promise.allSettled([memory?.settled()]);
-		await Promise.allSettled([observability?.shutdown()]);
-		await Promise.allSettled([storage?.close(), vector?.disconnect()]);
-	};
+	const close = createRuntimeCloseHandler({
+		memory,
+		observability,
+		storage,
+		vector,
+	});
 
 	return {
 		agents,

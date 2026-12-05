@@ -26,8 +26,10 @@
     "@mastra/memory": "catalog:",
     "@mastra/observability": "catalog:",
     "@mastra/pg": "catalog:",
+    "@mastra/rag": "catalog:",
     "@workspace/db": "workspace:*",
     "drizzle-orm": "catalog:",
+    "unpdf": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

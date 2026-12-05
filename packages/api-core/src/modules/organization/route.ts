@@ -14,6 +14,11 @@ import {
 	requireOrgOwner,
 } from "../../middleware/org-permission";
 import { rateLimiter } from "../../middleware/rate-limiter";
+import {
+	requireJsonContentType,
+	requireNonImpersonatedSession,
+	requireTrustedOrigin,
+} from "../../middleware/request-guards";
 import { tenantBoundaryMiddleware } from "../../middleware/tenant-boundary";
 import { walletService } from "../wallet/service";
 import { resolveSessionOrganizationOnConnect } from "./default-organization";
@@ -79,6 +84,9 @@ export const organizationRoutes = createRouter()
 	// Update current active organization profile
 	.patch(
 		"/current",
+		requireNonImpersonatedSession,
+		requireTrustedOrigin,
+		requireJsonContentType,
 		hasOrgPermission("organization:update"),
 		jsonValidator(updateOrganizationSchema),
 		async (c) => {
@@ -94,6 +102,9 @@ export const organizationRoutes = createRouter()
 	// Transfer organization ownership atomically from current owner to an active admin
 	.post(
 		"/transfer-ownership",
+		requireNonImpersonatedSession,
+		requireTrustedOrigin,
+		requireJsonContentType,
 		requireOrgOwner(),
 		jsonValidator(transferOwnershipSchema),
 		async (c) => {
@@ -113,6 +124,8 @@ export const organizationRoutes = createRouter()
 	// Remove a member from the active organization using dynamic RBAC
 	.delete(
 		"/members/:memberId",
+		requireNonImpersonatedSession,
+		requireTrustedOrigin,
 		hasOrgPermission("member:remove"),
 		paramValidator(memberIdParamSchema),
 		async (c) => {

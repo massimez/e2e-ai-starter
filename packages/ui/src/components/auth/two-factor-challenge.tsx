@@ -6,6 +6,7 @@ import { Checkbox } from "../checkbox";
 import { DialogDescription, DialogHeader, DialogTitle } from "../dialog";
 import { Input } from "../input";
 import { Label } from "../label";
+import { useAuthFeedback } from "./auth-feedback";
 import {
 	OtpVerification,
 	type OtpVerificationSubmitResult,
@@ -37,6 +38,7 @@ export function TwoFactorChallenge({
 	const [backupError, setBackupError] = useState<string | null>(null);
 	const [isVerifyingBackup, setIsVerifyingBackup] = useState(false);
 	const trustId = useId();
+	const feedback = useAuthFeedback();
 	const backupInputId = useId();
 	const backupErrorId = useId();
 
@@ -52,12 +54,9 @@ export function TwoFactorChallenge({
 			if (result?.error) {
 				setBackupError(result.error);
 			}
-		} catch (error) {
-			setBackupError(
-				error instanceof Error
-					? error.message
-					: "Backup code verification failed"
-			);
+		} catch {
+			console.error("Backup code verification request failed");
+			setBackupError(feedback.invalid_backup_code);
 		} finally {
 			setIsVerifyingBackup(false);
 		}

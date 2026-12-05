@@ -22,6 +22,13 @@ const STRIPPED_REQUEST_HEADERS = new Set([
 	"host",
 ]);
 
+const STRIPPED_RESPONSE_HEADERS = new Set([
+	...HOP_BY_HOP_HEADERS,
+	"content-encoding",
+	"content-length",
+	"set-cookie",
+]);
+
 const TRAILING_COLON_PATTERN = /:$/u;
 const TRAILING_SLASHES_PATTERN = /\/+$/u;
 
@@ -29,11 +36,11 @@ type DuplexRequestInit = RequestInit & { duplex?: "half" };
 
 function buildUpstreamHeaders(request: NextRequest, incomingUrl: URL): Headers {
 	const headers = new Headers();
-	request.headers.forEach((value, key) => {
+	for (const [key, value] of request.headers) {
 		if (!STRIPPED_REQUEST_HEADERS.has(key.toLowerCase())) {
 			headers.append(key, value);
 		}
-	});
+	}
 
 	const originalHost = request.headers.get("host");
 	if (originalHost && !headers.has("x-forwarded-host")) {
@@ -51,13 +58,13 @@ function buildUpstreamHeaders(request: NextRequest, incomingUrl: URL): Headers {
 
 function buildDownstreamHeaders(upstreamHeaders: Headers): Headers {
 	const headers = new Headers();
-	upstreamHeaders.forEach((value, key) => {
+	for (const [key, value] of upstreamHeaders) {
 		const lowerKey = key.toLowerCase();
-		if (HOP_BY_HOP_HEADERS.has(lowerKey) || lowerKey === "set-cookie") {
-			return;
+		if (STRIPPED_RESPONSE_HEADERS.has(lowerKey)) {
+			continue;
 		}
 		headers.append(key, value);
-	});
+	}
 
 	const setCookies =
 		typeof upstreamHeaders.getSetCookie === "function"
@@ -99,23 +106,23 @@ async function proxyApiRequest(request: NextRequest): Promise<Response> {
 
 	try {
 		const upstream = await fetch(targetUrl, init);
-		return new Response(upstream.body, {
+		const isNullBodyStatus =
+			upstream.status === 204 ||
+			upstream.status === 205 ||
+			upstream.status === 304;
+		return new Response(isNullBodyStatus ? null : upstream.body, {
 			headers: buildDownstreamHeaders(upstream.headers),
 			status: upstream.status,
 			statusText: upstream.statusText,
 		});
-	} catch (error) {
+	} catch {
 		if (request.signal.aborted) {
 			return new Response(null, { status: 499 });
 		}
-		const message =
-			error instanceof Error && error.message
-				? `Upstream API request failed: ${error.message}`
-				: "Upstream API service is unavailable";
 		return Response.json(
 			{
 				error: {
-					message,
+					message: "Upstream API service is unavailable",
 					name: "BadGatewayError",
 				},
 				success: false,

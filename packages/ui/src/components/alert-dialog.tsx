@@ -65,7 +65,7 @@ function AlertDialogContent({
 function AlertDialogHeader({ className, ...props }: ComponentProps<"div">) {
 	return (
 		<div
-			className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+			className={cn("flex flex-col gap-2 text-center sm:text-start", className)}
 			data-slot="alert-dialog-header"
 			{...props}
 		/>

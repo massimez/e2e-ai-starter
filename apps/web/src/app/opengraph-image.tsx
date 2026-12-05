@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "@workspace/shared/config";
 import { ImageResponse } from "next/og";
 
-export const alt = `${APP_CONFIG.name}: Multi-tenant AI starter for teams, storage, and background jobs`;
+export const alt = `${APP_CONFIG.name} | ${APP_CONFIG.tagline}`;
 
 export const size = {
 	height: 630,
@@ -82,7 +82,7 @@ export default function OpenGraphImage() {
 						fontSize: "20px",
 					}}
 				>
-					Bun + Turborepo Monorepo
+					Bun · Turborepo · Agent-Ready
 				</span>
 			</div>
 
@@ -98,25 +98,23 @@ export default function OpenGraphImage() {
 					style={{
 						color: "#ffffff",
 						display: "flex",
-						fontSize: "54px",
+						fontSize: "52px",
 						fontWeight: 700,
 						letterSpacing: "-0.03em",
 						lineHeight: 1.12,
 					}}
 				>
-					Multi-tenant AI starter for teams, storage, and background jobs.
+					{APP_CONFIG.tagline}
 				</div>
 				<div
 					style={{
 						color: "#a1a1aa",
 						display: "flex",
-						fontSize: "25px",
+						fontSize: "24px",
 						lineHeight: 1.45,
 					}}
 				>
-					Better Auth organizations, Mastra AI with pgvector memory, Drizzle ORM
-					on Postgres, Hono typed RPC, private S3/R2 uploads, and BullMQ
-					workers.
+					{APP_CONFIG.description}
 				</div>
 			</div>
 

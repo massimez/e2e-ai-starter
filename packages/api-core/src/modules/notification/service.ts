@@ -62,6 +62,183 @@ function roleJsonAllows(
 	}
 }
 
+async function deletePushSubscription(
+	repository: NotificationRepository,
+	userId: string,
+	endpoint: string
+) {
+	await repository.deletePushSubscription(userId, endpoint);
+	return { success: true };
+}
+
+async function hasPushSubscription(
+	repository: NotificationRepository,
+	userId: string,
+	endpoint: string
+) {
+	return await repository.hasPushSubscription(userId, endpoint);
+}
+
+async function getPreferences(
+	repository: NotificationRepository,
+	userId: string
+) {
+	const existing = await repository.findPreferences(userId);
+	if (existing.length >= EXPECTED_PREFERENCE_COUNT) {
+		return existing;
+	}
+
+	const existingKeys = new Set(
+		existing.map((pref) => `${pref.category}:${pref.channel}`)
+	);
+	const missingDefaults = NOTIFICATION_CATEGORIES.flatMap((category) =>
+		NOTIFICATION_CHANNELS.filter(
+			(channel) => !existingKeys.has(`${category}:${channel}`)
+		).map((channel) => ({
+			category,
+			channel,
+			enabled: true,
+			userId,
+		}))
+	);
+
+	if (missingDefaults.length === 0) {
+		return existing;
+	}
+
+	await repository.insertMissingPreferences(missingDefaults);
+	return await repository.findPreferences(userId);
+}
+
+async function getUnreadCount(
+	repository: NotificationRepository,
+	userId: string
+): Promise<number> {
+	return await repository.countUnread(userId);
+}
+
+async function getUserNotifications(
+	repository: NotificationRepository,
+	userId: string,
+	query: ListNotificationsQuery
+) {
+	const isUnreadOnly = query.unreadOnly === "true";
+
+	const [{ items, total }, unreadCount] = await Promise.all([
+		repository.listUserNotifications({
+			limit: query.limit,
+			offset: query.offset,
+			unreadOnly: isUnreadOnly,
+			userId,
+		}),
+		isUnreadOnly ? Promise.resolve(null) : repository.countUnread(userId),
+	]);
+
+	return {
+		items,
+		pagination: {
+			hasMore: query.offset + items.length < total,
+			limit: query.limit,
+			offset: query.offset,
+			total,
+		},
+		unreadCount: unreadCount ?? total,
+	};
+}
+
+async function markAllAsRead(
+	repository: NotificationRepository,
+	userId: string
+) {
+	await repository.markAllAsRead(userId, new Date());
+	return { success: true };
+}
+
+async function markAsRead(
+	repository: NotificationRepository,
+	userId: string,
+	notificationId: string
+) {
+	return await repository.markAsRead(userId, notificationId, new Date());
+}
+
+async function savePushSubscription(
+	repository: NotificationRepository,
+	userId: string,
+	input: PushSubscriptionInput
+) {
+	await assertSafePushEndpoint(input.endpoint);
+	const encryptedInput: PushSubscriptionInput = {
+		...input,
+		keys: {
+			auth: encryptSecretValue(input.keys.auth, env.ENCRYPTION_SECRET),
+			p256dh: encryptSecretValue(input.keys.p256dh, env.ENCRYPTION_SECRET),
+		},
+	};
+	return await repository.upsertPushSubscription({
+		input: encryptedInput,
+		updatedAt: new Date(),
+		userId,
+	});
+}
+
+async function sendToOrganizationAdmins(
+	repository: NotificationRepository,
+	organizationId: string,
+	payload: Omit<NotificationJobData, "userId">
+) {
+	const { customRoles, members } =
+		await repository.findOrganizationMembersAndRoles(organizationId);
+
+	const eligibleSet = new Set<string>(
+		SYSTEM_ROLE_SLUGS.filter((slug: OrganizationRoleName) =>
+			roleAllows(slug, "notification", "manage")
+		)
+	);
+	for (const customRole of customRoles) {
+		if (roleJsonAllows(customRole.permission, "notification", "manage")) {
+			eligibleSet.add(customRole.role.trim().toLowerCase());
+		}
+	}
+
+	const adminUserIds = new Set<string>();
+	for (const orgMember of members) {
+		const memberRoles = parseMemberRoles(orgMember.role).map((role) =>
+			role.trim().toLowerCase()
+		);
+		if (
+			memberRoles.includes("owner") ||
+			memberRoles.some((role) => eligibleSet.has(role))
+		) {
+			adminUserIds.add(orgMember.userId);
+		}
+	}
+
+	await enqueueNotificationsBulk(
+		Array.from(adminUserIds, (userId) => ({
+			data: {
+				...payload,
+				organizationId: payload.organizationId ?? organizationId,
+				userId,
+			},
+		}))
+	);
+}
+
+async function updatePreference(
+	repository: NotificationRepository,
+	userId: string,
+	input: UpdatePreferenceInput
+) {
+	return await repository.upsertPreference({
+		category: input.category,
+		channel: input.channel,
+		enabled: input.enabled,
+		updatedAt: new Date(),
+		userId,
+	});
+}
+
 /**
  * Builds the notification domain service backed by the given repository.
  */
@@ -69,144 +246,25 @@ export function createNotificationService(
 	repository: NotificationRepository = drizzleNotificationRepository
 ) {
 	return {
-		async deletePushSubscription(userId: string, endpoint: string) {
-			await repository.deletePushSubscription(userId, endpoint);
-			return { success: true };
-		},
+		deletePushSubscription: deletePushSubscription.bind(null, repository),
 
-		async getPreferences(userId: string) {
-			const existing = await repository.findPreferences(userId);
-			if (existing.length >= EXPECTED_PREFERENCE_COUNT) {
-				return existing;
-			}
+		hasPushSubscription: hasPushSubscription.bind(null, repository),
 
-			const existingKeys = new Set(
-				existing.map((pref) => `${pref.category}:${pref.channel}`)
-			);
-			const missingDefaults = NOTIFICATION_CATEGORIES.flatMap((category) =>
-				NOTIFICATION_CHANNELS.filter(
-					(channel) => !existingKeys.has(`${category}:${channel}`)
-				).map((channel) => ({
-					category,
-					channel,
-					enabled: true,
-					userId,
-				}))
-			);
+		getPreferences: getPreferences.bind(null, repository),
 
-			if (missingDefaults.length === 0) {
-				return existing;
-			}
+		getUnreadCount: getUnreadCount.bind(null, repository),
 
-			await repository.insertMissingPreferences(missingDefaults);
-			return await repository.findPreferences(userId);
-		},
+		getUserNotifications: getUserNotifications.bind(null, repository),
 
-		async getUnreadCount(userId: string): Promise<number> {
-			return await repository.countUnread(userId);
-		},
+		markAllAsRead: markAllAsRead.bind(null, repository),
 
-		async getUserNotifications(userId: string, query: ListNotificationsQuery) {
-			const isUnreadOnly = query.unreadOnly === "true";
+		markAsRead: markAsRead.bind(null, repository),
 
-			const [{ items, total }, unreadCount] = await Promise.all([
-				repository.listUserNotifications({
-					limit: query.limit,
-					offset: query.offset,
-					unreadOnly: isUnreadOnly,
-					userId,
-				}),
-				isUnreadOnly ? Promise.resolve(null) : repository.countUnread(userId),
-			]);
+		savePushSubscription: savePushSubscription.bind(null, repository),
 
-			return {
-				items,
-				pagination: {
-					hasMore: query.offset + items.length < total,
-					limit: query.limit,
-					offset: query.offset,
-					total,
-				},
-				unreadCount: unreadCount ?? total,
-			};
-		},
+		sendToOrganizationAdmins: sendToOrganizationAdmins.bind(null, repository),
 
-		async markAllAsRead(userId: string) {
-			await repository.markAllAsRead(userId, new Date());
-			return { success: true };
-		},
-
-		async markAsRead(userId: string, notificationId: string) {
-			return await repository.markAsRead(userId, notificationId, new Date());
-		},
-
-		async savePushSubscription(userId: string, input: PushSubscriptionInput) {
-			await assertSafePushEndpoint(input.endpoint);
-			const encryptedInput: PushSubscriptionInput = {
-				...input,
-				keys: {
-					auth: encryptSecretValue(input.keys.auth, env.ENCRYPTION_SECRET),
-					p256dh: encryptSecretValue(input.keys.p256dh, env.ENCRYPTION_SECRET),
-				},
-			};
-			return await repository.upsertPushSubscription({
-				input: encryptedInput,
-				updatedAt: new Date(),
-				userId,
-			});
-		},
-
-		async sendToOrganizationAdmins(
-			organizationId: string,
-			payload: Omit<NotificationJobData, "userId">
-		) {
-			const { customRoles, members } =
-				await repository.findOrganizationMembersAndRoles(organizationId);
-
-			const eligibleSet = new Set<string>(
-				SYSTEM_ROLE_SLUGS.filter((slug: OrganizationRoleName) =>
-					roleAllows(slug, "notification", "manage")
-				)
-			);
-			for (const customRole of customRoles) {
-				if (roleJsonAllows(customRole.permission, "notification", "manage")) {
-					eligibleSet.add(customRole.role.trim().toLowerCase());
-				}
-			}
-
-			const adminUserIds = new Set<string>();
-			for (const orgMember of members) {
-				const memberRoles = parseMemberRoles(orgMember.role).map((role) =>
-					role.trim().toLowerCase()
-				);
-				if (
-					memberRoles.includes("owner") ||
-					memberRoles.some((role) => eligibleSet.has(role))
-				) {
-					adminUserIds.add(orgMember.userId);
-				}
-			}
-
-			await enqueueNotificationsBulk(
-				Array.from(adminUserIds, (userId) => ({
-					data: {
-						...payload,
-						organizationId: payload.organizationId ?? organizationId,
-						userId,
-					},
-				}))
-			);
-		},
-
-		async updatePreference(userId: string, input: UpdatePreferenceInput) {
-			return await repository.upsertPreference({
-				category: input.category,
-				channel: input.channel,
-				enabled: input.enabled,
-				updatedAt: new Date(),
-				userId,
-			});
-		},
+		updatePreference: updatePreference.bind(null, repository),
 	};
 }
 

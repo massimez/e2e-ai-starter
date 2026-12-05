@@ -1,0 +1,170 @@
+{
+  "authLoading": "جارٍ تحميل نموذج الحساب…",
+  "createAccount": "إنشاء حساب",
+  "language": "اللغة",
+  "languageError": "تعذّر تغيير لغة العرض. حاول مرة أخرى.",
+  "signIn": "تسجيل الدخول",
+  "skipToMainContent": "انتقل إلى المحتوى الرئيسي",
+  "footer": {
+    "tagline": "مستودع موحّد للذكاء الاصطناعي متعدد المستأجرين يعرفه وكيل البرمجة لديك مسبقًا. بترخيص MIT ومبني لمساحات العمل الإنتاجية.",
+    "navLabel": "التنقّل في تذييل الصفحة",
+    "colophon": "أطلق ما تبنيه. مفتوح المصدر بترخيص MIT.",
+    "githubLabel": "GitHub (يفتح في علامة تبويب جديدة)",
+    "columns": {
+      "workspace": "مساحة العمل",
+      "platform": "المنصة",
+      "resources": "الموارد"
+    },
+    "links": {
+      "dashboard": "لوحة التحكم",
+      "aiRag": "الذكاء الاصطناعي وRAG الهجين",
+      "privateStorage": "التخزين الخاص",
+      "creditBilling": "الفوترة بالأرصدة",
+      "membersRbac": "الأعضاء وRBAC",
+      "adminConsole": "لوحة الإدارة",
+      "auditLog": "سجل التدقيق",
+      "onboarding": "الإعداد الأولي",
+      "aiSetup": "إعداد الذكاء الاصطناعي",
+      "faq": "الأسئلة الشائعة",
+      "accountSettings": "إعدادات الحساب"
+    }
+  },
+  "accountMenu": {
+    "triggerLabel": "قائمة الحساب",
+    "avatarAlt": "صورة المستخدم",
+    "defaultUserName": "حساب المستخدم",
+    "dashboard": "لوحة التحكم",
+    "filesKnowledge": "الملفات والمعرفة",
+    "aiAssistant": "مساعد الذكاء الاصطناعي",
+    "workspaceSettings": "إعدادات مساحة العمل",
+    "accountSettings": "إعدادات الحساب",
+    "platformBackoffice": "إدارة المنصة",
+    "signOut": "تسجيل الخروج",
+    "signOutError": "فشل تسجيل الخروج"
+  },
+  "theme": {
+    "appearance": "المظهر",
+    "mode": "الوضع",
+    "colorMode": "وضع الألوان",
+    "light": "فاتح",
+    "dark": "داكن",
+    "system": "النظام",
+    "palette": "لوحة الألوان",
+    "colorPalette": "لوحة الألوان",
+    "palettes": {
+      "default": "افتراضي",
+      "ocean-breeze": "نسيم المحيط",
+      "amethyst-haze": "ضباب الجمشت",
+      "amber-minimal": "كهرماني هادئ"
+    }
+  },
+  "impersonation": {
+    "banner": "تنتحل حاليًا جلسة <name>{userName}</name> <email>({userEmail})</email>. تُسجَّل جميع الإجراءات في سجل التدقيق.",
+    "stop": "إنهاء الانتحال",
+    "restoring": "جارٍ الاستعادة…",
+    "stopError": "تعذّر إنهاء انتحال الجلسة",
+    "stoppedSuccess": "تمت العودة إلى جلسة مسؤول المنصة"
+  },
+  "copy": {
+    "defaultLabel": "نسخ الأمر",
+    "copiedLabel": "تم النسخ إلى الحافظة",
+    "copy": "نسخ",
+    "copied": "تم النسخ",
+    "unavailable": "واجهة الحافظة غير متاحة",
+    "failed": "تعذّر النسخ إلى الحافظة"
+  },
+  "roles": {
+    "owner": "مالك",
+    "admin": "مسؤول",
+    "member": "عضو",
+    "viewer": "مشاهد"
+  },
+  "settingsNav": {
+    "labels": {
+      "account": "إعدادات الحساب",
+      "admin": "التنقّل في إدارة المنصة",
+      "workspace": "إعدادات مساحة العمل"
+    },
+    "workspace": {
+      "overview": "نظرة عامة",
+      "general": "الملف العام",
+      "members": "الأعضاء والفريق",
+      "roles": "مصفوفة الأدوار",
+      "notifications": "الإشعارات",
+      "billing": "الفوترة",
+      "advanced": "منطقة الخطر"
+    },
+    "account": {
+      "overview": "نظرة عامة",
+      "profile": "الملف الشخصي",
+      "security": "الأمان"
+    },
+    "admin": {
+      "overview": "نظرة عامة",
+      "users": "المستخدمون",
+      "organizations": "المؤسسات",
+      "billing": "الفوترة",
+      "audit": "سجلات التدقيق",
+      "system": "النظام"
+    }
+  },
+  "heroWorkspaceCta": {
+    "openWorkspace": "فتح مساحة العمل"
+  },
+  "errorPage": {
+    "title": "حدث خطأ غير متوقع",
+    "description": "وقع خطأ غير متوقع أثناء التشغيل. يرجى المحاولة مرة أخرى أو العودة إلى الصفحة الرئيسية.",
+    "tryAgain": "إعادة المحاولة",
+    "returnHome": "العودة إلى الصفحة الرئيسية"
+  },
+  "notFound": {
+    "eyebrow": "خطأ 404",
+    "title": "الصفحة غير موجودة",
+    "description": "عذرًا، لم نتمكّن من العثور على الصفحة التي تبحث عنها. ربما تم نقلها أو حذفها.",
+    "returnHome": "العودة إلى الصفحة الرئيسية"
+  },
+  "notifications": {
+    "title": "الإشعارات",
+    "markAllRead": "تحديد الكل كمقروء",
+    "viewSettings": "عرض إعدادات الإشعارات",
+    "openNotifications": "فتح الإشعارات",
+    "loading": "جارٍ تحميل الإشعارات…",
+    "retry": "إعادة المحاولة",
+    "allCaughtUp": "لقد اطلعت على كل شيء!",
+    "empty": "لا توجد إشعارات للعرض",
+    "viewDetails": "عرض التفاصيل",
+    "markAsRead": "تحديد كمقروء",
+    "loadError": "تعذّر تحميل الإشعارات.",
+    "markReadError": "تعذّر تحديد الإشعار كمقروء.",
+    "markAllReadError": "تعذّر تحديد جميع الإشعارات كمقروءة.",
+    "categories": {
+      "billing": "الفوترة",
+      "project": "المشروع",
+      "security": "الأمان",
+      "system": "النظام",
+      "team": "الفريق"
+    }
+  },
+  "organizationSwitcher": {
+    "selectOrganization": "اختيار مؤسسة",
+    "selectWorkspace": "اختيار مساحة عمل",
+    "workspaces": "مساحات العمل",
+    "noWorkspaces": "لا توجد مساحات عمل بعد",
+    "createNewWorkspace": "إنشاء مساحة عمل جديدة",
+    "dialogTitle": "إنشاء مؤسسة",
+    "dialogDescription": "أنشئ مساحة عمل جديدة متعددة المستأجرين للتعاون مع فريقك وإدارة الملفات وتشغيل مسارات عمل الذكاء الاصطناعي.",
+    "nameLabel": "اسم مساحة العمل",
+    "namePlaceholder": "مثال: استوديو أكمي",
+    "slugLabel": "المعرّف المختصر (Slug)",
+    "slugPlaceholder": "acme-studio",
+    "cancel": "إلغاء",
+    "creating": "جارٍ الإنشاء…",
+    "createButton": "إنشاء مساحة العمل",
+    "close": "إغلاق",
+    "switchError": "تعذّر التبديل إلى المؤسسة",
+    "nameRequired": "اسم المؤسسة مطلوب",
+    "invalidSlug": "يرجى إدخال معرّف مختصر صالح للمؤسسة",
+    "createSuccess": "تم إنشاء المؤسسة بنجاح",
+    "createError": "تعذّر إنشاء المؤسسة"
+  }
+}

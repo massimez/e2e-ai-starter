@@ -3,7 +3,9 @@
 import { Button } from "@workspace/ui/components/button";
 import { AlertCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect } from "react";
+import { buildLocalizedPath } from "@/i18n/routing";
 
 export default function ErrorPage({
 	error,
@@ -12,6 +14,9 @@ export default function ErrorPage({
 	error: Error & { digest?: string };
 	reset: () => void;
 }) {
+	const locale = useLocale();
+	const t = useTranslations("Shell");
+
 	useEffect(() => {
 		console.error("Route Error Boundary caught exception:", error);
 	}, [error]);
@@ -22,11 +27,10 @@ export default function ErrorPage({
 				<AlertCircle className="h-8 w-8" />
 			</div>
 			<h1 className="mb-2 text-2xl font-bold tracking-tight">
-				Something went wrong
+				{t("errorPage.title")}
 			</h1>
 			<p className="text-muted-foreground mb-6 max-w-md text-sm">
-				An unexpected runtime error occurred. Please try again or return to the
-				home page.
+				{t("errorPage.description")}
 			</p>
 			<div className="flex items-center gap-3">
 				<Button
@@ -36,10 +40,12 @@ export default function ErrorPage({
 					variant="primary"
 				>
 					<RotateCcw className="h-4 w-4" />
-					Try Again
+					{t("errorPage.tryAgain")}
 				</Button>
 				<Button asChild variant="outline">
-					<Link href="/">Return Home</Link>
+					<Link href={buildLocalizedPath(locale)}>
+						{t("errorPage.returnHome")}
+					</Link>
 				</Button>
 			</div>
 		</div>

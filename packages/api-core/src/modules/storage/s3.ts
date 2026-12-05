@@ -100,9 +100,13 @@ export async function presignPutObject(params: {
 		Bucket: env.S3_BUCKET,
 		ContentLength: params.contentLength,
 		ContentType: params.contentType,
+		IfNoneMatch: "*",
 		Key: params.fileKey,
 	});
-	return await getSignedUrl(s3Client, command, { expiresIn: params.expiresIn });
+	return await getSignedUrl(s3Client, command, {
+		expiresIn: params.expiresIn,
+		signableHeaders: new Set(["if-none-match"]),
+	});
 }
 
 export async function presignGetObject(params: {

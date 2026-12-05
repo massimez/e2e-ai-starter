@@ -1,0 +1,155 @@
+{
+  "metadata": {
+    "title": "Assistant IA | Tableau de bord",
+    "description": "Assistant IA Mastra cloisonné par espace de travail avec fournisseurs de modèles modulables et mémoire pgvector."
+  },
+  "common": {
+    "cancel": "Annuler",
+    "processing": "Traitement en cours…",
+    "unknownDate": "Date inconnue"
+  },
+  "status": {
+    "checkingModel": "Vérification du modèle…",
+    "defaultProvider": "Fournisseur IA",
+    "notConfigured": "Non configuré",
+    "statusUnavailable": "Statut indisponible"
+  },
+  "banner": {
+    "back": "Retour à l’espace de travail",
+    "title": "Assistant IA de l’espace de travail",
+    "smartMemoryBadge": "Mémoire intelligente + RAG",
+    "threadMemoryBadge": "Mémoire de conversation",
+    "description": "Posez des questions sur votre espace de travail, les membres de l’équipe, les fichiers enregistrés et les documents indexés. Les conversations restent privées à votre organisation active.",
+    "selectModel": "Sélectionner un modèle IA",
+    "newChat": "Nouvelle conversation"
+  },
+  "threadState": {
+    "loading": "Chargement de la conversation…",
+    "errorTitle": "Impossible de charger la conversation",
+    "retry": "Réessayer",
+    "startNewChat": "Nouvelle conversation"
+  },
+  "threads": {
+    "asideLabel": "Historique des conversations",
+    "title": "Conversations récentes",
+    "previousPage": "Page précédente des conversations",
+    "nextPage": "Page suivante des conversations",
+    "loading": "Chargement des conversations…",
+    "loadError": "Impossible de charger l’historique des conversations.",
+    "empty": "Aucune conversation enregistrée. Démarrez une discussion pour créer votre premier fil.",
+    "untitled": "Conversation sans titre",
+    "deleteAriaLabel": "Supprimer la conversation : {title}",
+    "deleteDialog": {
+      "title": "Supprimer la conversation",
+      "description": "Voulez-vous supprimer définitivement « {title} » et tout son historique de messages ?",
+      "confirm": "Supprimer le fil"
+    }
+  },
+  "wallet": {
+    "title": "Crédits de l’espace de travail",
+    "buyCredits": "Acheter des crédits",
+    "balance": "{count, plural, one {# crédit} other {# crédits}}",
+    "chatFree": "Le chat est gratuit",
+    "recentActivity": "Activité récente",
+    "emptyActivity": "Aucune activité de crédit pour le moment.",
+    "unavailable": "Solde de crédits indisponible.",
+    "loading": "Chargement du solde de crédits…",
+    "entries": {
+      "grant": "Attribution de crédits",
+      "purchase": "Achat de crédits",
+      "refund_clawback": "Reprise suite à remboursement",
+      "reversal": "Crédits restitués",
+      "workspace_brief": "Synthèse de l’espace de travail"
+    }
+  },
+  "brief": {
+    "title": "Synthèse de l’espace de travail",
+    "badge": "Rapport structuré",
+    "description": "Synthétise les membres de l’espace de travail, les fichiers enregistrés et l’état du quota dans un rapport exécutif structuré.",
+    "generate": "Générer la synthèse",
+    "generateWithCost": "{count, plural, one {Générer la synthèse (# crédit)} other {Générer la synthèse (# crédits)}}",
+    "retrySameRequest": "Relancer la même requête",
+    "working": "En cours…",
+    "discardRetry": "Abandonner la relance",
+    "requestId": "ID de requête <id>{requestId}</id>",
+    "recovery": {
+      "charged": "Cette requête a consommé des crédits. Lancer une nouvelle requête en consommera de nouveau.",
+      "not_recorded": "Aucun débit n’est encore enregistré. Relancer cette requête réutilisera son identifiant d’origine.",
+      "reversed": "Les crédits de cette requête ont été restitués. Vous pouvez lancer une nouvelle requête.",
+      "unknown": "L’état du débit est indisponible. Réessayez avec le même identifiant une fois la connexion rétablie."
+    },
+    "metricsSummary": "{organization} ({members}, {files})",
+    "memberCount": "{count, plural, one {# membre} other {# membres}}",
+    "fileCount": "{count, plural, one {# fichier} other {# fichiers}}",
+    "sections": {
+      "highlights": "Points clés",
+      "risks": "Risques",
+      "recommendedActions": "Actions recommandées"
+    }
+  },
+  "chat": {
+    "defaultAssistantTitle": "Assistant de l’espace de travail",
+    "orgAssistantTitle": "Assistant {organization}",
+    "badgeStreaming": "En cours",
+    "badgeReady": "Prêt",
+    "roleYou": "Vous",
+    "roleAssistant": "Assistant de l’espace de travail",
+    "statusThinking": "Réflexion…",
+    "statusGenerating": "Génération de la réponse…",
+    "impersonationDisabled": "Le chat IA et les modifications de l’espace de travail sont désactivés pendant les sessions d’usurpation d’identité.",
+    "readOnlyAccess": "Votre rôle actuel dans l’espace de travail offre un accès IA en lecture seule. Demandez à un administrateur un rôle de membre ou supérieur pour envoyer des requêtes.",
+    "emptyTitle": "Interrogez votre espace de travail actif",
+    "emptyDescription": "Les conversations restent cloisonnées à votre espace de travail actif et peuvent rechercher dans les fichiers enregistrés, les documents RAG, les membres et les messages précédents.",
+    "starterPrompts": {
+      "roleAndStorage": "Quel est mon rôle dans l’espace de travail et l’utilisation actuelle du stockage ?",
+      "membersAndRoles": "Liste les membres et les rôles de cet espace de travail.",
+      "searchFilesAndKnowledge": "Recherche dans les fichiers enregistrés et les connaissances indexées de notre espace de travail."
+    },
+    "messagesListLabel": "Messages de la conversation",
+    "inputLabel": "Envoyer un message à l’assistant de l’espace de travail",
+    "inputPlaceholder": "Posez une question sur le quota, les membres ou les fichiers indexés…",
+    "inputHint": "Appuyez sur Entrée pour envoyer, Maj + Entrée pour un saut de ligne.",
+    "stop": "Arrêter",
+    "send": "Envoyer",
+    "config": {
+      "statusErrorTitle": "Impossible de vérifier le statut de l’assistant IA",
+      "notConfiguredTitle": "Clé API {provider} non configurée",
+      "notConfiguredBodyWithVars": "Définissez <env>{envVars}</env> dans votre fichier <file>.env</file> à la racine (ou modifiez <modelVar>MASTRA_DEFAULT_MODEL</modelVar>) puis redémarrez le service API pour activer les réponses en direct.",
+      "notConfiguredBodyGeneric": "Définissez la clé API du fournisseur dans votre fichier <file>.env</file> à la racine (ou modifiez <modelVar>MASTRA_DEFAULT_MODEL</modelVar>) puis redémarrez le service API pour activer les réponses en direct."
+    },
+    "live": {
+      "responding": "L’assistant répond.",
+      "responseStopped": "Réponse de l’assistant arrêtée.",
+      "responseComplete": "Réponse de l’assistant terminée.",
+      "requestFailed": "Échec de la requête auprès de l’assistant.",
+      "requestFailedDetail": "Échec de la requête auprès de l’assistant : {message}"
+    },
+    "tools": {
+      "input": "Entrée",
+      "output": "Sortie",
+      "reasoning": "Raisonnement",
+      "reasoningStreaming": "Raisonnement…",
+      "names": {
+        "getWorkspaceContext": "Contexte de l’espace de travail",
+        "listWorkspaceMembers": "Membres de l’équipe",
+        "searchWorkspaceFiles": "Fichiers de l’espace de travail",
+        "searchWorkspaceKnowledge": "Recherche documentaire",
+        "readDocumentSection": "Section de document"
+      },
+      "states": {
+        "approvalRequested": "En attente d’approbation",
+        "approvalResponded": "Approuvé",
+        "inputAvailable": "En cours",
+        "inputStreaming": "En cours",
+        "outputAvailable": "Terminé",
+        "outputDenied": "Refusé",
+        "outputError": "Erreur"
+      }
+    },
+    "sources": {
+      "summary": "Sources documentaires ({count, number})",
+      "page": "p. {page, number}",
+      "pageRange": "p. {start, number}–{end, number}"
+    }
+  }
+}

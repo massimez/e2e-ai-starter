@@ -2,9 +2,9 @@
 
 ## 1. First release and agency pilot
 
-- [ ] **Cited document Q&A.** Reuse [workspace document search](packages/ai-core/src/mastra/tools/workspace-knowledge-tool.ts). Show the supporting excerpt and a link to the private file in chat. Verify that citations respect workspace and file permissions.
-- [ ] **Document indexing status.** Show which files are ready for AI search and which failed, with an actionable reason and a retry using the existing index action. Keep the file available after an indexing failure.
-- [ ] **Document Q&A regression cases.** Use the two demo workspaces as fixtures and extend the [existing grounding checks](packages/ai-core/src/mastra/evals/workspace-scorers.ts). Check correct citations, an honest response when the documents lack an answer, and isolation between workspaces.
+- [x] **Cited document Q&A.** Hybrid `pgvector` HNSW + `tsvector` RRF search with `read-document-section` expansion in [workspace-knowledge-tool.ts](packages/ai-core/src/mastra/tools/workspace-knowledge-tool.ts), showing page/heading breadcrumbs, supporting excerpts, and authenticated private file links in chat.
+- [x] **Document indexing status.** Background extraction + BullMQ/inline indexing tracked in `knowledge_documents` with live status badges, actionable error reasons, smart polling, automatic recovery/backfill sweeper, and retry via `POST /api/storage/files/:id/reindex`.
+- [x] **Document Q&A regression cases.** Two-workspace fixtures (`acme` / `globex`) and deterministic RAG scorers (`Recall@K`, `MRR`, citation validity, abstention, prompt-injection resistance, and cross-tenant isolation) in [rag-scorers.ts](packages/ai-core/src/mastra/evals/rag-scorers.ts) and [rag-integration.test.ts](packages/ai-core/test/rag-integration.test.ts).
 - [ ] **Two-workspace demo.** Seed two fictional clients and sample documents in a demo environment. Show the upload, ask, and verify flow in a short walkthrough. Link the walkthrough and quickstart from the homepage and README.
 - [ ] **Fresh-install browser smoke test.** Follow the public quickstart from a clean checkout. Cover sign-in, workspace creation, the first AI workflow with a deterministic response, and separation between the two sample workspaces. Add the test to [CI](.github/workflows/ci.yml).
 - [ ] **One verified deployment path.** Use the existing Dockerfiles. Document environment variables, service dependencies, migrations, health checks, backup and restore, and a smoke test. Add a deploy button once the runbook works from an empty account.
@@ -41,7 +41,9 @@ Link all four pages from the public footer.
 
 ## 5. Later AI runtime and scaling work
 
-- [x] **Chat model selection and document retrieval.** Chat can select a configured model. Text, Markdown, and PDF indexing feed workspace-scoped knowledge search.
+- [x] **Chat model selection and document retrieval.** Chat can select a configured model. Postgres-native hybrid RAG (`halfvec` HNSW + `tsvector` RRF + pluggable reranker + async worker indexing) feeds workspace-scoped knowledge search.
+- [ ] **Dedicated cross-encoder reranker (scaling).** Swap the built-in per-candidate LLM reranker behind `RagReranker` ([rerank.ts](packages/ai-core/src/mastra/rag/rerank.ts)) for a dedicated cross-encoder (Google Vertex AI Semantic Ranker `semantic-ranker-fast-004`, Cohere Rerank via AI SDK `rerank()`, or a self-hosted BGE/Qwen3-Reranker) when query volume or strict latency SLAs require it.
+- [ ] **Rich/OCR document parser driver (scaling).** Add a layout or OCR parser when scanned PDFs, complex tables, or DOCX/XLSX support is needed.
 - [ ] **Workspace export if customers ask.** Let a workspace owner export authorized files and folder metadata for client handoffs or migration. Audit the export and make its download expire.
 - [ ] **Workspace provider keys.** If customers need to supply their own AI credentials, store encrypted keys per workspace and resolve them server-side.
 - [ ] **Background AI workflows.** Use the existing BullMQ worker and notification pipeline when workflows need to outlive an HTTP request.

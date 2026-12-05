@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { getInternalApiUrl, parseServerWebEnv, publicWebEnv } from "./env";
+import {
+	getInternalApiUrl,
+	parsePublicAppOrigin,
+	parseServerWebEnv,
+	publicWebEnv,
+} from "./env";
 
 describe("@workspace/web environment validation", () => {
 	const originalInternal = process.env.INTERNAL_API_URL;
@@ -59,5 +64,26 @@ describe("@workspace/web environment validation", () => {
 			"turnstileSiteKey",
 			"vapidPublicKey",
 		]);
+	});
+
+	test("requires an explicit HTTP(S) origin for production builds", () => {
+		expect(parsePublicAppOrigin("https://example.com/")).toBe(
+			"https://example.com"
+		);
+		expect(parsePublicAppOrigin("http://localhost:3000")).toBe(
+			"http://localhost:3000"
+		);
+		for (const invalidOrigin of [
+			undefined,
+			"",
+			"ftp://example.com",
+			"https://example.com/app",
+			"https://example.com/?preview=1",
+			"https://user:password@example.com",
+		]) {
+			expect(() => parsePublicAppOrigin(invalidOrigin)).toThrow(
+				"NEXT_PUBLIC_APP_URL"
+			);
+		}
 	});
 });

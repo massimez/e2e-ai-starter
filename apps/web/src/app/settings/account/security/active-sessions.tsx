@@ -9,19 +9,128 @@ import {
 	SettingsSectionHeader,
 } from "@workspace/ui/components/settings-shell";
 import { Monitor, Smartphone, Tablet } from "lucide-react";
-import type { ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { type ReactNode, useMemo } from "react";
 import { toast } from "sonner";
 import { authClient, useSession } from "@/lib/auth-client";
 import { parseSessionDevice } from "@/lib/session-device";
 import { useAuthModal } from "@/providers/auth-provider";
 
 const deviceIcons = { desktop: Monitor, mobile: Smartphone, tablet: Tablet };
-const signedInDate = new Intl.DateTimeFormat(undefined, {
-	dateStyle: "medium",
-	timeStyle: "short",
-});
+
+function ActiveSessionList({
+	currentId,
+	revoke,
+	sessions,
+	signedInDate,
+	t,
+	tCommon,
+}: {
+	currentId: string | undefined;
+	revoke: (token?: string) => Promise<void>;
+	sessions: readonly {
+		createdAt: Date | string;
+		id: string;
+		ipAddress?: string | null;
+		token: string;
+		userAgent?: string | null;
+	}[];
+	signedInDate: Intl.DateTimeFormat;
+	t: ReturnType<typeof useTranslations<"AccountSettings.security.sessions">>;
+	tCommon: ReturnType<typeof useTranslations<"AccountSettings.common">>;
+}) {
+	return (
+		<ul className="divide-border divide-y">
+			{sessions.map((session) => {
+				const device = parseSessionDevice(session.userAgent);
+				const Icon = deviceIcons[device.type];
+				const isCurrent = session.id === currentId;
+				const started = new Date(session.createdAt);
+				const formattedDate = signedInDate.format(started);
+				let deviceLabel: string;
+				if (device.browser && device.os) {
+					deviceLabel = t("deviceOnOs", {
+						browser: device.browser,
+						os: device.os,
+					});
+				} else {
+					deviceLabel = device.browser ?? device.os ?? t("unknownDevice");
+				}
+				return (
+					<li
+						className="flex items-center gap-3 px-4 py-3 sm:px-6"
+						key={session.id}
+					>
+						<Icon
+							aria-hidden="true"
+							className="text-muted-foreground size-5 shrink-0"
+						/>
+						<div className="min-w-0 flex-1">
+							<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+								<span className="text-sm font-medium">{deviceLabel}</span>
+								{isCurrent && (
+									<Badge variant="secondary">{t("currentSession")}</Badge>
+								)}
+							</div>
+							<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed wrap-anywhere">
+								{t.rich("signedInAt", {
+									date: formattedDate,
+									time: (chunks) => (
+										<time dateTime={started.toISOString()}>{chunks}</time>
+									),
+								})}
+								{session.ipAddress ? (
+									<>
+										{" · "}
+										<bdi dir="ltr">
+											{t("ipAddress", { ip: session.ipAddress })}
+										</bdi>
+									</>
+								) : null}
+							</p>
+						</div>
+						{!isCurrent && (
+							<DeleteConfirmationDialog
+								cancelLabel={tCommon("cancel")}
+								confirmLabel={t("signOut")}
+								description={t("signOutSessionDescription", {
+									device: deviceLabel,
+								})}
+								onConfirm={() => revoke(session.token)}
+								processingLabel={tCommon("processing")}
+								title={t("signOutSessionTitle")}
+							>
+								<Button
+									aria-label={t("signOutSessionAria", {
+										date: formattedDate,
+										device: deviceLabel,
+									})}
+									size="sm"
+									variant="ghost"
+								>
+									{t("signOut")}
+								</Button>
+							</DeleteConfirmationDialog>
+						)}
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
 
 export function ActiveSessions() {
+	const locale = useLocale();
+	const t = useTranslations("AccountSettings.security.sessions");
+	const tCommon = useTranslations("AccountSettings.common");
+	const signedInDate = useMemo(
+		() =>
+			new Intl.DateTimeFormat(locale, {
+				dateStyle: "medium",
+				timeStyle: "short",
+			}),
+		[locale]
+	);
 	const {
 		data: current,
 		isPending,
@@ -45,7 +154,7 @@ export function ActiveSessions() {
 				return null;
 			}
 			if (error) {
-				throw new Error(error.message || "Could not load sessions.");
+				throw new Error(error.message || t("loadError"));
 			}
 			return data.toSorted(
 				(a, b) =>
@@ -62,20 +171,16 @@ export function ActiveSessions() {
 					? await authClient.revokeOtherSessions()
 					: await authClient.revokeSession({ token });
 			if (result.error) {
-				throw new Error(
-					result.error.message || "Could not sign out. Try again."
-				);
+				throw new Error(result.error.message || t("signOutError"));
 			}
 			toast.success(
-				token === undefined ? "Other sessions signed out" : "Session signed out"
+				token === undefined
+					? t("otherSessionsSignedOut")
+					: t("sessionSignedOut")
 			);
 			await query.refetch();
 		} catch (error) {
-			toast.error(
-				error instanceof Error
-					? error.message
-					: "Could not sign out. Try again."
-			);
+			toast.error(error instanceof Error ? error.message : t("signOutError"));
 			throw error;
 		}
 	}
@@ -88,7 +193,7 @@ export function ActiveSessions() {
 	if (requiresSignIn) {
 		content = (
 			<div className="space-y-2 p-5">
-				<p className="text-sm">Sign in again to manage your sessions.</p>
+				<p className="text-sm">{t("signInRequired")}</p>
 				<Button
 					onClick={() =>
 						openSignIn({
@@ -101,7 +206,7 @@ export function ActiveSessions() {
 					size="sm"
 					variant="outline"
 				>
-					Sign in again
+					{t("signInAgain")}
 				</Button>
 			</div>
 		);
@@ -109,7 +214,7 @@ export function ActiveSessions() {
 		content = (
 			<div className="space-y-2 p-5">
 				<p className="text-sm" role="alert">
-					Could not load your sessions.
+					{t("loadError")}
 				</p>
 				<Button
 					onClick={() =>
@@ -118,75 +223,29 @@ export function ActiveSessions() {
 					size="sm"
 					variant="outline"
 				>
-					Try again
+					{tCommon("tryAgain")}
 				</Button>
 			</div>
 		);
 	} else if (isPending || query.isPending) {
 		content = (
 			<p className="text-muted-foreground p-5 text-sm" role="status">
-				Loading sessions…
+				{t("loading")}
 			</p>
 		);
 	} else if (sessions.length) {
 		content = (
-			<ul className="divide-border divide-y">
-				{sessions.map((session) => {
-					const device = parseSessionDevice(session.userAgent);
-					const Icon = deviceIcons[device.type];
-					const isCurrent = session.id === currentId;
-					const started = new Date(session.createdAt);
-					return (
-						<li
-							className="flex items-center gap-3 px-4 py-3 sm:px-6"
-							key={session.id}
-						>
-							<Icon
-								aria-hidden="true"
-								className="text-muted-foreground size-5 shrink-0"
-							/>
-							<div className="min-w-0 flex-1">
-								<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-									<span className="text-sm font-medium">{device.label}</span>
-									{isCurrent && (
-										<Badge variant="secondary">Current session</Badge>
-									)}
-								</div>
-								<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed wrap-anywhere">
-									Signed in{" "}
-									<time dateTime={started.toISOString()}>
-										{signedInDate.format(started)}
-									</time>
-									{session.ipAddress ? ` · IP ${session.ipAddress}` : null}
-								</p>
-							</div>
-							{!isCurrent && (
-								<DeleteConfirmationDialog
-									confirmLabel="Sign out"
-									description={`The ${device.label} session will end. You’ll need to sign in again on that device.`}
-									onConfirm={() => revoke(session.token)}
-									title="Sign out this session?"
-								>
-									<Button
-										aria-label={`Sign out ${device.label}, signed in ${signedInDate.format(started)}`}
-										size="sm"
-										variant="ghost"
-									>
-										Sign out
-									</Button>
-								</DeleteConfirmationDialog>
-							)}
-						</li>
-					);
-				})}
-			</ul>
+			<ActiveSessionList
+				currentId={currentId}
+				revoke={revoke}
+				sessions={sessions}
+				signedInDate={signedInDate}
+				t={t}
+				tCommon={tCommon}
+			/>
 		);
 	} else {
-		content = (
-			<p className="text-muted-foreground p-5 text-sm">
-				No active sessions found.
-			</p>
-		);
+		content = <p className="text-muted-foreground p-5 text-sm">{t("empty")}</p>;
 	}
 
 	return (
@@ -195,19 +254,21 @@ export function ActiveSessions() {
 				action={
 					currentId && query.isSuccess && hasOthers ? (
 						<DeleteConfirmationDialog
-							confirmLabel="Sign out other sessions"
-							description="You’ll stay signed in here. Your other devices will need to sign in again."
+							cancelLabel={tCommon("cancel")}
+							confirmLabel={t("signOutOthers")}
+							description={t("signOutOthersDescription")}
 							onConfirm={() => revoke()}
-							title="Sign out all other sessions?"
+							processingLabel={tCommon("processing")}
+							title={t("signOutOthersTitle")}
 						>
 							<Button size="sm" variant="outline">
-								Sign out other sessions
+								{t("signOutOthers")}
 							</Button>
 						</DeleteConfirmationDialog>
 					) : undefined
 				}
-				description="Devices signed in to your account."
-				title="Active Sessions"
+				description={t("description")}
+				title={t("title")}
 			/>
 			{content}
 		</SettingsSection>

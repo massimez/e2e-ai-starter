@@ -133,6 +133,18 @@ export const uploads = pgTable(
 	]
 );
 
+// Keep cleanup records when the upload or organization is hard-deleted.
+export const storageObjectDeletions = pgTable(
+	"storage_object_deletions",
+	{
+		uploadId: uuid("upload_id").primaryKey(),
+		bucket: varchar("bucket", { length: 100 }).notNull(),
+		fileKey: text("file_key").notNull(),
+		dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+	},
+	(table) => [index("storage_object_deletions_due_at_idx").on(table.dueAt)]
+);
+
 export type Upload = typeof uploads.$inferSelect;
 export type NewUpload = typeof uploads.$inferInsert;
 export type StorageFolder = typeof storageFolders.$inferSelect;

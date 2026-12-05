@@ -52,6 +52,189 @@ const DEFAULT_FILTERS: AuditFilterState = {
 	userId: "",
 };
 
+function AuditExportActions({
+	auditQuery,
+	exportingFormat,
+	handleExport,
+}: {
+	auditQuery: Pick<
+		ReturnType<typeof useAdminAuditLogs>,
+		"isFetching" | "refetch"
+	>;
+	exportingFormat: "json" | "csv" | null;
+	handleExport: (format: "csv" | "json") => Promise<void>;
+}) {
+	return (
+		<div className="flex flex-wrap items-center gap-2">
+			<Button
+				disabled={auditQuery.isFetching}
+				onClick={() => void auditQuery.refetch()}
+				size="sm"
+				type="button"
+				variant="outline"
+			>
+				<RefreshCw
+					className={`mr-1.5 size-3.5 ${auditQuery.isFetching ? "animate-spin" : ""}`}
+				/>
+				Refresh
+			</Button>
+			<Button
+				disabled={exportingFormat !== null}
+				onClick={() => void handleExport("csv")}
+				size="sm"
+				type="button"
+				variant="outline"
+			>
+				<Download className="mr-1.5 size-3.5" />
+				{exportingFormat === "csv" ? "Exporting..." : "Export CSV"}
+			</Button>
+			<Button
+				disabled={exportingFormat !== null}
+				onClick={() => void handleExport("json")}
+				size="sm"
+				type="button"
+				variant="outline"
+			>
+				<Download className="mr-1.5 size-3.5" />
+				{exportingFormat === "json" ? "Exporting..." : "Export JSON"}
+			</Button>
+		</div>
+	);
+}
+
+function AuditFilters({
+	actionId,
+	filters,
+	fromId,
+	handleReset,
+	hasActiveFilters,
+	hasInvalidDateRange,
+	orgId,
+	scopeId,
+	searchId,
+	toId,
+	updateFilters,
+	userIdInputId,
+}: {
+	actionId: string;
+	filters: AuditFilterState;
+	fromId: string;
+	handleReset: () => void;
+	hasActiveFilters: boolean;
+	hasInvalidDateRange: boolean;
+	orgId: string;
+	scopeId: string;
+	searchId: string;
+	toId: string;
+	updateFilters: (patch: Partial<AuditFilterState>) => void;
+	userIdInputId: string;
+}) {
+	return (
+		<div className="border-border grid grid-cols-1 gap-3 border-b p-4 sm:grid-cols-2 lg:grid-cols-4">
+			<div className="space-y-1.5">
+				<Label htmlFor={scopeId}>Scope</Label>
+				<Select
+					onValueChange={(value) =>
+						updateFilters({ scope: value as AuditScopeFilter })
+					}
+					value={filters.scope}
+				>
+					<SelectTrigger id={scopeId}>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value="all">All events (global + tenants)</SelectItem>
+						<SelectItem value="global">Global / pre-org only</SelectItem>
+						<SelectItem value="organization">Tenant events only</SelectItem>
+					</SelectContent>
+				</Select>
+			</div>
+			<div className="space-y-1.5">
+				<Label htmlFor={orgId}>Organization ID</Label>
+				<Input
+					disabled={filters.scope === "global"}
+					id={orgId}
+					onChange={(event) =>
+						updateFilters({ organizationId: event.target.value })
+					}
+					placeholder="Filter by org_..."
+					value={filters.organizationId}
+				/>
+			</div>
+			<div className="space-y-1.5">
+				<Label htmlFor={userIdInputId}>User ID</Label>
+				<Input
+					id={userIdInputId}
+					onChange={(event) => updateFilters({ userId: event.target.value })}
+					placeholder="Filter by user ID..."
+					value={filters.userId}
+				/>
+			</div>
+			<div className="space-y-1.5">
+				<Label htmlFor={searchId}>Search</Label>
+				<div className="relative">
+					<Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-4" />
+					<Input
+						className="pl-8"
+						id={searchId}
+						onChange={(event) => updateFilters({ search: event.target.value })}
+						placeholder="Email, org, entity, IP..."
+						value={filters.search}
+					/>
+				</div>
+			</div>
+			<div className="space-y-1.5">
+				<Label htmlFor={actionId}>Action prefix</Label>
+				<Input
+					id={actionId}
+					onChange={(event) => updateFilters({ action: event.target.value })}
+					placeholder="e.g. security. or app.storage"
+					value={filters.action}
+				/>
+			</div>
+			<div className="space-y-1.5">
+				<Label htmlFor={fromId}>From date</Label>
+				<Input
+					id={fromId}
+					onChange={(event) => updateFilters({ from: event.target.value })}
+					type="date"
+					value={filters.from}
+				/>
+			</div>
+			<div className="space-y-1.5 sm:col-span-2">
+				<Label htmlFor={toId}>To date</Label>
+				<div className="flex gap-2">
+					<Input
+						id={toId}
+						onChange={(event) => updateFilters({ to: event.target.value })}
+						type="date"
+						value={filters.to}
+					/>
+					{hasActiveFilters ? (
+						<Button
+							onClick={handleReset}
+							size="sm"
+							type="button"
+							variant="ghost"
+						>
+							Reset
+						</Button>
+					) : null}
+				</div>
+			</div>
+			{hasInvalidDateRange ? (
+				<p
+					className="text-destructive text-xs sm:col-span-2 lg:col-span-4"
+					role="alert"
+				>
+					&ldquo;From date&rdquo; must be earlier than or equal to &ldquo;To
+					date&rdquo;.
+				</p>
+			) : null}
+		</div>
+	);
+}
+
 export function AdminAuditLogsClient({
 	initialOrganizationId = "",
 	initialUserId = "",
@@ -158,155 +341,30 @@ export function AdminAuditLogsClient({
 			<SettingsSection>
 				<SettingsSectionHeader
 					action={
-						<div className="flex flex-wrap items-center gap-2">
-							<Button
-								disabled={auditQuery.isFetching}
-								onClick={() => void auditQuery.refetch()}
-								size="sm"
-								type="button"
-								variant="outline"
-							>
-								<RefreshCw
-									className={`mr-1.5 size-3.5 ${auditQuery.isFetching ? "animate-spin" : ""}`}
-								/>
-								Refresh
-							</Button>
-							<Button
-								disabled={exportingFormat !== null}
-								onClick={() => void handleExport("csv")}
-								size="sm"
-								type="button"
-								variant="outline"
-							>
-								<Download className="mr-1.5 size-3.5" />
-								{exportingFormat === "csv" ? "Exporting..." : "Export CSV"}
-							</Button>
-							<Button
-								disabled={exportingFormat !== null}
-								onClick={() => void handleExport("json")}
-								size="sm"
-								type="button"
-								variant="outline"
-							>
-								<Download className="mr-1.5 size-3.5" />
-								{exportingFormat === "json" ? "Exporting..." : "Export JSON"}
-							</Button>
-						</div>
+						<AuditExportActions
+							auditQuery={auditQuery}
+							exportingFormat={exportingFormat}
+							handleExport={handleExport}
+						/>
 					}
 					description="Filter by scope (global vs organization), tenant ID, user ID, actor, action prefix, IP address, or date range."
 					title="Backoffice Activity Trail"
 				/>
 
-				<div className="border-border grid grid-cols-1 gap-3 border-b p-4 sm:grid-cols-2 lg:grid-cols-4">
-					<div className="space-y-1.5">
-						<Label htmlFor={scopeId}>Scope</Label>
-						<Select
-							onValueChange={(value) =>
-								updateFilters({ scope: value as AuditScopeFilter })
-							}
-							value={filters.scope}
-						>
-							<SelectTrigger id={scopeId}>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="all">
-									All events (global + tenants)
-								</SelectItem>
-								<SelectItem value="global">Global / pre-org only</SelectItem>
-								<SelectItem value="organization">Tenant events only</SelectItem>
-							</SelectContent>
-						</Select>
-					</div>
-					<div className="space-y-1.5">
-						<Label htmlFor={orgId}>Organization ID</Label>
-						<Input
-							disabled={filters.scope === "global"}
-							id={orgId}
-							onChange={(event) =>
-								updateFilters({ organizationId: event.target.value })
-							}
-							placeholder="Filter by org_..."
-							value={filters.organizationId}
-						/>
-					</div>
-					<div className="space-y-1.5">
-						<Label htmlFor={userIdInputId}>User ID</Label>
-						<Input
-							id={userIdInputId}
-							onChange={(event) =>
-								updateFilters({ userId: event.target.value })
-							}
-							placeholder="Filter by user ID..."
-							value={filters.userId}
-						/>
-					</div>
-					<div className="space-y-1.5">
-						<Label htmlFor={searchId}>Search</Label>
-						<div className="relative">
-							<Search className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 size-4" />
-							<Input
-								className="pl-8"
-								id={searchId}
-								onChange={(event) =>
-									updateFilters({ search: event.target.value })
-								}
-								placeholder="Email, org, entity, IP..."
-								value={filters.search}
-							/>
-						</div>
-					</div>
-					<div className="space-y-1.5">
-						<Label htmlFor={actionId}>Action prefix</Label>
-						<Input
-							id={actionId}
-							onChange={(event) =>
-								updateFilters({ action: event.target.value })
-							}
-							placeholder="e.g. security. or app.storage"
-							value={filters.action}
-						/>
-					</div>
-					<div className="space-y-1.5">
-						<Label htmlFor={fromId}>From date</Label>
-						<Input
-							id={fromId}
-							onChange={(event) => updateFilters({ from: event.target.value })}
-							type="date"
-							value={filters.from}
-						/>
-					</div>
-					<div className="space-y-1.5 sm:col-span-2">
-						<Label htmlFor={toId}>To date</Label>
-						<div className="flex gap-2">
-							<Input
-								id={toId}
-								onChange={(event) => updateFilters({ to: event.target.value })}
-								type="date"
-								value={filters.to}
-							/>
-							{hasActiveFilters ? (
-								<Button
-									onClick={handleReset}
-									size="sm"
-									type="button"
-									variant="ghost"
-								>
-									Reset
-								</Button>
-							) : null}
-						</div>
-					</div>
-					{hasInvalidDateRange ? (
-						<p
-							className="text-destructive text-xs sm:col-span-2 lg:col-span-4"
-							role="alert"
-						>
-							&ldquo;From date&rdquo; must be earlier than or equal to &ldquo;To
-							date&rdquo;.
-						</p>
-					) : null}
-				</div>
+				<AuditFilters
+					actionId={actionId}
+					filters={filters}
+					fromId={fromId}
+					handleReset={handleReset}
+					hasActiveFilters={hasActiveFilters}
+					hasInvalidDateRange={hasInvalidDateRange}
+					orgId={orgId}
+					scopeId={scopeId}
+					searchId={searchId}
+					toId={toId}
+					updateFilters={updateFilters}
+					userIdInputId={userIdInputId}
+				/>
 
 				<AuditTable
 					error={auditQuery.error}

@@ -28,8 +28,8 @@ function TileTrailing({
 
 	if (hasHref) {
 		return (
-			<div className="text-muted-foreground group-hover:text-primary flex h-7 w-7 items-center justify-center rounded-full transition-all duration-200 group-hover:translate-x-0.5">
-				<ArrowRight className="h-4 w-4" />
+			<div className="text-muted-foreground group-hover:text-primary flex h-7 w-7 items-center justify-center rounded-full transition-all duration-200 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5">
+				<ArrowRight aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
 			</div>
 		);
 	}
@@ -59,7 +59,7 @@ export function DashboardTile({
 								"group-hover:border-primary/40 group-hover:bg-primary/10 group-hover:text-primary group-hover:scale-105"
 						)}
 					>
-						<Icon className="h-5 w-5" />
+						<Icon aria-hidden="true" className="h-5 w-5" />
 					</div>
 
 					<TileTrailing badge={badge} hasHref={Boolean(href)} />

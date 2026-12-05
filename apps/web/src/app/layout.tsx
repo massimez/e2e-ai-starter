@@ -2,56 +2,37 @@ import "./globals.css";
 import { APP_CONFIG } from "@workspace/shared/config";
 import { Toaster } from "@workspace/ui/components/sonner";
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
-import { headers } from "next/headers";
+import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
+import { cookies, headers } from "next/headers";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { publicWebEnv } from "@/env";
+import { getLocaleDirection } from "@/i18n/locales";
+import { getThemePalette, THEME_PALETTE_COOKIE } from "@/lib/theme-palettes";
 import { AuthProvider } from "@/providers/auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
 
-const ibmPlexSans = IBM_Plex_Sans({
+const schibstedGrotesk = Schibsted_Grotesk({
 	display: "swap",
 	subsets: ["latin"],
-	variable: "--font-ibm-plex-sans",
+	variable: "--font-schibsted-grotesk",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const geistMono = Geist_Mono({
 	display: "swap",
 	subsets: ["latin"],
-	variable: "--font-jetbrains-mono",
+	variable: "--font-geist-mono",
 });
-
-const SITE_TITLE = `${APP_CONFIG.name}: ${APP_CONFIG.tagline}`;
-const SITE_DESCRIPTION = APP_CONFIG.description;
 
 export const metadata: Metadata = {
 	applicationName: APP_CONFIG.name,
-	authors: [{ name: APP_CONFIG.name }],
-	creator: APP_CONFIG.name,
-	description: SITE_DESCRIPTION,
-	keywords: [...APP_CONFIG.keywords],
 	metadataBase: new URL(publicWebEnv.appUrl),
-	openGraph: {
-		description: SITE_DESCRIPTION,
-		siteName: APP_CONFIG.name,
-		title: SITE_TITLE,
-		type: "website",
-	},
-	publisher: APP_CONFIG.name,
-	robots: {
-		follow: true,
-		index: true,
-	},
 	title: {
-		default: SITE_TITLE,
+		default: APP_CONFIG.name,
 		template: `%s | ${APP_CONFIG.name}`,
-	},
-	twitter: {
-		card: "summary_large_image",
-		description: SITE_DESCRIPTION,
-		title: SITE_TITLE,
 	},
 };
 
@@ -68,21 +49,28 @@ export default async function RootLayout({
 }: {
 	children: React.ReactNode;
 }) {
-	const nonce = (await headers()).get("x-nonce") ?? undefined;
+	const [requestHeaders, cookieStore, locale, { Shell }, t] = await Promise.all(
+		[headers(), cookies(), getLocale(), getMessages(), getTranslations("Shell")]
+	);
+	const nonce = requestHeaders.get("x-nonce") ?? undefined;
+	const palette = getThemePalette(cookieStore.get(THEME_PALETTE_COOKIE)?.value);
+	const dir = getLocaleDirection(locale);
 
 	return (
 		<html
-			className={`${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
-			lang="en"
+			className={`${schibstedGrotesk.variable} ${geistMono.variable}`}
+			data-palette={palette}
+			dir={dir}
+			lang={locale}
 			suppressHydrationWarning
 		>
 			<body className="bg-background text-foreground min-h-screen font-sans antialiased">
 				<ServiceWorkerRegistration />
 				<a
-					className="bg-background text-foreground focus-visible:ring-ring sr-only fixed top-3 left-3 z-50 rounded-md px-3 py-2 text-sm font-medium shadow-md focus:not-sr-only focus:outline-none focus-visible:ring-2"
+					className="bg-background text-foreground focus-visible:ring-ring sr-only fixed inset-s-3 top-3 z-50 rounded-md px-3 py-2 text-sm font-medium shadow-md focus:not-sr-only focus:outline-none focus-visible:ring-2"
 					href="#main-content"
 				>
-					Skip to main content
+					{t("skipToMainContent")}
 				</a>
 				<ThemeProvider
 					attribute="class"
@@ -92,11 +80,17 @@ export default async function RootLayout({
 					nonce={nonce}
 				>
 					<QueryProvider>
-						<AuthProvider nonce={nonce}>
-							<ImpersonationBanner />
-							{children}
-							<Toaster position="bottom-right" richColors />
-						</AuthProvider>
+						<NextIntlClientProvider messages={{ Shell }}>
+							<AuthProvider locale={locale} nonce={nonce}>
+								<ImpersonationBanner />
+								{children}
+								<Toaster
+									dir={dir}
+									position={dir === "rtl" ? "bottom-left" : "bottom-right"}
+									richColors
+								/>
+							</AuthProvider>
+						</NextIntlClientProvider>
 					</QueryProvider>
 				</ThemeProvider>
 			</body>

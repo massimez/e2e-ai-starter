@@ -1,10 +1,5 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": {
-    "enabled": false,
-    "clientKind": "git",
-    "useIgnoreFile": false
-  },
   "files": {
     "ignoreUnknown": true,
     "includes": [
@@ -28,7 +23,6 @@
     ]
   },
   "formatter": {
-    "enabled": true,
     "indentStyle": "tab"
   },
   "assist": {
@@ -39,11 +33,9 @@
     }
   },
   "linter": {
-    "enabled": true,
     "rules": {
       "preset": "recommended",
       "performance": {
-        "noBarrelFile": "off",
         "noJsxPropsBind": "off"
       },
       "suspicious": {
@@ -56,6 +48,16 @@
         "useTailwindSortedClasses": {
           "level": "warn",
           "fix": "safe"
+        }
+      },
+      "complexity": {
+        "noExcessiveNestedCallbacks": {
+          "level": "warn",
+          "options": { "max": 6 }
+        },
+        "useMaxParams": {
+          "level": "warn",
+          "options": { "max": 6 }
         }
       },
       "style": {
@@ -92,5 +94,80 @@
     "ultracite/biome/core",
     "ultracite/biome/next",
     "ultracite/biome/react"
+  ],
+  "overrides": [
+    {
+      "includes": ["**/*.{js,mjs,cjs,ts,mts,cts}"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": {
+              "level": "warn",
+              "options": { "maxLines": 65, "skipBlankLines": true }
+            }
+          },
+          "nursery": {
+            "noExcessiveNestedBlocks": {
+              "level": "error",
+              "options": { "max": 4 }
+            }
+          },
+          "style": {
+            "noExcessiveLinesPerFile": {
+              "level": "error",
+              "options": { "maxLines": 800 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.{jsx,tsx}"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": {
+              "level": "warn",
+              "options": { "maxLines": 110, "skipBlankLines": true }
+            }
+          },
+          "nursery": {
+            "noExcessiveNestedBlocks": {
+              "level": "error",
+              "options": { "max": 4 }
+            }
+          },
+          "style": {
+            "noExcessiveLinesPerFile": {
+              "level": "error",
+              "options": { "maxLines": 700 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "**/*.{test,spec,test-d,spec-d}.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "**/__tests__/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noExcessiveLinesPerFunction": "off",
+            "noExcessiveNestedCallbacks": "off"
+          },
+          "nursery": {
+            "noExcessiveNestedBlocks": "off"
+          },
+          "style": {
+            "noExcessiveLinesPerFile": {
+              "level": "warn",
+              "options": { "maxLines": 1000 }
+            }
+          }
+        }
+      }
+    }
   ]
 }

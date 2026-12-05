@@ -12,6 +12,7 @@ import {
 	RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 
 export function ThreadErrorCard({
 	errorMessage,
@@ -22,6 +23,8 @@ export function ThreadErrorCard({
 	onNewConversation: () => void;
 	onRetry: () => void;
 }) {
+	const t = useTranslations("Ai.threadState");
+
 	return (
 		<Card className="border-border/60 bg-card/80 flex min-h-120 items-center justify-center p-6 shadow-xs">
 			<div className="max-w-md space-y-4 text-center" role="alert">
@@ -30,7 +33,7 @@ export function ThreadErrorCard({
 				</div>
 				<div className="space-y-1">
 					<h2 className="text-foreground text-base font-semibold">
-						Could not load conversation
+						{t("errorTitle")}
 					</h2>
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{errorMessage}
@@ -39,11 +42,11 @@ export function ThreadErrorCard({
 				<div className="flex flex-wrap items-center justify-center gap-2">
 					<Button onClick={onRetry} size="sm" type="button" variant="outline">
 						<RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-						Retry
+						{t("retry")}
 					</Button>
 					<Button onClick={onNewConversation} size="sm" type="button">
 						<MessageSquarePlus aria-hidden="true" className="h-3.5 w-3.5" />
-						Start New Chat
+						{t("startNewChat")}
 					</Button>
 				</div>
 			</div>
@@ -52,6 +55,8 @@ export function ThreadErrorCard({
 }
 
 export function ThreadLoadingCard() {
+	const t = useTranslations("Ai.threadState");
+
 	return (
 		<Card className="border-border/60 bg-card/80 flex min-h-120 items-center justify-center shadow-xs">
 			<div className="text-muted-foreground flex items-center gap-2 text-sm">
@@ -59,7 +64,7 @@ export function ThreadLoadingCard() {
 					aria-hidden="true"
 					className="text-primary h-4 w-4 animate-spin"
 				/>
-				<span>Loading conversation...</span>
+				<span>{t("loading")}</span>
 			</div>
 		</Card>
 	);
@@ -80,6 +85,7 @@ export function AiWorkspaceBanner({
 	selectedModelId: string;
 	semanticRecall: boolean;
 }) {
+	const t = useTranslations("Ai.banner");
 	const configuredModels = availableModels.filter((m) => m.configured);
 
 	return (
@@ -91,33 +97,34 @@ export function AiWorkspaceBanner({
 						className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors"
 						href="/dashboard"
 					>
-						<ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-						Back to Workspace
+						<ArrowLeft
+							aria-hidden="true"
+							className="h-3.5 w-3.5 rtl:rotate-180"
+						/>
+						{t("back")}
 					</Link>
 					<div className="flex flex-wrap items-center gap-2.5">
 						<h1 className="text-foreground text-xl font-bold tracking-tight sm:text-2xl">
-							AI Workspace Assistant
+							{t("title")}
 						</h1>
 						<Badge appearance="light" size="sm" variant="primary">
 							{selectedModelId || modelLabel}
 						</Badge>
 						<Badge appearance="light" size="sm" variant="secondary">
-							{semanticRecall ? "Smart Memory + RAG" : "Thread Memory"}
+							{semanticRecall ? t("smartMemoryBadge") : t("threadMemoryBadge")}
 						</Badge>
 					</div>
 					<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-						Ask questions about your workspace, team members, stored files, and
-						indexed documents. Conversations stay private to your active
-						organization.
+						{t("description")}
 					</p>
 				</div>
 
 				<div className="flex shrink-0 flex-wrap items-center gap-2">
 					{configuredModels.length > 1 ? (
 						<label className="flex items-center gap-1.5 text-xs">
-							<span className="sr-only">Select AI model</span>
+							<span className="sr-only">{t("selectModel")}</span>
 							<select
-								aria-label="Select AI model"
+								aria-label={t("selectModel")}
 								className="border-input bg-background text-foreground focus-visible:ring-ring h-8 rounded-lg border px-2.5 text-xs outline-none focus-visible:ring-2"
 								onChange={(event) => onSelectModel(event.target.value)}
 								value={selectedModelId || modelLabel}
@@ -138,7 +145,7 @@ export function AiWorkspaceBanner({
 						variant="outline"
 					>
 						<MessageSquarePlus aria-hidden="true" className="h-4 w-4" />
-						New Chat
+						{t("newChat")}
 					</Button>
 				</div>
 			</div>

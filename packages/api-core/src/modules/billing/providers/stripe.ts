@@ -271,7 +271,7 @@ function parseStripeWebhookPayload(
 	);
 }
 
-export function createStripeBillingProvider(options: {
+interface StripeBillingProviderOptions {
 	fetchImpl?: (
 		input: string | URL | Request,
 		init?: RequestInit
@@ -279,13 +279,11 @@ export function createStripeBillingProvider(options: {
 	secretKey: string;
 	supportedCurrencies?: readonly string[];
 	webhookSecret: string;
-}): BillingProvider {
-	const fetchFn = options.fetchImpl ?? fetch;
-	const supportedCurrencies = (
-		options.supportedCurrencies ?? ["usd", "eur"]
-	).map((currency) => currency.toLowerCase());
+}
 
-	async function stripeRequest(
+function createStripeRequester(options: StripeBillingProviderOptions) {
+	const fetchFn = options.fetchImpl ?? fetch;
+	return async function stripeRequest(
 		path: string,
 		init: RequestInit
 	): Promise<Record<string, unknown>> {
@@ -322,131 +320,159 @@ export function createStripeBillingProvider(options: {
 			throw new AppError(message, 502, "BILLING_PROVIDER_ERROR");
 		}
 		return payload;
+	};
+}
+
+function buildStripeCheckoutForm(
+	input: Parameters<BillingProvider["createCheckoutSession"]>[0]
+) {
+	const form = new URLSearchParams();
+	form.set("mode", "payment");
+	form.set("success_url", input.successUrl);
+	form.set("cancel_url", input.cancelUrl);
+	form.set("client_reference_id", input.orderId);
+	form.set("metadata[orderId]", input.orderId);
+	form.set("metadata[organizationId]", input.organizationId);
+	form.set("metadata[packId]", input.packId);
+	form.set("payment_intent_data[metadata][orderId]", input.orderId);
+	form.set(
+		"payment_intent_data[metadata][organizationId]",
+		input.organizationId
+	);
+	form.set("line_items[0][quantity]", "1");
+
+	if (input.actorEmail) {
+		form.set("customer_email", input.actorEmail);
 	}
+
+	if (input.providerPriceId) {
+		form.set("line_items[0][price]", input.providerPriceId);
+	} else {
+		form.set("line_items[0][price_data][currency]", input.currency);
+		form.set(
+			"line_items[0][price_data][unit_amount]",
+			String(input.amountMinor)
+		);
+		form.set(
+			"line_items[0][price_data][product_data][name]",
+			`${input.packName} (${input.credits.toLocaleString("en-US")} credits)`
+		);
+		if (input.packDescription) {
+			form.set(
+				"line_items[0][price_data][product_data][description]",
+				input.packDescription
+			);
+		}
+	}
+	return form;
+}
+
+async function createStripeCheckoutSession(
+	stripeRequest: ReturnType<typeof createStripeRequester>,
+	input: Parameters<BillingProvider["createCheckoutSession"]>[0]
+) {
+	const form = buildStripeCheckoutForm(input);
+
+	const payload = await stripeRequest("/checkout/sessions", {
+		body: form.toString(),
+		headers: {
+			"Content-Type": "application/x-www-form-urlencoded",
+			"Idempotency-Key": `checkout:${input.orderId}`,
+		},
+		method: "POST",
+	});
+
+	const providerSessionId = asString(payload.id);
+	const checkoutUrl = parseSafeHttpsUrl(payload.url, STRIPE_CHECKOUT_HOSTS);
+	if (!(providerSessionId && checkoutUrl)) {
+		throw new AppError(
+			"Stripe Checkout returned an invalid session response",
+			502,
+			"BILLING_PROVIDER_ERROR"
+		);
+	}
+
+	const sessionAmount = asNonNegativeInt(payload.amount_total);
+	const sessionCurrency = asString(payload.currency)?.toLowerCase();
+	if (
+		(sessionAmount !== null && sessionAmount !== input.amountMinor) ||
+		(sessionCurrency !== undefined && sessionCurrency !== input.currency)
+	) {
+		try {
+			await stripeRequest(
+				`/checkout/sessions/${encodeURIComponent(providerSessionId)}/expire`,
+				{ method: "POST" }
+			);
+		} catch {
+			// Best-effort expire before rejecting mismatched Stripe Price configuration.
+		}
+		throw new AppError(
+			"Configured Stripe Price does not match this credit pack's amount or currency",
+			502,
+			"BILLING_PROVIDER_ERROR"
+		);
+	}
+
+	return { checkoutUrl, providerSessionId };
+}
+
+async function retrieveStripeCheckoutSession(
+	stripeRequest: ReturnType<typeof createStripeRequester>,
+	providerSessionId: string
+) {
+	const payload = await stripeRequest(
+		`/checkout/sessions/${encodeURIComponent(providerSessionId)}?expand[]=payment_intent.latest_charge`,
+		{ method: "GET" }
+	);
+	const metadata = asRecord(payload.metadata);
+	const mode = asString(payload.mode);
+	const rawStatus = asString(payload.status) ?? "unknown";
+	const rawPaymentStatus = asString(payload.payment_status);
+	const expandedPi = asRecord(payload.payment_intent);
+	const latestCharge = asRecord(expandedPi.latest_charge);
+	const chargeAmountMinor = asNonNegativeInt(latestCharge.amount);
+	const amountRefundedMinor = asNonNegativeInt(latestCharge.amount_refunded);
+	return {
+		amountRefundedMinor,
+		amountTotalMinor: asNonNegativeInt(payload.amount_total),
+		chargeAmountMinor,
+		checkoutUrl: parseSafeHttpsUrl(payload.url, STRIPE_CHECKOUT_HOSTS),
+		currency: asString(payload.currency)?.toLowerCase() ?? null,
+		disputed: latestCharge.disputed === true,
+		orderId: asUuid(metadata.orderId),
+		organizationId: asString(metadata.organizationId),
+		paymentIntentId: extractPaymentIntentId(payload.payment_intent),
+		paymentStatus:
+			mode !== undefined && mode !== "payment" ? undefined : rawPaymentStatus,
+		receiptUrl: parseSafeHttpsUrl(
+			latestCharge.receipt_url,
+			STRIPE_RECEIPT_HOSTS
+		),
+		refunded: latestCharge.refunded === true,
+		status: rawStatus,
+	};
+}
+
+export function createStripeBillingProvider(
+	options: StripeBillingProviderOptions
+): BillingProvider {
+	const stripeRequest = createStripeRequester(options);
+	const supportedCurrencies = (
+		options.supportedCurrencies ?? ["usd", "eur"]
+	).map((currency) => currency.toLowerCase());
 
 	return {
 		allowedCheckoutHosts: STRIPE_CHECKOUT_HOSTS,
-		async createCheckoutSession(input) {
-			const form = new URLSearchParams();
-			form.set("mode", "payment");
-			form.set("success_url", input.successUrl);
-			form.set("cancel_url", input.cancelUrl);
-			form.set("client_reference_id", input.orderId);
-			form.set("metadata[orderId]", input.orderId);
-			form.set("metadata[organizationId]", input.organizationId);
-			form.set("metadata[packId]", input.packId);
-			form.set("payment_intent_data[metadata][orderId]", input.orderId);
-			form.set(
-				"payment_intent_data[metadata][organizationId]",
-				input.organizationId
-			);
-			form.set("line_items[0][quantity]", "1");
-
-			if (input.actorEmail) {
-				form.set("customer_email", input.actorEmail);
-			}
-
-			if (input.providerPriceId) {
-				form.set("line_items[0][price]", input.providerPriceId);
-			} else {
-				form.set("line_items[0][price_data][currency]", input.currency);
-				form.set(
-					"line_items[0][price_data][unit_amount]",
-					String(input.amountMinor)
-				);
-				form.set(
-					"line_items[0][price_data][product_data][name]",
-					`${input.packName} (${input.credits.toLocaleString("en-US")} credits)`
-				);
-				if (input.packDescription) {
-					form.set(
-						"line_items[0][price_data][product_data][description]",
-						input.packDescription
-					);
-				}
-			}
-
-			const payload = await stripeRequest("/checkout/sessions", {
-				body: form.toString(),
-				headers: {
-					"Content-Type": "application/x-www-form-urlencoded",
-					"Idempotency-Key": `checkout:${input.orderId}`,
-				},
-				method: "POST",
-			});
-
-			const providerSessionId = asString(payload.id);
-			const checkoutUrl = parseSafeHttpsUrl(payload.url, STRIPE_CHECKOUT_HOSTS);
-			if (!(providerSessionId && checkoutUrl)) {
-				throw new AppError(
-					"Stripe Checkout returned an invalid session response",
-					502,
-					"BILLING_PROVIDER_ERROR"
-				);
-			}
-
-			const sessionAmount = asNonNegativeInt(payload.amount_total);
-			const sessionCurrency = asString(payload.currency)?.toLowerCase();
-			if (
-				(sessionAmount !== null && sessionAmount !== input.amountMinor) ||
-				(sessionCurrency !== undefined && sessionCurrency !== input.currency)
-			) {
-				try {
-					await stripeRequest(
-						`/checkout/sessions/${encodeURIComponent(providerSessionId)}/expire`,
-						{ method: "POST" }
-					);
-				} catch {
-					// Best-effort expire before rejecting mismatched Stripe Price configuration.
-				}
-				throw new AppError(
-					"Configured Stripe Price does not match this credit pack's amount or currency",
-					502,
-					"BILLING_PROVIDER_ERROR"
-				);
-			}
-
-			return { checkoutUrl, providerSessionId };
-		},
+		createCheckoutSession: createStripeCheckoutSession.bind(
+			null,
+			stripeRequest
+		),
 		label: "Card (Stripe)",
 		name: "stripe",
-		async retrieveCheckoutSession(providerSessionId) {
-			const payload = await stripeRequest(
-				`/checkout/sessions/${encodeURIComponent(providerSessionId)}?expand[]=payment_intent.latest_charge`,
-				{ method: "GET" }
-			);
-			const metadata = asRecord(payload.metadata);
-			const mode = asString(payload.mode);
-			const rawStatus = asString(payload.status) ?? "unknown";
-			const rawPaymentStatus = asString(payload.payment_status);
-			const expandedPi = asRecord(payload.payment_intent);
-			const latestCharge = asRecord(expandedPi.latest_charge);
-			const chargeAmountMinor = asNonNegativeInt(latestCharge.amount);
-			const amountRefundedMinor = asNonNegativeInt(
-				latestCharge.amount_refunded
-			);
-			return {
-				amountRefundedMinor,
-				amountTotalMinor: asNonNegativeInt(payload.amount_total),
-				chargeAmountMinor,
-				checkoutUrl: parseSafeHttpsUrl(payload.url, STRIPE_CHECKOUT_HOSTS),
-				currency: asString(payload.currency)?.toLowerCase() ?? null,
-				disputed: latestCharge.disputed === true,
-				orderId: asUuid(metadata.orderId),
-				organizationId: asString(metadata.organizationId),
-				paymentIntentId: extractPaymentIntentId(payload.payment_intent),
-				paymentStatus:
-					mode !== undefined && mode !== "payment"
-						? undefined
-						: rawPaymentStatus,
-				receiptUrl: parseSafeHttpsUrl(
-					latestCharge.receipt_url,
-					STRIPE_RECEIPT_HOSTS
-				),
-				refunded: latestCharge.refunded === true,
-				status: rawStatus,
-			};
-		},
+		retrieveCheckoutSession: retrieveStripeCheckoutSession.bind(
+			null,
+			stripeRequest
+		),
 		supportedCurrencies,
 		supportsAsyncFulfillment: true,
 		verifyWebhook(params) {

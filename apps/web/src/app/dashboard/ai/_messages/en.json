@@ -1,0 +1,155 @@
+{
+  "metadata": {
+    "title": "AI Assistant | Dashboard",
+    "description": "Tenant-scoped Mastra AI assistant with pluggable model providers and pgvector memory."
+  },
+  "common": {
+    "cancel": "Cancel",
+    "processing": "Processing…",
+    "unknownDate": "Unknown date"
+  },
+  "status": {
+    "checkingModel": "Checking model…",
+    "defaultProvider": "AI provider",
+    "notConfigured": "Not configured",
+    "statusUnavailable": "Status unavailable"
+  },
+  "banner": {
+    "back": "Back to Workspace",
+    "title": "AI Workspace Assistant",
+    "smartMemoryBadge": "Smart Memory + RAG",
+    "threadMemoryBadge": "Thread Memory",
+    "description": "Ask questions about your workspace, team members, stored files, and indexed documents. Conversations stay private to your active organization.",
+    "selectModel": "Select AI model",
+    "newChat": "New Chat"
+  },
+  "threadState": {
+    "loading": "Loading conversation…",
+    "errorTitle": "Could not load conversation",
+    "retry": "Retry",
+    "startNewChat": "Start New Chat"
+  },
+  "threads": {
+    "asideLabel": "Conversation history",
+    "title": "Recent Threads",
+    "previousPage": "Previous thread page",
+    "nextPage": "Next thread page",
+    "loading": "Loading threads…",
+    "loadError": "Could not load thread history.",
+    "empty": "No saved threads yet. Start a conversation to create your first thread.",
+    "untitled": "Untitled conversation",
+    "deleteAriaLabel": "Delete conversation: {title}",
+    "deleteDialog": {
+      "title": "Delete Conversation Thread",
+      "description": "Are you sure you want to permanently delete “{title}” and its message history?",
+      "confirm": "Delete Thread"
+    }
+  },
+  "wallet": {
+    "title": "Workspace credits",
+    "buyCredits": "Buy credits",
+    "balance": "{count, plural, one {# credit} other {# credits}}",
+    "chatFree": "Chat is free",
+    "recentActivity": "Recent activity",
+    "emptyActivity": "No credit activity yet.",
+    "unavailable": "Credit balance unavailable.",
+    "loading": "Loading credit balance…",
+    "entries": {
+      "grant": "Credit grant",
+      "purchase": "Credit purchase",
+      "refund_clawback": "Refund clawback",
+      "reversal": "Credits restored",
+      "workspace_brief": "Workspace summary"
+    }
+  },
+  "brief": {
+    "title": "Workspace Summary",
+    "badge": "Structured report",
+    "description": "Synthesizes workspace members, stored files, and quota health into a structured executive brief.",
+    "generate": "Generate Summary",
+    "generateWithCost": "{count, plural, one {Generate Summary (# credit)} other {Generate Summary (# credits)}}",
+    "retrySameRequest": "Retry same request",
+    "working": "Working…",
+    "discardRetry": "Discard retry",
+    "requestId": "Request ID <id>{requestId}</id>",
+    "recovery": {
+      "charged": "This request used credits. Starting a new request will use credits again.",
+      "not_recorded": "No charge is recorded yet. Retrying this request will reuse its original ID.",
+      "reversed": "The credits for this request were restored. You can start a new request.",
+      "unknown": "The charge status is unavailable. Retry with the same request ID when the connection returns."
+    },
+    "metricsSummary": "{organization} ({members}, {files})",
+    "memberCount": "{count, plural, one {# member} other {# members}}",
+    "fileCount": "{count, plural, one {# file} other {# files}}",
+    "sections": {
+      "highlights": "Highlights",
+      "risks": "Risks",
+      "recommendedActions": "Recommended Actions"
+    }
+  },
+  "chat": {
+    "defaultAssistantTitle": "Workspace Assistant",
+    "orgAssistantTitle": "{organization} Assistant",
+    "badgeStreaming": "Streaming",
+    "badgeReady": "Ready",
+    "roleYou": "You",
+    "roleAssistant": "Workspace Assistant",
+    "statusThinking": "Thinking…",
+    "statusGenerating": "Generating response…",
+    "impersonationDisabled": "AI chat and workspace mutations are disabled during impersonation sessions.",
+    "readOnlyAccess": "Your current workspace role has read-only AI access. Ask an admin to grant member or higher access to send prompts.",
+    "emptyTitle": "Ask about your active workspace",
+    "emptyDescription": "Conversations stay scoped to your active workspace and can search saved files, RAG documents, members, and earlier messages.",
+    "starterPrompts": {
+      "roleAndStorage": "What is my workspace role and current storage usage?",
+      "membersAndRoles": "List the members and roles in this workspace.",
+      "searchFilesAndKnowledge": "Search committed files and indexed knowledge in our workspace."
+    },
+    "messagesListLabel": "Conversation messages",
+    "inputLabel": "Message Workspace Assistant",
+    "inputPlaceholder": "Ask about workspace quota, members, or indexed files…",
+    "inputHint": "Press Enter to send, Shift + Enter for a new line.",
+    "stop": "Stop",
+    "send": "Send",
+    "config": {
+      "statusErrorTitle": "Could not verify AI assistant status",
+      "notConfiguredTitle": "{provider} API key not configured",
+      "notConfiguredBodyWithVars": "Set <env>{envVars}</env> in your root <file>.env</file> file (or change <modelVar>MASTRA_DEFAULT_MODEL</modelVar>) and restart the API service to enable live chat responses.",
+      "notConfiguredBodyGeneric": "Set the provider API key in your root <file>.env</file> file (or change <modelVar>MASTRA_DEFAULT_MODEL</modelVar>) and restart the API service to enable live chat responses."
+    },
+    "live": {
+      "responding": "Assistant responding.",
+      "responseStopped": "Assistant response stopped.",
+      "responseComplete": "Assistant response complete.",
+      "requestFailed": "Assistant request failed.",
+      "requestFailedDetail": "Assistant request failed: {message}"
+    },
+    "tools": {
+      "input": "Input",
+      "output": "Output",
+      "reasoning": "Reasoning",
+      "reasoningStreaming": "Reasoning…",
+      "names": {
+        "getWorkspaceContext": "Workspace context",
+        "listWorkspaceMembers": "Team members",
+        "searchWorkspaceFiles": "Workspace files",
+        "searchWorkspaceKnowledge": "Document search",
+        "readDocumentSection": "Document section"
+      },
+      "states": {
+        "approvalRequested": "Awaiting approval",
+        "approvalResponded": "Approved",
+        "inputAvailable": "Running",
+        "inputStreaming": "Running",
+        "outputAvailable": "Done",
+        "outputDenied": "Declined",
+        "outputError": "Error"
+      }
+    },
+    "sources": {
+      "summary": "Document sources ({count, number})",
+      "page": "p. {page, number}",
+      "pageRange": "pp. {start, number}–{end, number}"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+---
+description: Next.js 16 App Router, web env isolation, API proxy, and React 19 rules for apps/web.
+globs:
+  - "apps/web/**"
+alwaysApply: false
+---
+
+Follow `.agents/rules/web-boundaries.md` for all edits in `apps/web/**`.
+
+Key constraints:
+- Read only web-scoped env vars from `apps/web/.env` via `apps/web/src/env.ts`. Never symlink `apps/web/.env` to root `.env` or import backend secrets.
+- Never import runtime code from `@workspace/api` (only `import type` from `@workspace/api/hc`).
+- Keep `/api/*` forwarding in `apps/web/src/app/api/[...path]/route.ts`. Never move `/api/*` into `next.config.*` `rewrites()`.
+- Keep `apps/web/src/proxy.ts` as an optimistic cookie guard only; verify sessions in Server Components via `getServerSession()`.
+- Pass `ref` directly in React 19 (no `forwardRef`) and keep Server/Client boundaries explicit.

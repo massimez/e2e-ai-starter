@@ -1,0 +1,170 @@
+{
+  "authLoading": "Chargement du formulaire…",
+  "createAccount": "Créer un compte",
+  "language": "Langue",
+  "languageError": "Impossible de changer la langue d’affichage. Réessayez.",
+  "signIn": "Se connecter",
+  "skipToMainContent": "Aller au contenu principal",
+  "footer": {
+    "tagline": "Un monorepo IA multi-locataire que votre agent de code connaît déjà. Sous licence MIT, conçu pour des espaces de travail en production.",
+    "navLabel": "Navigation du pied de page",
+    "colophon": "Livrez ce que vous construisez. Open source sous licence MIT.",
+    "githubLabel": "GitHub (s’ouvre dans un nouvel onglet)",
+    "columns": {
+      "workspace": "Espace de travail",
+      "platform": "Plateforme",
+      "resources": "Ressources"
+    },
+    "links": {
+      "dashboard": "Tableau de bord",
+      "aiRag": "IA et RAG hybride",
+      "privateStorage": "Stockage privé",
+      "creditBilling": "Facturation par crédits",
+      "membersRbac": "Membres et RBAC",
+      "adminConsole": "Console d’administration",
+      "auditLog": "Journal d’audit",
+      "onboarding": "Prise en main",
+      "aiSetup": "Configuration IA",
+      "faq": "FAQ",
+      "accountSettings": "Paramètres du compte"
+    }
+  },
+  "accountMenu": {
+    "triggerLabel": "Menu du compte",
+    "avatarAlt": "Avatar de l’utilisateur",
+    "defaultUserName": "Compte utilisateur",
+    "dashboard": "Tableau de bord",
+    "filesKnowledge": "Fichiers et connaissances",
+    "aiAssistant": "Assistant IA",
+    "workspaceSettings": "Paramètres de l’espace",
+    "accountSettings": "Paramètres du compte",
+    "platformBackoffice": "Back-office plateforme",
+    "signOut": "Se déconnecter",
+    "signOutError": "Échec de la déconnexion"
+  },
+  "theme": {
+    "appearance": "Apparence",
+    "mode": "Mode",
+    "colorMode": "Mode de couleur",
+    "light": "Clair",
+    "dark": "Sombre",
+    "system": "Système",
+    "palette": "Palette",
+    "colorPalette": "Palette de couleurs",
+    "palettes": {
+      "default": "Par défaut",
+      "ocean-breeze": "Brise océane",
+      "amethyst-haze": "Brume améthyste",
+      "amber-minimal": "Ambre minimal"
+    }
+  },
+  "impersonation": {
+    "banner": "Usurpation de session pour <name>{userName}</name> <email>({userEmail})</email>. Toutes les actions sont enregistrées dans le journal d’audit.",
+    "stop": "Arrêter l’usurpation",
+    "restoring": "Restauration…",
+    "stopError": "Impossible d’arrêter l’usurpation de session",
+    "stoppedSuccess": "Retour à votre session d’administrateur plateforme"
+  },
+  "copy": {
+    "defaultLabel": "Copier la commande",
+    "copiedLabel": "Copié dans le presse-papiers",
+    "copy": "Copier",
+    "copied": "Copié",
+    "unavailable": "API du presse-papiers indisponible",
+    "failed": "Impossible de copier dans le presse-papiers"
+  },
+  "roles": {
+    "owner": "Propriétaire",
+    "admin": "Administrateur",
+    "member": "Membre",
+    "viewer": "Observateur"
+  },
+  "settingsNav": {
+    "labels": {
+      "account": "Paramètres du compte",
+      "admin": "Navigation du back-office plateforme",
+      "workspace": "Paramètres de l’espace de travail"
+    },
+    "workspace": {
+      "overview": "Vue d’ensemble",
+      "general": "Profil général",
+      "members": "Membres et équipe",
+      "roles": "Matrice des rôles",
+      "notifications": "Notifications",
+      "billing": "Facturation",
+      "advanced": "Zone de danger"
+    },
+    "account": {
+      "overview": "Vue d’ensemble",
+      "profile": "Profil",
+      "security": "Sécurité"
+    },
+    "admin": {
+      "overview": "Vue d’ensemble",
+      "users": "Utilisateurs",
+      "organizations": "Organisations",
+      "billing": "Facturation",
+      "audit": "Journaux d’audit",
+      "system": "Système"
+    }
+  },
+  "heroWorkspaceCta": {
+    "openWorkspace": "Ouvrir l’espace de travail"
+  },
+  "errorPage": {
+    "title": "Une erreur est survenue",
+    "description": "Une erreur d’exécution inattendue s’est produite. Veuillez réessayer ou revenir à la page d’accueil.",
+    "tryAgain": "Réessayer",
+    "returnHome": "Retour à l’accueil"
+  },
+  "notFound": {
+    "eyebrow": "Erreur 404",
+    "title": "Page introuvable",
+    "description": "Désolé, la page que vous recherchez est introuvable. Elle a peut-être été déplacée ou supprimée.",
+    "returnHome": "Retour à l’accueil"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "markAllRead": "Tout marquer comme lu",
+    "viewSettings": "Paramètres des notifications",
+    "openNotifications": "Ouvrir les notifications",
+    "loading": "Chargement des notifications…",
+    "retry": "Réessayer",
+    "allCaughtUp": "Tout est à jour !",
+    "empty": "Aucune notification à afficher",
+    "viewDetails": "Voir les détails",
+    "markAsRead": "Marquer comme lu",
+    "loadError": "Impossible de charger les notifications.",
+    "markReadError": "Impossible de marquer la notification comme lue.",
+    "markAllReadError": "Impossible de marquer toutes les notifications comme lues.",
+    "categories": {
+      "billing": "Facturation",
+      "project": "Projet",
+      "security": "Sécurité",
+      "system": "Système",
+      "team": "Équipe"
+    }
+  },
+  "organizationSwitcher": {
+    "selectOrganization": "Sélectionner une organisation",
+    "selectWorkspace": "Sélectionner un espace",
+    "workspaces": "Espaces de travail",
+    "noWorkspaces": "Aucun espace de travail",
+    "createNewWorkspace": "Créer un espace de travail",
+    "dialogTitle": "Créer une organisation",
+    "dialogDescription": "Créez un nouvel espace de travail multi-locataire pour collaborer avec votre équipe, gérer vos fichiers et exécuter des workflows IA.",
+    "nameLabel": "Nom de l’espace",
+    "namePlaceholder": "ex. Atelier Acme",
+    "slugLabel": "Identifiant (slug)",
+    "slugPlaceholder": "atelier-acme",
+    "cancel": "Annuler",
+    "creating": "Création…",
+    "createButton": "Créer l’espace",
+    "close": "Fermer",
+    "switchError": "Impossible de changer d’organisation",
+    "nameRequired": "Le nom de l’organisation est requis",
+    "invalidSlug": "Veuillez saisir un identifiant d’organisation valide",
+    "createSuccess": "Organisation créée avec succès",
+    "createError": "Impossible de créer l’organisation"
+  }
+}

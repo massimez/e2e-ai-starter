@@ -1,0 +1,155 @@
+{
+  "metadata": {
+    "title": "مساعد الذكاء الاصطناعي | لوحة التحكم",
+    "description": "مساعد Mastra للذكاء الاصطناعي المعزول لكل مساحة عمل مع مزوّدي نماذج قابلين للتبديل وذاكرة pgvector."
+  },
+  "common": {
+    "cancel": "إلغاء",
+    "processing": "جارٍ المعالجة…",
+    "unknownDate": "تاريخ غير معروف"
+  },
+  "status": {
+    "checkingModel": "جارٍ التحقق من النموذج…",
+    "defaultProvider": "مزوّد الذكاء الاصطناعي",
+    "notConfigured": "غير مهيّأ",
+    "statusUnavailable": "الحالة غير متاحة"
+  },
+  "banner": {
+    "back": "العودة إلى مساحة العمل",
+    "title": "مساعد مساحة العمل بالذكاء الاصطناعي",
+    "smartMemoryBadge": "الذاكرة الذكية + RAG",
+    "threadMemoryBadge": "ذاكرة المحادثة",
+    "description": "اطرح أسئلة حول مساحة عملك وأعضاء الفريق والملفات المحفوظة والمستندات المفهرسة. تبقى المحادثات خاصة بمؤسستك النشطة.",
+    "selectModel": "اختر نموذج الذكاء الاصطناعي",
+    "newChat": "محادثة جديدة"
+  },
+  "threadState": {
+    "loading": "جارٍ تحميل المحادثة…",
+    "errorTitle": "تعذّر تحميل المحادثة",
+    "retry": "إعادة المحاولة",
+    "startNewChat": "بدء محادثة جديدة"
+  },
+  "threads": {
+    "asideLabel": "سجل المحادثات",
+    "title": "المحادثات الأخيرة",
+    "previousPage": "صفحة المحادثات السابقة",
+    "nextPage": "صفحة المحادثات التالية",
+    "loading": "جارٍ تحميل المحادثات…",
+    "loadError": "تعذّر تحميل سجل المحادثات.",
+    "empty": "لا توجد محادثات محفوظة بعد. ابدأ محادثة لإنشاء أول سلسلة رسائل.",
+    "untitled": "محادثة بلا عنوان",
+    "deleteAriaLabel": "حذف المحادثة: {title}",
+    "deleteDialog": {
+      "title": "حذف سلسلة المحادثة",
+      "description": "هل أنت متأكد من رغبتك في حذف «{title}» وسجل رسائلها نهائيًا؟",
+      "confirm": "حذف المحادثة"
+    }
+  },
+  "wallet": {
+    "title": "رصيد مساحة العمل",
+    "buyCredits": "شراء رصيد",
+    "balance": "{count, plural, zero {# رصيد} one {رصيد واحد} two {رصيدان} few {# أرصدة} many {# رصيدًا} other {# رصيد}}",
+    "chatFree": "المحادثة مجانية",
+    "recentActivity": "النشاط الأخير",
+    "emptyActivity": "لا يوجد نشاط رصيد بعد.",
+    "unavailable": "الرصيد غير متاح.",
+    "loading": "جارٍ تحميل الرصيد…",
+    "entries": {
+      "grant": "منحة رصيد",
+      "purchase": "شراء رصيد",
+      "refund_clawback": "سحب رصيد بسبب الاسترداد",
+      "reversal": "استعادة الرصيد",
+      "workspace_brief": "ملخص مساحة العمل"
+    }
+  },
+  "brief": {
+    "title": "ملخص مساحة العمل",
+    "badge": "تقرير منظّم",
+    "description": "يلخّص أعضاء مساحة العمل والملفات المحفوظة وحالة الحصة التخزينية في موجز تنفيذي منظّم.",
+    "generate": "إنشاء الملخص",
+    "generateWithCost": "{count, plural, one {إنشاء الملخص (رصيد واحد)} two {إنشاء الملخص (رصيدان)} few {إنشاء الملخص (# أرصدة)} many {إنشاء الملخص (# رصيدًا)} other {إنشاء الملخص (# رصيد)}}",
+    "retrySameRequest": "إعادة محاولة نفس الطلب",
+    "working": "جارٍ التنفيذ…",
+    "discardRetry": "إلغاء إعادة المحاولة",
+    "requestId": "معرّف الطلب <id>{requestId}</id>",
+    "recovery": {
+      "charged": "استهلك هذا الطلب رصيدًا. سيؤدي بدء طلب جديد إلى استهلاك رصيد مجددًا.",
+      "not_recorded": "لم يُسجَّل أي خصم بعد. ستعيد محاولة هذا الطلب استخدام معرّفه الأصلي.",
+      "reversed": "تمت استعادة الرصيد الخاص بهذا الطلب. يمكنك بدء طلب جديد.",
+      "unknown": "حالة الخصم غير متاحة. أعد المحاولة بنفس معرّف الطلب عند عودة الاتصال."
+    },
+    "metricsSummary": "{organization} ({members}، {files})",
+    "memberCount": "{count, plural, zero {# عضو} one {عضو واحد} two {عضوان} few {# أعضاء} many {# عضوًا} other {# عضو}}",
+    "fileCount": "{count, plural, zero {# ملف} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}",
+    "sections": {
+      "highlights": "أبرز النقاط",
+      "risks": "المخاطر",
+      "recommendedActions": "الإجراءات الموصى بها"
+    }
+  },
+  "chat": {
+    "defaultAssistantTitle": "مساعد مساحة العمل",
+    "orgAssistantTitle": "مساعد {organization}",
+    "badgeStreaming": "جارٍ البث",
+    "badgeReady": "جاهز",
+    "roleYou": "أنت",
+    "roleAssistant": "مساعد مساحة العمل",
+    "statusThinking": "جارٍ التفكير…",
+    "statusGenerating": "جارٍ توليد الرد…",
+    "impersonationDisabled": "تُعطَّل محادثات الذكاء الاصطناعي وتعديلات مساحة العمل أثناء جلسات انتحال الهوية.",
+    "readOnlyAccess": "يمنحك دورك الحالي في مساحة العمل صلاحية قراءة فقط للذكاء الاصطناعي. اطلب من المسؤول منحك دور عضو أو أعلى لإرسال الطلبات.",
+    "emptyTitle": "اسأل عن مساحة عملك النشطة",
+    "emptyDescription": "تبقى المحادثات محصورة في مساحة عملك النشطة ويمكنها البحث في الملفات المحفوظة ومستندات RAG والأعضاء والرسائل السابقة.",
+    "starterPrompts": {
+      "roleAndStorage": "ما هو دوري في مساحة العمل وما هو استهلاك التخزين الحالي؟",
+      "membersAndRoles": "اعرض الأعضاء والأدوار في مساحة العمل هذه.",
+      "searchFilesAndKnowledge": "ابحث في الملفات المحفوظة والمعرفة المفهرسة في مساحة عملنا."
+    },
+    "messagesListLabel": "رسائل المحادثة",
+    "inputLabel": "أرسل رسالة إلى مساعد مساحة العمل",
+    "inputPlaceholder": "اسأل عن حصة التخزين أو الأعضاء أو الملفات المفهرسة…",
+    "inputHint": "اضغط Enter للإرسال، وShift + Enter لسطر جديد.",
+    "stop": "إيقاف",
+    "send": "إرسال",
+    "config": {
+      "statusErrorTitle": "تعذّر التحقق من حالة مساعد الذكاء الاصطناعي",
+      "notConfiguredTitle": "مفتاح API لـ {provider} غير مهيّأ",
+      "notConfiguredBodyWithVars": "اضبط <env>{envVars}</env> في ملف <file>.env</file> الجذري (أو غيّر <modelVar>MASTRA_DEFAULT_MODEL</modelVar>) ثم أعد تشغيل خدمة API لتفعيل الردود المباشرة.",
+      "notConfiguredBodyGeneric": "اضبط مفتاح API للمزوّد في ملف <file>.env</file> الجذري (أو غيّر <modelVar>MASTRA_DEFAULT_MODEL</modelVar>) ثم أعد تشغيل خدمة API لتفعيل الردود المباشرة."
+    },
+    "live": {
+      "responding": "المساعد يرد الآن.",
+      "responseStopped": "تم إيقاف رد المساعد.",
+      "responseComplete": "اكتمل رد المساعد.",
+      "requestFailed": "فشل طلب المساعد.",
+      "requestFailedDetail": "فشل طلب المساعد: {message}"
+    },
+    "tools": {
+      "input": "المدخلات",
+      "output": "المخرجات",
+      "reasoning": "الاستدلال",
+      "reasoningStreaming": "جارٍ الاستدلال…",
+      "names": {
+        "getWorkspaceContext": "سياق مساحة العمل",
+        "listWorkspaceMembers": "أعضاء الفريق",
+        "searchWorkspaceFiles": "ملفات مساحة العمل",
+        "searchWorkspaceKnowledge": "البحث في المستندات",
+        "readDocumentSection": "مقطع من مستند"
+      },
+      "states": {
+        "approvalRequested": "بانتظار الموافقة",
+        "approvalResponded": "تمت الموافقة",
+        "inputAvailable": "قيد التشغيل",
+        "inputStreaming": "قيد التشغيل",
+        "outputAvailable": "تم",
+        "outputDenied": "مرفوض",
+        "outputError": "خطأ"
+      }
+    },
+    "sources": {
+      "summary": "مصادر المستندات ({count, number})",
+      "page": "ص. {page, number}",
+      "pageRange": "ص. {start, number}–{end, number}"
+    }
+  }
+}

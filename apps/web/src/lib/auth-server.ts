@@ -15,6 +15,7 @@ export interface ServerSession {
 		email: string;
 		id: string;
 		image?: string | null;
+		locale?: string | null;
 		name: string;
 		role?: string | null;
 	};

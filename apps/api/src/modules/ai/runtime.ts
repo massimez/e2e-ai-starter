@@ -2,15 +2,16 @@ import {
 	type AiModelOption,
 	createMastraRuntime,
 	deleteTenantMemoryData,
-	deleteWorkspaceKnowledgeForUpload,
 	getAiProviderInfo,
 	hasAiProviderApiKey,
-	indexWorkspaceUploadKnowledge,
 	isSupportedEmbeddingModel,
 	listAvailableAiModels,
 	type MastraRuntime,
+	RAG_CONFIG,
 } from "@workspace/ai-core";
 import { AppError, ValidationError } from "@workspace/api-core";
+import { APP_CONFIG } from "@workspace/shared/config";
+import { logInfo, logWarning } from "@workspace/shared/logger";
 import { env } from "../../env";
 
 interface GlobalAiRuntimeCache {
@@ -93,6 +94,7 @@ export function getAvailableAiModels(): AiModelOption[] {
 export function getAiRuntime(): MastraRuntime {
 	if (!globalForAi._aiRuntime) {
 		globalForAi._aiRuntime = createMastraRuntime({
+			appName: APP_CONFIG.name,
 			databaseSsl: env.DATABASE_SSL,
 			databaseUrl: env.DATABASE_URL,
 			defaultModel: env.MASTRA_DEFAULT_MODEL,
@@ -101,7 +103,23 @@ export function getAiRuntime(): MastraRuntime {
 			embeddingModel: env.MASTRA_EMBEDDING_MODEL,
 			enableSemanticRecall: isSemanticRecallEnabled(),
 			logLevel: resolveMastraLogLevel(env.LOG_LEVEL),
+			onRagRerankError: () => {
+				logWarning(
+					"AIRuntime:RagRerank",
+					"Reranker failed. Falling back to RRF ordering."
+				);
+			},
+			onRagTelemetry: (telemetry) => {
+				logInfo("AIRuntime:RagRetrieve", "Completed hybrid knowledge search", {
+					...telemetry,
+				});
+			},
+			ragCandidates: RAG_CONFIG.candidates,
+			ragMinRerankScore: RAG_CONFIG.minRerankScore,
+			ragRerankDriver: RAG_CONFIG.rerankDriver,
+			ragRerankModel: RAG_CONFIG.rerankModel ?? env.MASTRA_DEFAULT_MODEL,
 			schemaName: env.MASTRA_DB_SCHEMA,
+			serviceName: APP_CONFIG.defaultRedisPrefix,
 		});
 	}
 	return globalForAi._aiRuntime;
@@ -115,13 +133,16 @@ export async function ensureStorageInitialized(
 		return;
 	}
 	if (!globalForAi._aiRuntimeStorageInit) {
-		globalForAi._aiRuntimeStorageInit = (async () => {
+		const initPromise = (async () => {
 			await storage.init();
 			await storage.ensurePartitions();
 		})().catch((error: unknown) => {
-			globalForAi._aiRuntimeStorageInit = null;
+			if (globalForAi._aiRuntimeStorageInit === initPromise) {
+				globalForAi._aiRuntimeStorageInit = null;
+			}
 			throw error;
 		});
+		globalForAi._aiRuntimeStorageInit = initPromise;
 	}
 	await globalForAi._aiRuntimeStorageInit;
 }
@@ -143,15 +164,9 @@ export async function closeAiRuntime(): Promise<void> {
 export async function cleanupTenantAiMemory(
 	organizationId: string,
 	userIds: readonly string[],
-	options?: { deleteOrganizationKnowledge?: boolean }
+	_options?: { deleteOrganizationKnowledge?: boolean }
 ): Promise<number> {
 	const runtime = getAiRuntime();
-	if (options?.deleteOrganizationKnowledge && runtime.vector) {
-		await deleteWorkspaceKnowledgeForUpload({
-			organizationId,
-			vector: runtime.vector,
-		});
-	}
 	if (userIds.length === 0 || !runtime.memory) {
 		return 0;
 	}
@@ -160,43 +175,5 @@ export async function cleanupTenantAiMemory(
 		organizationId,
 		runtime,
 		userIds,
-	});
-}
-
-export async function indexUploadKnowledgeInMastra(params: {
-	content: string;
-	fileName: string;
-	organizationId: string;
-	uploadId: string;
-}): Promise<{ chunkCount: number; indexed: boolean }> {
-	if (!isSemanticRecallEnabled()) {
-		return { chunkCount: 0, indexed: false };
-	}
-	const runtime = getAiRuntime();
-	if (!runtime.vector) {
-		return { chunkCount: 0, indexed: false };
-	}
-	await ensureStorageInitialized(runtime);
-	const { chunkCount } = await indexWorkspaceUploadKnowledge({
-		content: params.content,
-		embeddingDimension: runtime.embeddingDimension,
-		embeddingModel: runtime.embeddingModel,
-		fileName: params.fileName,
-		organizationId: params.organizationId,
-		uploadId: params.uploadId,
-		vector: runtime.vector,
-	});
-	return { chunkCount, indexed: chunkCount > 0 };
-}
-
-export async function deleteUploadKnowledgeFromMastra(params: {
-	organizationId: string;
-	uploadId: string;
-}): Promise<void> {
-	const runtime = getAiRuntime();
-	await deleteWorkspaceKnowledgeForUpload({
-		organizationId: params.organizationId,
-		uploadId: params.uploadId,
-		vector: runtime.vector,
 	});
 }

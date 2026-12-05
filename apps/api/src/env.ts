@@ -1,3 +1,4 @@
+import { RAG_EMBEDDING_COLUMN_DIMENSIONS } from "@workspace/ai-core/contracts";
 import {
 	optionalTrimmedStringSchema,
 	parseCoreApiEnv,
@@ -25,7 +26,10 @@ const aiApiEnvSchema = z.object({
 		.int()
 		.positive()
 		.max(2000)
-		.default(768),
+		.default(RAG_EMBEDDING_COLUMN_DIMENSIONS)
+		.refine((value) => value === RAG_EMBEDDING_COLUMN_DIMENSIONS, {
+			message: `MASTRA_EMBEDDING_DIMENSIONS must match the knowledge_chunks halfvec column dimension (${RAG_EMBEDDING_COLUMN_DIMENSIONS}). Create a new migration and run scripts/rag-reindex.ts to change dimensions.`,
+		}),
 	MASTRA_EMBEDDING_MODEL: z
 		.string()
 		.trim()

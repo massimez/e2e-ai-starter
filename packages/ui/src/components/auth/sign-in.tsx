@@ -9,6 +9,7 @@ import {
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { useAuthFeedback } from "./auth-feedback";
 import {
 	AuthFormError,
 	AuthSubmitButton,
@@ -34,6 +35,7 @@ export const SignIn = ({
 	translations: typeof defaultTranslations.en.signIn;
 }) => {
 	const emailId = useId();
+	const feedback = useAuthFeedback();
 	const passwordId = useId();
 	const errorId = useId();
 	const emailRef = useRef<HTMLInputElement>(null);
@@ -57,13 +59,13 @@ export const SignIn = ({
 		e.preventDefault();
 		const trimmedEmail = email.trim();
 		if (!EMAIL_PATTERN.test(trimmedEmail)) {
-			setFormError("Please enter a valid email address.");
+			setFormError(feedback.invalid_email);
 			setErrorField("email");
 			emailRef.current?.focus();
 			return;
 		}
 		if (!password) {
-			setFormError("Please enter your password.");
+			setFormError(feedback.password_required);
 			setErrorField("password");
 			passwordRef.current?.focus();
 			return;
@@ -121,6 +123,7 @@ export const SignIn = ({
 						aria-invalid={errorField === "email" ? true : undefined}
 						autoComplete="email"
 						className="h-12"
+						dir="ltr"
 						id={emailId}
 						onChange={(e) => {
 							setEmail(e.target.value);

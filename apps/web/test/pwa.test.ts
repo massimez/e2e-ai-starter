@@ -1,8 +1,13 @@
-import { expect, mock, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { PHASE_TEST } from "next/constants";
 import nextConfig from "../next.config";
 import manifest from "../src/app/manifest";
+import {
+	getRegisteredBrowserPushEndpoint,
+	unsubscribeBrowserPush,
+} from "../src/lib/browser-push";
 import { registerServiceWorker } from "../src/lib/service-worker";
 
 const origin = "https://app.example";
@@ -146,7 +151,7 @@ test("offline fallback is pure HTML with retry and workspace actions", () => {
 });
 
 test("next.config sets strict caching and CSP headers for /sw.js and /offline.html", async () => {
-	const rules = (await nextConfig.headers?.()) ?? [];
+	const rules = (await nextConfig(PHASE_TEST).headers?.()) ?? [];
 	const swRule = rules.find((rule) => rule.source === "/sw.js");
 	const offlineRule = rules.find((rule) => rule.source === "/offline.html");
 
@@ -164,6 +169,7 @@ test("next.config sets strict caching and CSP headers for /sw.js and /offline.ht
 				key: "Content-Security-Policy",
 				value: "default-src 'none'; connect-src 'self'; script-src 'self'",
 			},
+			{ key: "X-Robots-Tag", value: "noindex, nofollow" },
 		])
 	);
 	expect(offlineRule?.headers).toEqual(
@@ -199,6 +205,65 @@ test("registerServiceWorker registers /sw.js at root scope without HTTP cache", 
 			configurable: true,
 			value: originalNavigator,
 		});
+	}
+});
+
+test("browser push status follows the account and sign-out can detach the browser", async () => {
+	const endpoint = "https://fcm.googleapis.com/fcm/send/test";
+	const close = mock();
+	let detached = false;
+	const subscription = {
+		endpoint,
+		unsubscribe: mock(() => {
+			detached = true;
+			return Promise.resolve(true);
+		}),
+	};
+	const originalNavigator = Object.getOwnPropertyDescriptor(
+		globalThis,
+		"navigator"
+	);
+	Object.defineProperty(globalThis, "navigator", {
+		configurable: true,
+		value: {
+			serviceWorker: {
+				getRegistration: () =>
+					Promise.resolve({
+						getNotifications: () => Promise.resolve([{ close }]),
+						pushManager: {
+							getSubscription: () =>
+								Promise.resolve(detached ? null : subscription),
+						},
+					}),
+			},
+		},
+	});
+	const owner = Response.json({ data: { subscribed: true }, success: true });
+	const nextUser = Response.json({
+		data: { subscribed: false },
+		success: true,
+	});
+	const fetchSpy = spyOn(globalThis, "fetch")
+		.mockResolvedValueOnce(owner)
+		.mockResolvedValueOnce(nextUser)
+		.mockResolvedValueOnce(Response.json({ success: true }));
+	try {
+		expect(await getRegisteredBrowserPushEndpoint()).toBe(endpoint);
+		expect(await getRegisteredBrowserPushEndpoint()).toBeNull();
+		await unsubscribeBrowserPush();
+		expect(subscription.unsubscribe).toHaveBeenCalledTimes(1);
+		expect(close).toHaveBeenCalledTimes(1);
+		expect(fetchSpy.mock.calls[2]?.[1]).toMatchObject({
+			body: JSON.stringify({ endpoint }),
+			method: "DELETE",
+		});
+		expect(await getRegisteredBrowserPushEndpoint()).toBeNull();
+		expect(fetchSpy).toHaveBeenCalledTimes(3);
+	} finally {
+		fetchSpy.mockRestore();
+		if (originalNavigator) {
+			Object.defineProperty(globalThis, "navigator", originalNavigator);
+		}
 	}
 });
 
@@ -263,26 +328,26 @@ test("bypasses API, RSC, mutations, iframes, assets and other origins", () => {
 	expect(worker.match).not.toHaveBeenCalled();
 });
 
-test("preserves push even if the fallback cannot be cached and keeps clicks same-origin", async () => {
+test("shows generic push alerts even with old account payloads or a failed offline cache", async () => {
 	const worker = loadWorker();
 	worker.add.mockRejectedValueOnce(new Error("cache storage unavailable"));
 	await worker.dispatch("install");
 	const data = { url: "/dashboard/ai" };
 	await worker.dispatch("push", {
-		data: { json: () => ({ body: "Body", data, title: "Title" }) },
+		data: {
+			json: () => ({ body: "Private details", data, title: "Old account" }),
+		},
 	});
-	expect(worker.showNotification).toHaveBeenCalledWith("Title", {
-		body: "Body",
-		data,
-	});
+	await worker.dispatch("push", {});
 
-	await worker.dispatch("push", {
-		data: { json: () => null, text: () => "" },
-	});
-	expect(worker.showNotification).toHaveBeenLastCalledWith("Notification", {
+	const generic = {
 		body: "You have a new workspace notification.",
 		data: { url: "/dashboard" },
-	});
+	};
+	expect(worker.showNotification.mock.calls).toEqual([
+		["Notification", generic],
+		["Notification", generic],
+	]);
 
 	const close = mock();
 	await worker.dispatch("notificationclick", { notification: { close, data } });

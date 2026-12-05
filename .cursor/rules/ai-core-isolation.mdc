@@ -1,0 +1,14 @@
+---
+description: Mastra AI agents, tenant-scoped RequestContext, memory isolation, and hybrid Postgres RAG rules for packages/ai-core.
+globs:
+  - "packages/ai-core/**"
+alwaysApply: false
+---
+
+Follow `.agents/rules/ai-core-isolation.md` for all edits in `packages/ai-core/**`.
+
+Key constraints:
+- Never import from `@workspace/api` or `apps/*`. Keep browser-safe types in `packages/ai-core/src/contracts.ts` (`@workspace/ai-core/contracts`).
+- Populate Mastra `RequestContext` strictly server-side; tools must read `organizationId` and `userId` from `RequestContext`, never from LLM tool arguments.
+- Scope Mastra memory with `resourceId: "${organizationId}:${userId}"` inside `MASTRA_DB_SCHEMA` (`mastra`).
+- Keep workspace document RAG in Drizzle-owned `public` tables (`knowledge_documents`, `knowledge_chunks` with `halfvec(768)` HNSW + `tsvector` GIN + RRF) rather than Mastra `PgVector` (see `docs/DECISIONS.md` D2).

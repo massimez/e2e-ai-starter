@@ -31,10 +31,11 @@ import {
 	type AdminSystemDeps,
 	createAdminSystemService,
 } from "./system/service";
-import type {
-	AdminUserMutationTx,
-	AdminUserRecord,
-	AdminUsersRepository,
+import {
+	type AdminUserMutationTx,
+	type AdminUserRecord,
+	type AdminUsersRepository,
+	invalidateSessionCaches,
 } from "./users/repository";
 import {
 	banUserBodySchema,
@@ -253,6 +254,32 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 			}
 		);
 		expect(unauthImpersonate.status).toBe(401);
+	});
+
+	test("checks organization mutations without refreshing the session", async () => {
+		const getSession = spyOn(auth.api, "getSession")
+			.mockResolvedValueOnce({
+				session: { impersonatedBy: null },
+			} as never)
+			.mockResolvedValueOnce({
+				session: { impersonatedBy: "usr_admin" },
+			} as never);
+		const handler = spyOn(auth, "handler").mockResolvedValue(
+			new Response(null, { status: 204 })
+		);
+		const app = createApp().route("/api/auth", authRoutes);
+
+		const updateOrganization = () =>
+			app.request("/api/auth/organization/update", { method: "POST" });
+
+		expect((await updateOrganization()).status).toBe(204);
+		expect((await updateOrganization()).status).toBe(403);
+		expect(handler).toHaveBeenCalledTimes(1);
+		expect(getSession).toHaveBeenCalledWith(
+			expect.objectContaining({
+				query: { disableCookieCache: true, disableRefresh: true },
+			})
+		);
 	});
 
 	test("audits admin wallet lookup, grants, failures, and reversals with org attribution and CSRF guards", async () => {
@@ -475,6 +502,25 @@ describe("admin overview service", () => {
 });
 
 describe("admin users service safety rails", () => {
+	test("invalidates all revoked session tokens in one call per user", async () => {
+		const invalidate = mock<
+			(userId: string, tokens: readonly string[]) => Promise<void>
+		>(() => Promise.resolve());
+		await invalidateSessionCaches(
+			[
+				{ token: "session-a", userId: "user-1" },
+				{ token: "session-b", userId: "user-2" },
+				{ token: "session-c", userId: "user-1" },
+			],
+			invalidate
+		);
+
+		expect(invalidate.mock.calls).toEqual([
+			["user-1", ["session-a", "session-c"]],
+			["user-2", ["session-b"]],
+		]);
+	});
+
 	const baseUsers: AdminUserRecord[] = [
 		{
 			banExpires: null,
@@ -754,7 +800,8 @@ describe("admin system service", () => {
 		const service = createAdminSystemService(redisDeps);
 		const status = await service.getSystemStatus();
 		expect(status.status).toBe("ok");
-		expect(status.queues).toHaveLength(3);
+		expect(status.queues).toHaveLength(4);
+		expect(status.queues.map((q) => q.name)).toContain("knowledge-index-queue");
 		expect(status.queues[0]?.counts?.waiting).toBe(2);
 
 		const sweep = await service.triggerRetentionSweep();

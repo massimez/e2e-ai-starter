@@ -86,6 +86,9 @@
         "NODE_ENV"
       ]
     },
+    "db:check": {
+      "cache": false
+    },
     "db:generate": {
       "cache": false,
       "passThroughEnv": [

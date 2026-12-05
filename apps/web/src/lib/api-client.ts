@@ -11,6 +11,7 @@ export interface ApiErrorIssue {
 }
 
 export class ApiError extends Error {
+	readonly code?: string;
 	readonly issues?: ApiErrorIssue[];
 	readonly status: number;
 
@@ -18,12 +19,14 @@ export class ApiError extends Error {
 		message: string,
 		status: number,
 		name = "ApiError",
-		issues?: ApiErrorIssue[]
+		issues?: ApiErrorIssue[],
+		code?: string
 	) {
 		super(message);
 		this.name = name;
 		this.status = status;
 		this.issues = issues;
+		this.code = code;
 	}
 }
 
@@ -137,7 +140,12 @@ export async function parseApiResponse<T>(
 
 	const envelope = body as {
 		data?: T;
-		error?: { issues?: ApiErrorIssue[]; message?: string; name?: string };
+		error?: {
+			code?: string;
+			issues?: ApiErrorIssue[];
+			message?: string;
+			name?: string;
+		};
 		success?: boolean;
 	} | null;
 
@@ -147,7 +155,8 @@ export async function parseApiResponse<T>(
 				`Request failed with status ${response.status}`,
 			response.status,
 			envelope?.error?.name || "ApiError",
-			envelope?.error?.issues
+			envelope?.error?.issues,
+			envelope?.error?.code
 		);
 	}
 

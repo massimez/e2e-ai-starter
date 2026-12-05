@@ -66,7 +66,7 @@ function TableHead({ className, ...props }: ComponentProps<"th">) {
 	return (
 		<th
 			className={cn(
-				"text-foreground h-10 px-3 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+				"text-foreground h-10 px-3 text-start align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pe-0",
 				className
 			)}
 			data-slot="table-head"
@@ -79,7 +79,7 @@ function TableCell({ className, ...props }: ComponentProps<"td">) {
 	return (
 		<td
 			className={cn(
-				"p-3 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+				"p-3 align-middle whitespace-nowrap has-[[role=checkbox]]:pe-0",
 				className
 			)}
 			data-slot="table-cell"

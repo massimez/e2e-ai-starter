@@ -8,10 +8,12 @@ This is a Bun workspaces monorepo using Turborepo:
 - `apps/api`: Thin project-owned Hono API service running natively on Bun (Port 3001). Composes `createCoreApiApp()` from `@workspace/api-core`, wires AI lifecycle/RAG hooks (`registerAiCoreHooks()`), extends core env with AI/Mastra settings, mounts project/AI routes (`/api/ai/*`), and exposes type-only RPC via `@workspace/api/hc`.
 - `apps/web`: Next.js 16 App Router web application (Port 3000) with Tailwind CSS v4, React 19, `src/proxy.ts` optimistic session routing guard (`["/dashboard/:path*", "/onboarding"]`), runtime streaming `/api/[...path]` proxy (`getInternalApiUrl()`), isolated `apps/web/.env` configuration (no backend secrets), typed Hono RPC client (`client`, `parseApiResponse`), Better Auth browser client (`authClient`), React Query organization hooks in `src/lib/`, `SiteFooter`, and `/dashboard/ai` streaming chat UI using `@ai-sdk/react`.
 - `apps/worker`: Standalone BullMQ worker process (Port 3002 health probe server) processing `email` and `notification` queues (in-app, Resend/dev-preview email, Web Push via `web-push`).
-- `packages/ai-core`: Mastra AI core workspace (`@workspace/ai-core`) containing `workspace-assistant` (`AI_PROVIDERS` registry), tenant-scoped `RequestContext` tools backed by `@workspace/db`, `@mastra/pg` (`PostgresStore` + `PgVector`) isolated in `MASTRA_DB_SCHEMA` (`mastra`), `workspace-brief` workflow, and browser-safe contracts (`@workspace/ai-core/contracts`).
-- `packages/db`: Drizzle ORM schema (`schemaFilter: ["public"]`) split into `src/schema/core/` (starter tables), `src/schema/custom/` (project-owned tables), and `src/schema/helpers/`, plus SQL migrations (with `pgvector`), connection pool with HMR caching and graceful shutdown, and seed script.
+- `packages/ai-core`: Mastra AI core workspace (`@workspace/ai-core`) containing `workspace-assistant` (`AI_PROVIDERS` registry), tenant-scoped `RequestContext` tools backed by `@workspace/db`, Drizzle-owned Postgres hybrid RAG (`knowledge_documents`, `knowledge_chunks` with `halfvec` HNSW + `tsvector` GIN + RRF + pluggable `RagReranker` + structure-aware/contextual chunking), `@mastra/pg` (`PostgresStore` + `PgVector`) isolated in `MASTRA_DB_SCHEMA` (`mastra`) for agent memory, `workspace-brief` workflow, and browser-safe contracts (`@workspace/ai-core/contracts`).
+- `packages/db`: Drizzle ORM schema (`schemaFilter: ["public"]`) split into `src/schema/core/` (starter tables), `src/schema/custom/` (project-owned tables), `src/schema/knowledge.ts`, and `src/schema/helpers/`, plus SQL migrations (with `pgvector`), connection pool with HMR caching and graceful shutdown, and seed script (`seed.ts` + `seed-custom.ts`).
 - `packages/ui`: Shared React components, auth modal/form flows, notification center, organization switcher, and brand icons.
+- `.agents/rules`: Path-scoped workspace rules (symlinked into `.claude/rules`) for `apps/api`, `apps/web`, `packages/ai-core`, `packages/db`, and `packages/shared`.
 - `.agents/skills`: Specialized agent skills for architecture, security, design, and Next.js best practices.
+- `docs/solutions`: Seeded troubleshooting notes and known gotchas (`docs/solutions/README.md`) — check before debugging recurring stack issues.
 - `docs/specs`: Optional short design specs (`YYYY-MM-DD-<feature>-design.md`) for major or radical changes.
 - `docs/DECISIONS.md`: Lightweight log of major architectural changes and replaced core tools (`D1`, `D2`, ...).
 
@@ -34,6 +36,7 @@ This is a Bun workspaces monorepo using Turborepo:
 - **TypeScript Strictness**: Strict mode enabled (`noUncheckedIndexedAccess`, `verbatimModuleSyntax`). Prefer `unknown` over `any`, const assertions (`as const`) for literal tables, and type narrowing over assertions.
 - **Code Style**: Use `const` by default, `let` only when reassigned, never `var`. Prefer `for...of` over `.forEach()`, template literals, optional chaining (`?.`), nullish coalescing (`??`), and early returns to keep nesting shallow.
 - **React & Next.js**: Keep Server and Client boundaries clear. Pass `ref` directly in React 19 (no `forwardRef`). Call hooks unconditionally at the top level with exhaustive dependencies. Use semantic HTML (`<button type="button">`, `<dialog>`), explicit labels, keyboard navigation, and ARIA attributes.
+- In `apps/web` and `packages/ui`, use Tailwind logical utilities (`ms-*`, `me-*`, `ps-*`, `pe-*`, `inset-s-*`, `inset-e-*`, `text-start`, `text-end`) for styles that follow reading direction. Use physical left/right utilities for intentionally fixed positions. Use `rtl:` to mirror direction-dependent icons such as back arrows, and pass the active `dir` to components with direction-aware keyboard navigation.
 - **Error Handling**: Never swallow errors silently. Catch, log with context, and rethrow or return typed error responses.
 - **Naming Conventions**: Prefer kebab-case filenames (`auth-client.ts`, `sign-in.tsx`), PascalCase React components, and `useXxx` hooks.
 - **Security & Data Rules**:
@@ -44,7 +47,11 @@ This is a Bun workspaces monorepo using Turborepo:
   - `packages/api-core` owns reusable SaaS persistence, Better Auth configuration, object storage, wallet/billing, admin backoffice, middleware, and BullMQ job enqueueing; `apps/api` composes `@workspace/api-core` with project-specific routes, env extensions, and AI runtime wiring.
   - `apps/web` reads only web-scoped variables from `apps/web/.env` and forwards `/api/*` via `apps/web/src/app/api/[...path]/route.ts`.
   - Shared constants/contracts live in `@workspace/shared/{config,logger,network,permissions,queues,storage}` — never import runtime code from `@workspace/api` or `@workspace/api-core` into `apps/web`.
-  - `@workspace/ai-core` depends only on Mastra, AI SDK, Zod, Drizzle, and `@workspace/db` — never `@workspace/api` or `@workspace/api-core`.
+  - `@workspace/ai-core` depends only on Mastra, AI SDK, Zod, Drizzle, `unpdf`, and `@workspace/db` — never `@workspace/api` or `@workspace/api-core`.
+- **Template & Downstream Sync**:
+  - Keep project branding in `packages/shared/src/brand.ts` (`BRAND_CONFIG`) so `packages/shared/src/config.ts` stays clean across upstream merges.
+  - In child projects derived from this template, place product-specific features in new module/schema/processor files (`apps/api/src/modules/<feature>/`, `packages/db/src/schema/custom/<feature>.ts`, `packages/db/src/seed-custom.ts`, `packages/shared/src/{permissions,queues}-custom.ts`, `apps/worker/src/processors/custom.ts`) and keep project docs in `docs/` (`docs/starter/` is upstream starter-owned).
+  - When shipping a shareable feature in the template, keep it self-contained, update `CHANGELOG.md` with env/migration upgrade notes, and avoid repo-wide renames in child projects.
 
 ## Architecture Decisions Rule (Major Changes Only)
 

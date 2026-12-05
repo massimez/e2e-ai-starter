@@ -5,9 +5,9 @@ export default function robots(): MetadataRoute.Robots {
 	return {
 		rules: {
 			allow: "/",
-			disallow: ["/dashboard/", "/api/"],
+			disallow: ["/dashboard", "/admin", "/settings", "/onboarding", "/api"],
 			userAgent: "*",
 		},
-		sitemap: `${publicWebEnv.appUrl}/sitemap.xml`,
+		sitemap: new URL("/sitemap.xml", publicWebEnv.appUrl).href,
 	};
 }

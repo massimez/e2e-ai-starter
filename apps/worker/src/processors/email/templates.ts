@@ -1,3 +1,9 @@
+import {
+	type AppLocale,
+	DEFAULT_LOCALE,
+	getLocaleDirection,
+} from "@workspace/shared/locales";
+
 const HTML_ESCAPE_MAP: Record<string, string> = {
 	"&": "&amp;",
 	"<": "&lt;",
@@ -36,8 +42,13 @@ export function sanitizeHttpUrl(
 	}
 }
 
-export function renderEmailLayout(bodyHtml: string): string {
-	return `<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 8px;">${bodyHtml}</div>`;
+export function renderEmailLayout(
+	bodyHtml: string,
+	locale: AppLocale = DEFAULT_LOCALE
+): string {
+	const dir = getLocaleDirection(locale);
+	const align = dir === "rtl" ? "right" : "left";
+	return `<div lang="${locale}" dir="${dir}" style="direction: ${dir}; text-align: ${align}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 8px;">${bodyHtml}</div>`;
 }
 
 export function renderPrimaryButton(href: string, label: string): string {

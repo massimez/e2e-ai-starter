@@ -2,6 +2,11 @@ import { db } from "@workspace/db";
 import * as schema from "@workspace/db/schema";
 import { APP_CONFIG } from "@workspace/shared/config";
 import {
+	DEFAULT_LOCALE,
+	LOCALE_COOKIE,
+	localeSchema,
+} from "@workspace/shared/locales";
+import {
 	logDebug,
 	logError,
 	logInfo,
@@ -17,6 +22,7 @@ import {
 	enqueueEmail,
 	enqueueWorkspaceInvitationEmail,
 } from "../../modules/email/queue";
+import { resolveRecipientLocale } from "../../modules/email/recipient-locale";
 import { runTenantCleanupHooks } from "../hooks";
 import { redis } from "../redis/client";
 import { createAuthCaptchaPlugin } from "./captcha";
@@ -53,6 +59,17 @@ const captchaPlugin = createAuthCaptchaPlugin({
 });
 
 const BETTER_AUTH_PREFIX_REGEX = /^\[better-auth\]\s*/iu;
+
+async function resolveUserEmailLocale(user: {
+	email: string;
+	locale?: unknown;
+}) {
+	const parsed = localeSchema.safeParse(user.locale);
+	if (parsed.success) {
+		return parsed.data;
+	}
+	return await resolveRecipientLocale(user.email);
+}
 
 function mapBetterAuthLogLevel(
 	level: typeof env.LOG_LEVEL
@@ -156,12 +173,29 @@ export const auth = betterAuth({
 		session: orgLifecycle.sessionDatabaseHooks,
 		user: {
 			create: {
+				before: (user, ctx) => {
+					const cookieLocale = localeSchema.safeParse(
+						ctx?.getCookie(LOCALE_COOKIE)
+					).data;
+					const existingLocale = localeSchema.safeParse(user.locale).data;
+					const resolvedLocale =
+						existingLocale && existingLocale !== DEFAULT_LOCALE
+							? existingLocale
+							: (cookieLocale ?? DEFAULT_LOCALE);
+					if (resolvedLocale !== user.locale) {
+						return Promise.resolve({
+							data: { ...user, locale: resolvedLocale },
+						});
+					}
+					return Promise.resolve(undefined);
+				},
 				after: async (createdUser) => {
 					if (!createdUser.emailVerified) {
 						return;
 					}
 					try {
 						await enqueueEmail({
+							locale: await resolveUserEmailLocale(createdUser),
 							payload: { name: createdUser.name },
 							subject: `Welcome to ${APP_CONFIG.name}!`,
 							template: "welcome",
@@ -170,6 +204,18 @@ export const auth = betterAuth({
 					} catch (error) {
 						logError("Auth:WelcomeEmail", error, { userId: createdUser.id });
 					}
+				},
+			},
+			update: {
+				before: (user) => {
+					if (!("locale" in user) || user.locale === undefined) {
+						return Promise.resolve(undefined);
+					}
+					if (localeSchema.safeParse(user.locale).success) {
+						return Promise.resolve(undefined);
+					}
+					const { locale: _invalidLocale, ...rest } = user;
+					return Promise.resolve({ data: rest });
 				},
 			},
 		},
@@ -184,6 +230,7 @@ export const auth = betterAuth({
 		revokeSessionsOnPasswordReset: true,
 		async sendResetPassword({ url, user }) {
 			await enqueueEmail({
+				locale: await resolveUserEmailLocale(user),
 				payload: {
 					name: user.name,
 					url,
@@ -198,6 +245,7 @@ export const auth = betterAuth({
 		afterEmailVerification: async (verifiedUser) => {
 			try {
 				await enqueueEmail({
+					locale: await resolveUserEmailLocale(verifiedUser),
 					payload: { name: verifiedUser.name },
 					subject: `Welcome to ${APP_CONFIG.name}!`,
 					template: "welcome",
@@ -236,8 +284,12 @@ export const auth = betterAuth({
 		emailOTP({
 			sendVerificationOnSignUp: true,
 			storeOTP: "hashed",
-			async sendVerificationOTP({ email, otp, type }) {
+			async sendVerificationOTP({ email, otp, type }, ctx) {
 				await enqueueEmail({
+					locale: await resolveRecipientLocale(
+						email,
+						ctx?.getCookie(LOCALE_COOKIE)
+					),
 					payload: { code: otp, type },
 					subject: `Your ${type === "sign-in" ? "Sign-in" : "Verification"} Code`,
 					template: "verification-otp",
@@ -322,9 +374,12 @@ export const auth = betterAuth({
 				type: "string",
 			},
 			locale: {
-				defaultValue: "en",
+				defaultValue: DEFAULT_LOCALE,
 				required: false,
 				type: "string",
+				validator: {
+					input: localeSchema,
+				},
 			},
 		},
 	},

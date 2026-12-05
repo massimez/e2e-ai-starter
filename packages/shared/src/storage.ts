@@ -28,6 +28,40 @@ export const STORAGE_CONFIG = {
 
 export type StorageConfig = typeof STORAGE_CONFIG;
 
+export const KNOWLEDGE_INDEX_STATUSES = [
+	"extracting",
+	"queued",
+	"processing",
+	"ready",
+	"partial",
+	"no_text",
+	"unavailable",
+	"failed",
+] as const;
+
+export type KnowledgeIndexStatus = (typeof KNOWLEDGE_INDEX_STATUSES)[number];
+
+export const KNOWLEDGE_ERROR_CODES = [
+	"pdf_encrypted",
+	"parse_failed",
+	"too_large",
+	"embedding_provider_error",
+	"storage_read_failed",
+	"unknown",
+] as const;
+
+export type KnowledgeErrorCode = (typeof KNOWLEDGE_ERROR_CODES)[number];
+
+export function getPrivateFileProxyUrl(
+	uploadId: string,
+	organizationId?: string
+): string {
+	const url = `/api/storage/files/${encodeURIComponent(uploadId)}`;
+	return organizationId
+		? `${url}?${new URLSearchParams({ organizationId })}`
+		: url;
+}
+
 export function formatBytes(bytes: number, decimals = 2): string {
 	if (!Number.isFinite(bytes) || bytes <= 0) {
 		return "0 Bytes";
@@ -44,8 +78,14 @@ export function formatBytes(bytes: number, decimals = 2): string {
 	return `${Number.parseFloat((bytes / k ** i).toFixed(dm))} ${sizes[i]}`;
 }
 
+export function normalizeStorageContentType(
+	contentType: string | null | undefined
+): string {
+	return contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
 export function isAllowedContentType(contentType: string): boolean {
-	const normalized = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+	const normalized = normalizeStorageContentType(contentType);
 	return (STORAGE_CONFIG.ALLOWED_CONTENT_TYPES as readonly string[]).includes(
 		normalized
 	);
@@ -54,10 +94,7 @@ export function isAllowedContentType(contentType: string): boolean {
 export function isRagIndexableContentType(
 	contentType: string | null | undefined
 ): boolean {
-	if (!contentType) {
-		return false;
-	}
-	const normalized = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+	const normalized = normalizeStorageContentType(contentType);
 	return (
 		STORAGE_CONFIG.RAG_INDEXABLE_CONTENT_TYPES as readonly string[]
 	).includes(normalized);

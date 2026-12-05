@@ -21,7 +21,8 @@ import {
 	Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useMemo, useRef, useState } from "react";
 import {
 	type AiChargeStatus,
 	attemptWorkspaceBrief,
@@ -29,9 +30,20 @@ import {
 	type BriefRequestOutcome,
 } from "@/lib/ai-request-recovery";
 import { client, orgHeadersInit, parseApiResponse } from "@/lib/api-client";
-import { formatUtcDate } from "@/lib/format";
 import type { WorkspaceWallet } from "@/lib/organization-hooks";
 import { renderSafeMarkdown } from "./markdown-renderer";
+
+function formatLocalizedUtcDate(
+	value: string | Date,
+	formatter: Intl.DateTimeFormat,
+	fallback: string
+): string {
+	const parsed = value instanceof Date ? value : new Date(value);
+	if (Number.isNaN(parsed.getTime())) {
+		return fallback;
+	}
+	return formatter.format(parsed);
+}
 
 interface ThreadHistorySidebarProps {
 	activeThreadId: string | null;
@@ -62,6 +74,21 @@ export function ThreadHistorySidebar({
 	page,
 	threads,
 }: ThreadHistorySidebarProps) {
+	const t = useTranslations("Ai.threads");
+	const tCommon = useTranslations("Ai.common");
+	const locale = useLocale();
+	const dateFormatter = useMemo(
+		() =>
+			new Intl.DateTimeFormat(locale, {
+				dateStyle: "medium",
+				timeZone: "UTC",
+			}),
+		[locale]
+	);
+	const numberFormatter = useMemo(
+		() => new Intl.NumberFormat(locale),
+		[locale]
+	);
 	const [threadToDelete, setThreadToDelete] = useState<{
 		id: string;
 		title: string;
@@ -71,13 +98,13 @@ export function ThreadHistorySidebar({
 		<ul className="max-h-72 space-y-1 overflow-y-auto overscroll-contain">
 			{threads.map((thread) => {
 				const isSelected = activeThreadId === thread.id;
-				const title = thread.title?.trim() || "Untitled conversation";
+				const title = thread.title?.trim() || t("untitled");
 				const isDeleting = deletingThreadId === thread.id;
 				return (
 					<li className="group flex items-center gap-1" key={thread.id}>
 						<button
 							aria-current={isSelected ? "true" : undefined}
-							className={`focus-visible:ring-ring min-w-0 flex-1 rounded-lg px-3 py-2 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+							className={`focus-visible:ring-ring min-w-0 flex-1 rounded-lg px-3 py-2 text-start text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none ${
 								isSelected
 									? "bg-primary/10 text-primary font-medium"
 									: "text-foreground hover:bg-muted/60"
@@ -87,11 +114,15 @@ export function ThreadHistorySidebar({
 						>
 							<div className="truncate">{title}</div>
 							<div className="text-muted-foreground mt-0.5 text-[10px]">
-								{formatUtcDate(thread.updatedAt)}
+								{formatLocalizedUtcDate(
+									thread.updatedAt,
+									dateFormatter,
+									tCommon("unknownDate")
+								)}
 							</div>
 						</button>
 						<Button
-							aria-label={`Delete conversation: ${title}`}
+							aria-label={t("deleteAriaLabel", { title })}
 							className="text-muted-foreground hover:text-destructive size-8 shrink-0"
 							disabled={!canDeleteThreads || isDeleting}
 							onClick={() => setThreadToDelete({ id: thread.id, title })}
@@ -118,34 +149,32 @@ export function ThreadHistorySidebar({
 		body = (
 			<div className="text-muted-foreground flex items-center gap-2 px-2 py-4 text-xs">
 				<Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-				<span>Loading threads...</span>
+				<span>{t("loading")}</span>
 			</div>
 		);
 	} else if (isError) {
 		body = (
 			<p className="text-muted-foreground px-2 py-4 text-xs">
-				Could not load thread history.
+				{t("loadError")}
 			</p>
 		);
 	} else if (threads.length === 0) {
 		body = (
 			<p className="text-muted-foreground px-2 py-4 text-xs leading-relaxed">
-				No saved threads yet. Start a conversation to create your first thread.
+				{t("empty")}
 			</p>
 		);
 	}
 
 	return (
-		<aside aria-label="Conversation history">
+		<aside aria-label={t("asideLabel")}>
 			<Card className="border-border/60 bg-card/70 gap-0 py-0 shadow-xs backdrop-blur-xs">
 				<CardHeader className="border-border/60 flex flex-row items-center justify-between border-b px-4 py-3.5">
-					<CardTitle className="text-sm font-semibold">
-						Recent Threads
-					</CardTitle>
+					<CardTitle className="text-sm font-semibold">{t("title")}</CardTitle>
 					{page > 0 || hasMore ? (
 						<div className="flex items-center gap-1">
 							<Button
-								aria-label="Previous thread page"
+								aria-label={t("previousPage")}
 								className="size-6"
 								disabled={page <= 0 || isPending}
 								onClick={() => onPageChange(Math.max(0, page - 1))}
@@ -153,13 +182,16 @@ export function ThreadHistorySidebar({
 								type="button"
 								variant="ghost"
 							>
-								<ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
+								<ChevronLeft
+									aria-hidden="true"
+									className="h-3.5 w-3.5 rtl:rotate-180"
+								/>
 							</Button>
 							<span className="text-muted-foreground text-[10px]">
-								{page + 1}
+								{numberFormatter.format(page + 1)}
 							</span>
 							<Button
-								aria-label="Next thread page"
+								aria-label={t("nextPage")}
 								className="size-6"
 								disabled={!hasMore || isPending}
 								onClick={() => onPageChange(page + 1)}
@@ -167,7 +199,10 @@ export function ThreadHistorySidebar({
 								type="button"
 								variant="ghost"
 							>
-								<ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+								<ChevronRight
+									aria-hidden="true"
+									className="h-3.5 w-3.5 rtl:rotate-180"
+								/>
 							</Button>
 						</div>
 					) : null}
@@ -183,8 +218,11 @@ export function ThreadHistorySidebar({
 			</Card>
 
 			<DeleteConfirmationDialog
-				confirmLabel="Delete Thread"
-				description={`Are you sure you want to permanently delete "${threadToDelete?.title ?? ""}" and its message history?`}
+				cancelLabel={tCommon("cancel")}
+				confirmLabel={t("deleteDialog.confirm")}
+				description={t("deleteDialog.description", {
+					title: threadToDelete?.title ?? "",
+				})}
 				onConfirm={() => {
 					if (threadToDelete) {
 						onDeleteThread(threadToDelete.id);
@@ -197,30 +235,12 @@ export function ThreadHistorySidebar({
 					}
 				}}
 				open={Boolean(threadToDelete)}
-				title="Delete Conversation Thread"
+				processingLabel={tCommon("processing")}
+				title={t("deleteDialog.title")}
 			/>
 		</aside>
 	);
 }
-
-const WALLET_ENTRY_LABELS = {
-	grant: "Credit grant",
-	purchase: "Credit purchase",
-	refund_clawback: "Refund clawback",
-	reversal: "Credits restored",
-	workspace_brief: "Workspace summary",
-} as const;
-
-const BRIEF_RECOVERY_MESSAGES = {
-	charged:
-		"This request used credits. Starting a new request will use credits again.",
-	not_recorded:
-		"No charge is recorded yet. Retrying this request will reuse its original ID.",
-	reversed:
-		"The credits for this request were restored. You can start a new request.",
-	unknown:
-		"The charge status is unavailable. Retry with the same request ID when the connection returns.",
-} as const;
 
 export function WorkspaceWalletCard({
 	canManageBilling = false,
@@ -231,18 +251,32 @@ export function WorkspaceWalletCard({
 	wallet?: WorkspaceWallet;
 	isError: boolean;
 }) {
+	const t = useTranslations("Ai.wallet");
+	const tCommon = useTranslations("Ai.common");
+	const locale = useLocale();
+	const dateFormatter = useMemo(
+		() =>
+			new Intl.DateTimeFormat(locale, {
+				dateStyle: "medium",
+				timeZone: "UTC",
+			}),
+		[locale]
+	);
+	const deltaFormatter = useMemo(
+		() => new Intl.NumberFormat(locale, { signDisplay: "exceptZero" }),
+		[locale]
+	);
+
 	return (
 		<Card className="border-border/60 bg-card/70 gap-0 py-0 shadow-xs backdrop-blur-xs">
 			<CardHeader className="border-border/60 flex flex-row items-center justify-between border-b px-4 py-3">
-				<CardTitle className="text-sm font-semibold">
-					Workspace credits
-				</CardTitle>
+				<CardTitle className="text-sm font-semibold">{t("title")}</CardTitle>
 				{canManageBilling ? (
 					<Link
 						className="text-primary text-xs font-medium hover:underline"
 						href="/settings/workspace/billing"
 					>
-						Buy credits
+						{t("buyCredits")}
 					</Link>
 				) : null}
 			</CardHeader>
@@ -250,12 +284,12 @@ export function WorkspaceWalletCard({
 				{wallet ? (
 					<>
 						<p className="text-lg font-semibold tabular-nums">
-							{wallet.balance.toLocaleString()} credits
+							{t("balance", { count: wallet.balance })}
 						</p>
-						<p className="text-muted-foreground">Chat is free</p>
+						<p className="text-muted-foreground">{t("chatFree")}</p>
 						<details>
 							<summary className="cursor-pointer font-medium">
-								Recent activity
+								{t("recentActivity")}
 							</summary>
 							{wallet.entries.length ? (
 								<ul className="divide-border mt-2 divide-y">
@@ -265,33 +299,34 @@ export function WorkspaceWalletCard({
 											key={entry.id}
 										>
 											<div>
-												<p>{WALLET_ENTRY_LABELS[entry.kind]}</p>
+												<p>{t(`entries.${entry.kind}`)}</p>
 												<time
 													className="text-muted-foreground"
 													dateTime={entry.createdAt}
 												>
-													{formatUtcDate(entry.createdAt)}
+													{formatLocalizedUtcDate(
+														entry.createdAt,
+														dateFormatter,
+														tCommon("unknownDate")
+													)}
 												</time>
 											</div>
-											<span className="tabular-nums">
-												{entry.delta > 0 ? "+" : ""}
-												{entry.delta.toLocaleString()}
+											<span className="tabular-nums" dir="ltr">
+												{deltaFormatter.format(entry.delta)}
 											</span>
 										</li>
 									))}
 								</ul>
 							) : (
 								<p className="text-muted-foreground mt-2">
-									No credit activity yet.
+									{t("emptyActivity")}
 								</p>
 							)}
 						</details>
 					</>
 				) : (
 					<p className="text-muted-foreground" role="status">
-						{isError
-							? "Credit balance unavailable."
-							: "Loading credit balance…"}
+						{isError ? t("unavailable") : t("loading")}
 					</p>
 				)}
 			</CardContent>
@@ -306,6 +341,8 @@ function BriefOutcomeNotice({
 	onDiscard?: () => void;
 	outcome: BriefRequestOutcome | undefined;
 }) {
+	const t = useTranslations("Ai.brief");
+
 	if (!outcome || outcome.status === "success") {
 		return null;
 	}
@@ -319,14 +356,21 @@ function BriefOutcomeNotice({
 	return (
 		<div>
 			<div className="text-muted-foreground space-y-1 text-xs" role="status">
-				<p>{BRIEF_RECOVERY_MESSAGES[outcome.status]}</p>
+				<p>{t(`recovery.${outcome.status}`)}</p>
 				<p>
-					Request ID <code className="break-all">{outcome.requestId}</code>
+					{t.rich("requestId", {
+						id: (chunks) => (
+							<code className="break-all" dir="ltr">
+								{chunks}
+							</code>
+						),
+						requestId: outcome.requestId,
+					})}
 				</p>
 			</div>
 			{onDiscard ? (
 				<Button onClick={onDiscard} size="sm" type="button" variant="ghost">
-					Discard retry
+					{t("discardRetry")}
 				</Button>
 			) : null}
 		</div>
@@ -350,6 +394,7 @@ export function WorkspaceBriefCard({
 	modelId,
 	onSettled,
 }: WorkspaceBriefCardProps) {
+	const t = useTranslations("Ai.brief");
 	const [result, setResult] = useState<
 		{ outcome: BriefRequestOutcome; retryRequest?: BriefRequest } | undefined
 	>(undefined);
@@ -405,28 +450,24 @@ export function WorkspaceBriefCard({
 	const outcome = result?.outcome;
 	const retryRequest = result?.retryRequest;
 	const data = outcome?.status === "success" ? outcome.data : undefined;
-	const creditUnit = creditCost === 1 ? "credit" : "credits";
 	const generateLabel =
 		creditCost === undefined
-			? "Generate Summary"
-			: `Generate Summary (${creditCost} ${creditUnit})`;
-	const idleLabel = retryRequest ? "Retry same request" : generateLabel;
-	const actionLabel = isPending ? "Working…" : idleLabel;
+			? t("generate")
+			: t("generateWithCost", { count: creditCost });
+	const idleLabel = retryRequest ? t("retrySameRequest") : generateLabel;
+	const actionLabel = isPending ? t("working") : idleLabel;
 
 	return (
 		<Card className="border-border/60 bg-card/70 gap-0 py-0 shadow-xs backdrop-blur-xs">
 			<CardHeader className="border-border/60 flex flex-row items-center justify-between border-b px-4 py-3">
-				<CardTitle className="text-sm font-semibold">
-					Workspace Summary
-				</CardTitle>
+				<CardTitle className="text-sm font-semibold">{t("title")}</CardTitle>
 				<Badge appearance="light" size="sm" variant="secondary">
-					Structured report
+					{t("badge")}
 				</Badge>
 			</CardHeader>
 			<CardContent className="space-y-3 p-3.5 text-xs">
 				<p className="text-muted-foreground leading-relaxed">
-					Synthesizes workspace members, stored files, and quota health into a
-					structured executive brief.
+					{t("description")}
 				</p>
 				<Button
 					className="w-full"
@@ -454,8 +495,13 @@ export function WorkspaceBriefCard({
 				{data ? (
 					<div className="border-border/60 bg-muted/40 space-y-2.5 rounded-lg border p-2.5 text-[11px]">
 						<div className="text-foreground font-medium">
-							{data.metrics.organizationName} ({data.metrics.memberCount}{" "}
-							members, {data.metrics.committedUploadCount} files)
+							{t("metricsSummary", {
+								files: t("fileCount", {
+									count: data.metrics.committedUploadCount,
+								}),
+								members: t("memberCount", { count: data.metrics.memberCount }),
+								organization: data.metrics.organizationName,
+							})}
 						</div>
 						<div className="text-muted-foreground space-y-1.5 text-xs leading-relaxed">
 							{renderSafeMarkdown(data.summary, "workspace-brief", {
@@ -464,14 +510,17 @@ export function WorkspaceBriefCard({
 							})}
 						</div>
 						{[
-							{ items: data.highlights, title: "Highlights" },
-							{ items: data.risks, title: "Risks" },
-							{ items: data.recommendedActions, title: "Recommended Actions" },
+							{ items: data.highlights, title: t("sections.highlights") },
+							{ items: data.risks, title: t("sections.risks") },
+							{
+								items: data.recommendedActions,
+								title: t("sections.recommendedActions"),
+							},
 						].map(({ items, title }) =>
 							items && items.length > 0 ? (
 								<div className="space-y-1 pt-1" key={title}>
 									<div className="text-foreground font-medium">{title}</div>
-									<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
+									<ul className="text-muted-foreground list-disc space-y-0.5 ps-4">
 										{items.map((item) => (
 											<li key={item}>{item}</li>
 										))}

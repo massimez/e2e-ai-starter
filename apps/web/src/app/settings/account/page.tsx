@@ -1,25 +1,25 @@
 import { SettingsPage } from "@workspace/ui/components/settings-shell";
 import { ShieldCheck, UserRound } from "lucide-react";
+import { getScopedTranslations } from "@/i18n/server";
 import { DashboardTile } from "../../dashboard/_components/dashboard-tile";
 
-export default function AccountSettingsPage() {
+export default async function AccountSettingsPage() {
+	const t = await getScopedTranslations("AccountSettings.overview.account");
+
 	return (
-		<SettingsPage
-			description="Manage your personal profile and how you sign in."
-			title="Account settings"
-		>
+		<SettingsPage description={t("description")} title={t("title")}>
 			<div className="grid gap-5 md:grid-cols-2">
 				<DashboardTile
-					description="Edit your name and view your sign-in email."
+					description={t("profileDescription")}
 					href="/settings/account/profile"
 					icon={UserRound}
-					title="Profile"
+					title={t("profileTitle")}
 				/>
 				<DashboardTile
-					description="Review your signed-in devices and manage your password."
+					description={t("securityDescription")}
 					href="/settings/account/security"
 					icon={ShieldCheck}
-					title="Security"
+					title={t("securityTitle")}
 				/>
 			</div>
 		</SettingsPage>

@@ -1,5 +1,6 @@
 "use client";
 
+import type { KnowledgeIndexStatus } from "@workspace/shared/storage";
 import { Button } from "@workspace/ui/components/button";
 import {
 	Dialog,
@@ -27,6 +28,7 @@ import {
 	FolderInput,
 	Loader2,
 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import {
 	type FormEvent,
 	type ReactNode,
@@ -34,6 +36,7 @@ import {
 	useId,
 	useState,
 } from "react";
+import { getLocaleDirection } from "@/i18n/locales";
 
 export interface StorageFolderItem {
 	createdAt: string;
@@ -53,10 +56,12 @@ export interface StorageUploadItem {
 	id: string;
 	metadata: {
 		originalName?: string;
-		ragChunkCount?: number;
-		ragIndexedAt?: string | null;
 		[key: string]: unknown;
 	} | null;
+	ragChunkCount?: number;
+	ragErrorMessage?: string | null;
+	ragIndexedAt?: string | null;
+	ragStatus?: KnowledgeIndexStatus | null;
 	size: number | null;
 	status: "pending" | "committed" | "failed";
 }
@@ -137,6 +142,7 @@ export function RenameDialog({
 	placeholder,
 	title,
 }: RenameDialogProps) {
+	const t = useTranslations("Files");
 	const inputId = useId();
 	const [value, setValue] = useState("");
 
@@ -168,7 +174,7 @@ export function RenameDialog({
 			}}
 			open={open}
 		>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="sm:max-w-md" closeLabel={t("common.close")}>
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2 text-base">
 						<Icon aria-hidden="true" className="text-primary h-4 w-4" />
@@ -182,6 +188,7 @@ export function RenameDialog({
 						<Label htmlFor={inputId}>{fieldLabel}</Label>
 						<Input
 							autoFocus
+							dir="auto"
 							disabled={isPending}
 							id={inputId}
 							maxLength={maxLength}
@@ -199,7 +206,7 @@ export function RenameDialog({
 							type="button"
 							variant="outline"
 						>
-							Cancel
+							{t("common.cancel")}
 						</Button>
 						<Button
 							disabled={!value.trim() || isPending}
@@ -212,7 +219,7 @@ export function RenameDialog({
 									className="h-3.5 w-3.5 animate-spin"
 								/>
 							) : null}
-							Save Name
+							{t("dialogs.saveName")}
 						</Button>
 					</DialogFooter>
 				</form>
@@ -236,6 +243,8 @@ export function MoveFileFolderDialog({
 	onSubmit,
 	upload,
 }: MoveFileFolderDialogProps) {
+	const t = useTranslations("Files");
+	const locale = useLocale();
 	const selectId = useId();
 	const [selectedValue, setSelectedValue] = useState<string>(
 		ROOT_FOLDER_SELECT_VALUE
@@ -270,38 +279,43 @@ export function MoveFileFolderDialog({
 			}}
 			open={Boolean(upload)}
 		>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="sm:max-w-md" closeLabel={t("common.close")}>
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2 text-base">
 						<FolderInput aria-hidden="true" className="text-primary h-4 w-4" />
-						Move File to Folder
+						{t("dialogs.moveToFolder")}
 					</DialogTitle>
 					<DialogDescription>
-						Choose a destination folder for{" "}
-						<span className="text-foreground font-medium">{displayName}</span>.
+						{t.rich("dialogs.moveDescription", {
+							name: displayName,
+							label: (chunks) => (
+								<bdi className="text-foreground font-medium">{chunks}</bdi>
+							),
+						})}
 					</DialogDescription>
 				</DialogHeader>
 
 				<form className="space-y-4" onSubmit={handleSubmit}>
 					<div className="space-y-2">
-						<Label htmlFor={selectId}>Destination folder</Label>
+						<Label htmlFor={selectId}>{t("dialogs.destinationFolder")}</Label>
 						<Select
+							dir={getLocaleDirection(locale)}
 							disabled={isPending}
 							onValueChange={setSelectedValue}
 							value={selectedValue}
 						>
 							<SelectTrigger className="h-10 text-sm" id={selectId}>
-								<SelectValue placeholder="Select folder" />
+								<SelectValue placeholder={t("dialogs.selectFolder")} />
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value={ROOT_FOLDER_SELECT_VALUE}>
-									No folder (All Files)
+									{t("dialogs.noFolder")}
 								</SelectItem>
 								{folders.map((folder) => (
 									<SelectItem key={folder.id} value={folder.id}>
 										<span className="inline-flex items-center gap-1.5">
 											<Folder aria-hidden="true" className="h-3.5 w-3.5" />
-											{folder.name}
+											<bdi>{folder.name}</bdi>
 										</span>
 									</SelectItem>
 								))}
@@ -317,7 +331,7 @@ export function MoveFileFolderDialog({
 							type="button"
 							variant="outline"
 						>
-							Cancel
+							{t("common.cancel")}
 						</Button>
 						<Button disabled={isPending} size="sm" type="submit">
 							{isPending ? (
@@ -326,7 +340,7 @@ export function MoveFileFolderDialog({
 									className="h-3.5 w-3.5 animate-spin"
 								/>
 							) : null}
-							Move File
+							{t("dialogs.moveFile")}
 						</Button>
 					</DialogFooter>
 				</form>

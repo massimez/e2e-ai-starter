@@ -1,14 +1,19 @@
+import { RAG_EMBEDDING_COLUMN_DIMENSIONS } from "@workspace/ai-core/contracts";
 import { APP_CONFIG } from "@workspace/shared/config";
 import {
 	LOG_FORMATS,
 	LOG_LEVELS,
 	normalizeOptionalLogEnv,
 } from "@workspace/shared/logger";
-import { hasDatabaseSslOrLocal } from "@workspace/shared/network";
+import {
+	hasDatabaseSslOrLocal,
+	isValidRedisUrl,
+} from "@workspace/shared/network";
 import { z } from "zod";
 
 const DEFAULT_DEV_SECRET =
 	"default_development_secret_key_32_characters_minimum";
+const MODEL_ID_REGEX = /^[a-z0-9-]+\/.+$/iu;
 const VAPID_SUBJECT_REGEX = /^(?:mailto:|https?:\/\/)/iu;
 
 const optionalTrimmedStringSchema = z
@@ -19,20 +24,9 @@ const optionalTrimmedStringSchema = z
 		return trimmed ? trimmed : undefined;
 	});
 
-function isValidRedisUrl(value: string): boolean {
-	try {
-		const parsed = new URL(value);
-		return (
-			(parsed.protocol === "redis:" || parsed.protocol === "rediss:") &&
-			parsed.hostname.length > 0
-		);
-	} catch {
-		return false;
-	}
-}
-
 const workerEnvSchema = z
 	.object({
+		ANTHROPIC_API_KEY: optionalTrimmedStringSchema,
 		AUDIT_RETENTION_DAYS: z.coerce
 			.number()
 			.int()
@@ -65,6 +59,8 @@ const workerEnvSchema = z
 				message: "ENCRYPTION_SECRET must be at least 32 characters when set",
 			}
 		),
+		GOOGLE_API_KEY: optionalTrimmedStringSchema,
+		GOOGLE_GENERATIVE_AI_API_KEY: optionalTrimmedStringSchema,
 		LOG_FORMAT: z.preprocess(
 			normalizeOptionalLogEnv,
 			z.enum(LOG_FORMATS).optional()
@@ -73,6 +69,31 @@ const workerEnvSchema = z
 			normalizeOptionalLogEnv,
 			z.enum(LOG_LEVELS).optional()
 		),
+		MASTRA_DEFAULT_MODEL: z
+			.string()
+			.trim()
+			.regex(
+				MODEL_ID_REGEX,
+				"MASTRA_DEFAULT_MODEL must use the provider/model format (e.g. google/gemini-3.5-flash-lite)"
+			)
+			.default("google/gemini-3.5-flash-lite"),
+		MASTRA_EMBEDDING_DIMENSIONS: z.coerce
+			.number()
+			.int()
+			.positive()
+			.max(2000)
+			.default(RAG_EMBEDDING_COLUMN_DIMENSIONS)
+			.refine((value) => value === RAG_EMBEDDING_COLUMN_DIMENSIONS, {
+				message: `MASTRA_EMBEDDING_DIMENSIONS must match the knowledge_chunks halfvec column dimension (${RAG_EMBEDDING_COLUMN_DIMENSIONS}).`,
+			}),
+		MASTRA_EMBEDDING_MODEL: z
+			.string()
+			.trim()
+			.refine(
+				(value) => value.startsWith("google/") || value.startsWith("openai/"),
+				"MASTRA_EMBEDDING_MODEL must be a google/* or openai/* embedding model"
+			)
+			.default("google/gemini-embedding-001"),
 		NODE_ENV: z
 			.enum(["development", "test", "production"])
 			.default("development"),
@@ -82,6 +103,9 @@ const workerEnvSchema = z
 			.min(1)
 			.max(3650)
 			.default(90),
+		OPENAI_API_KEY: optionalTrimmedStringSchema,
+		OPENROUTER_API_KEY: optionalTrimmedStringSchema,
+		RAG_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
 		REDIS_PREFIX: z
 			.string()
 			.trim()

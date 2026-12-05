@@ -3,6 +3,7 @@ import {
 	billingOrder,
 	invitation,
 	notification,
+	storageObjectDeletions,
 	uploads,
 	verification,
 } from "@workspace/db/schema";
@@ -25,6 +26,7 @@ const MS_PER_DAY = 24 * MS_PER_HOUR;
 const INVITATION_ARCHIVE_DAYS = 30;
 // Exceeds Stripe's 24h checkout expiry + 72h webhook retry window (96h)
 const STALE_BILLING_ORDER_HOURS = 120;
+const OBJECT_DELETION_INSERT_BATCH_SIZE = 1000;
 
 export interface RetentionCleanupSummary {
 	abandonedUploadsMarkedFailed: number;
@@ -41,6 +43,86 @@ export interface RunDataRetentionOptions {
 	auditRetentionDays?: number;
 	notificationRetentionDays?: number;
 	now?: Date;
+}
+
+async function pruneExpiredInvitations(
+	now: Date,
+	invitationDeleteCutoff: Date
+) {
+	const marked = await db
+		.update(invitation)
+		.set({ status: "expired" })
+		.where(
+			and(eq(invitation.status, "pending"), lt(invitation.expiresAt, now))
+		);
+	const deleted = await db
+		.delete(invitation)
+		.where(
+			and(
+				eq(invitation.status, "expired"),
+				lt(invitation.expiresAt, invitationDeleteCutoff)
+			)
+		);
+	return { deleted: deleted.count ?? 0, marked: marked.count ?? 0 };
+}
+
+async function markAbandonedUploads(
+	abandonedUploadCutoff: Date,
+	now: Date
+): Promise<number> {
+	return await db.transaction(async (tx) => {
+		const failedRows = await tx
+			.update(uploads)
+			.set({ status: "failed" })
+			.where(
+				and(
+					eq(uploads.status, "pending"),
+					isNull(uploads.deletedAt),
+					lt(uploads.expiresAt, abandonedUploadCutoff)
+				)
+			)
+			.returning({
+				bucket: uploads.bucket,
+				fileKey: uploads.fileKey,
+				id: uploads.id,
+			});
+
+		for (
+			let i = 0;
+			i < failedRows.length;
+			i += OBJECT_DELETION_INSERT_BATCH_SIZE
+		) {
+			const batch = failedRows.slice(i, i + OBJECT_DELETION_INSERT_BATCH_SIZE);
+			// biome-ignore lint/performance/noAwaitInLoops: bounded sequential batches keep Postgres bind parameters under 65535
+			await tx
+				.insert(storageObjectDeletions)
+				.values(
+					batch.map((row) => ({
+						bucket: row.bucket,
+						dueAt: now,
+						fileKey: row.fileKey,
+						uploadId: row.id,
+					}))
+				)
+				.onConflictDoNothing({
+					target: storageObjectDeletions.uploadId,
+				});
+		}
+
+		return failedRows.length;
+	});
+}
+
+function cancelStaleBillingOrders(staleBillingOrderCutoff: Date) {
+	return db
+		.update(billingOrder)
+		.set({ status: "canceled" })
+		.where(
+			and(
+				eq(billingOrder.status, "pending"),
+				lt(billingOrder.createdAt, staleBillingOrderCutoff)
+			)
+		);
 }
 
 /**
@@ -79,36 +161,9 @@ export async function runDataRetentionCleanup(
 		// 1. Delete expired verification tokens
 		db.delete(verification).where(lt(verification.expiresAt, now)),
 
-		// 2. Mark expired invitations, then delete those archived >30 days past expiry
-		(async () => {
-			const marked = await db
-				.update(invitation)
-				.set({ status: "expired" })
-				.where(
-					and(eq(invitation.status, "pending"), lt(invitation.expiresAt, now))
-				);
-			const deleted = await db
-				.delete(invitation)
-				.where(
-					and(
-						eq(invitation.status, "expired"),
-						lt(invitation.expiresAt, invitationDeleteCutoff)
-					)
-				);
-			return { deleted: deleted.count ?? 0, marked: marked.count ?? 0 };
-		})(),
+		pruneExpiredInvitations(now, invitationDeleteCutoff),
 
-		// 3. Mark abandoned pending uploads as 'failed' after 1 hour past expiration
-		db
-			.update(uploads)
-			.set({ status: "failed" })
-			.where(
-				and(
-					eq(uploads.status, "pending"),
-					isNull(uploads.deletedAt),
-					lt(uploads.expiresAt, abandonedUploadCutoff)
-				)
-			),
+		markAbandonedUploads(abandonedUploadCutoff, now),
 
 		// 4. Prune old read notifications beyond NOTIFICATION_RETENTION_DAYS
 		db
@@ -125,20 +180,11 @@ export async function runDataRetentionCleanup(
 			sql`SELECT public.prune_expired_audit_logs(${auditRetentionDays}::integer) AS deleted_count`
 		),
 
-		// 6. Cancel abandoned pending billing orders older than 120 hours
-		db
-			.update(billingOrder)
-			.set({ status: "canceled" })
-			.where(
-				and(
-					eq(billingOrder.status, "pending"),
-					lt(billingOrder.createdAt, staleBillingOrderCutoff)
-				)
-			),
+		cancelStaleBillingOrders(staleBillingOrderCutoff),
 	]);
 
 	const summary: RetentionCleanupSummary = {
-		abandonedUploadsMarkedFailed: failedUploads.count ?? 0,
+		abandonedUploadsMarkedFailed: failedUploads,
 		expiredAuditLogsDeleted: Number(auditPruneRows[0]?.deleted_count ?? 0),
 		expiredInvitationsDeleted: invitationCounts.deleted,
 		expiredInvitationsMarked: invitationCounts.marked,

@@ -7,6 +7,7 @@ import {
 import type { JobsOptions } from "bullmq";
 import { env } from "../../env";
 import { createQueue } from "../../lib/redis/queue";
+import { resolveRecipientLocale } from "./recipient-locale";
 
 export type { EmailJobData } from "@workspace/shared/queues";
 export { EMAIL_QUEUE_NAME } from "@workspace/shared/queues";
@@ -48,6 +49,7 @@ export async function enqueueWorkspaceInvitationEmail(params: {
 	);
 	const inviteUrl = `${appOrigin}/accept-invitation?invitationId=${encodeURIComponent(params.invitationId)}`;
 	await enqueueEmail({
+		locale: await resolveRecipientLocale(params.email),
 		payload: {
 			inviterName: params.inviterName,
 			organizationName: params.organizationName,

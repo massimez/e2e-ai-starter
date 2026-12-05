@@ -1,0 +1,15 @@
+---
+description: Security, tenancy, RBAC, storage, and billing boundaries for apps/api.
+globs:
+  - "apps/api/**"
+alwaysApply: false
+---
+
+Follow `.agents/rules/api-security-and-tenancy.md` for all edits in `apps/api/**`.
+
+Key constraints:
+- Enforce the 3-scope auth boundary (Account / Tenant / Backoffice). Backoffice routes must check `user.role`, never `member.role`.
+- Read active organization strictly from verified server session helpers (`requireActiveOrgId(c)` / `getActiveOrgContext(c)`).
+- Enforce `hasOrgPermission(...)` via Better Auth native `dynamicAccessControl`.
+- Keep S3/R2 buckets private, verify `HeadObject` size/MIME on commit, reject SVG uploads (`image/svg+xml`), and enforce row-locked org storage quotas.
+- Preserve immutable `audit_log` writes and transactional cleanup on file/folder/org deletion.

@@ -10,13 +10,20 @@ const ALLOWED_BETTER_AUTH_ADMIN_PATHS = new Set([
 	"/stop-impersonating",
 ]);
 
-function extractAuthAdminSubpath(path: string): string | null {
-	const marker = "/admin/";
+const ALLOWED_IMPERSONATED_ORG_POST_PATHS = new Set([
+	"/has-permission",
+	"/set-active",
+]);
+
+const TRAILING_SLASHES_PATTERN = /\/+$/u;
+
+function extractAuthSubpath(path: string, prefix: string): string | null {
+	const marker = `${prefix}/`;
 	const idx = path.lastIndexOf(marker);
 	if (idx === -1) {
 		return null;
 	}
-	return path.slice(idx + "/admin".length);
+	return path.slice(idx + prefix.length);
 }
 
 async function readImpersonationTargetUserId(
@@ -48,7 +55,6 @@ export const authRoutes = createRouter()
 	// Stricter rate limits for OTP and password operations (5 per minute)
 	.use("/email-otp/*", rateLimiter(60_000, 5))
 	.use("/forget-password/*", rateLimiter(60_000, 5))
-	.use("/request-password-reset", rateLimiter(60_000, 5))
 	.use("/request-password-reset/*", rateLimiter(60_000, 5))
 	.use("/reset-password/*", rateLimiter(60_000, 5))
 	.use("/send-verification-email", rateLimiter(60_000, 5))
@@ -64,7 +70,7 @@ export const authRoutes = createRouter()
 	// Lock down Better Auth's built-in admin plugin routes: only impersonation lifecycle
 	// endpoints remain active here; all user/role/ban mutations must go through `/api/admin/*`.
 	.use("/admin/*", async (c, next) => {
-		const subPath = extractAuthAdminSubpath(c.req.path);
+		const subPath = extractAuthSubpath(c.req.path, "/admin");
 		if (
 			c.req.method.toUpperCase() !== "POST" ||
 			!subPath ||
@@ -117,7 +123,31 @@ export const authRoutes = createRouter()
 		}
 	)
 	// Organization management / invitation abuse protection (20 per minute)
-	.use("/organization/*", rateLimiter(60_000, 20))
+	.use("/organization/*", rateLimiter(60_000, 20), async (c, next) => {
+		const subPath = extractAuthSubpath(c.req.path, "/organization")?.replace(
+			TRAILING_SLASHES_PATTERN,
+			""
+		);
+		if (
+			c.req.method.toUpperCase() === "POST" &&
+			!(subPath && ALLOWED_IMPERSONATED_ORG_POST_PATHS.has(subPath))
+		) {
+			const currentSession = await auth.api.getSession({
+				headers: c.req.raw.headers,
+				query: { disableCookieCache: true, disableRefresh: true },
+			});
+			if (currentSession?.session?.impersonatedBy) {
+				return c.json(
+					createErrorResponse(
+						"ForbiddenError",
+						"Impersonated sessions cannot run organization mutations"
+					),
+					403
+				);
+			}
+		}
+		await next();
+	})
 	.all("/*", (c) => {
 		const clientIp = extractClientIp(c);
 		const headers = new Headers(c.req.raw.headers);

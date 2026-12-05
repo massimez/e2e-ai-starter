@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { APP_CONFIG } from "@workspace/shared/config";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
@@ -7,9 +8,11 @@ import { Label } from "@workspace/ui/components/label";
 import { sanitizeSlug } from "@workspace/ui/lib/utils";
 import { AlertCircle, Building2, Loader2, LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { BrandMark } from "@/components/brand-mark";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "@/lib/auth-client";
 import { useOrganizationMutations } from "@/lib/organization-hooks";
@@ -20,16 +23,183 @@ interface OnboardingWorkspaceFormProps {
 	userName: string;
 }
 
+function WorkspaceSetupFields({
+	errorId,
+	errorMessage,
+	handleNameChange,
+	handleSlugChange,
+	handleSubmit,
+	isBusy,
+	isCreatingOrganization,
+	name,
+	nameId,
+	normalizedPreviewSlug,
+	slug,
+	slugId,
+	t,
+}: {
+	errorId: string;
+	errorMessage: string | null;
+	handleNameChange: (value: string) => void;
+	handleSlugChange: (value: string) => void;
+	handleSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+	isBusy: boolean;
+	isCreatingOrganization: boolean;
+	name: string;
+	nameId: string;
+	normalizedPreviewSlug: string;
+	slug: string;
+	slugId: string;
+	t: ReturnType<typeof useTranslations<"Onboarding">>;
+}) {
+	return (
+		<form
+			aria-describedby={errorMessage ? errorId : undefined}
+			className="space-y-5"
+			onSubmit={(event) => void handleSubmit(event)}
+		>
+			<div className="space-y-1.5">
+				<Label className="text-sm font-medium" htmlFor={nameId}>
+					{t("form.nameLabel")}
+				</Label>
+				<Input
+					autoComplete="organization"
+					autoFocus
+					disabled={isBusy}
+					id={nameId}
+					maxLength={80}
+					name="name"
+					onChange={(event) => handleNameChange(event.target.value)}
+					placeholder={t("form.namePlaceholder")}
+					required
+					value={name}
+				/>
+			</div>
+
+			<div className="space-y-1.5">
+				<Label className="text-sm font-medium" htmlFor={slugId}>
+					{t("form.slugLabel")}
+				</Label>
+				<div
+					className="flex items-center overflow-hidden rounded-md border"
+					dir="ltr"
+				>
+					<span className="bg-muted/40 text-muted-foreground border-e px-3 py-2 font-mono text-xs select-none">
+						workspace /
+					</span>
+					<Input
+						aria-label={t("form.slugLabel")}
+						autoCapitalize="none"
+						autoCorrect="off"
+						className="border-0 font-mono text-sm shadow-none focus-visible:ring-0"
+						disabled={isBusy}
+						id={slugId}
+						maxLength={80}
+						name="slug"
+						onChange={(event) => handleSlugChange(event.target.value)}
+						placeholder={t("form.slugPlaceholder")}
+						spellCheck={false}
+						value={slug}
+					/>
+				</div>
+				<p className="text-muted-foreground text-xs">
+					{normalizedPreviewSlug
+						? t.rich("form.slugHintWithPreview", {
+								code: (chunks) => (
+									<code className="text-foreground font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								slug: normalizedPreviewSlug,
+							})
+						: t("form.slugHint")}
+				</p>
+			</div>
+
+			{errorMessage ? (
+				<div
+					className="border-destructive/30 bg-destructive/10 text-destructive flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm"
+					id={errorId}
+					role="alert"
+				>
+					<AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+					<span>{errorMessage}</span>
+				</div>
+			) : null}
+
+			<Button
+				className="w-full"
+				disabled={isBusy || name.trim().length === 0}
+				type="submit"
+				variant="primary"
+			>
+				{isCreatingOrganization ? (
+					<>
+						<Loader2 aria-hidden="true" className="me-2 h-4 w-4 animate-spin" />
+						{t("form.submitting")}
+					</>
+				) : (
+					t("form.submit")
+				)}
+			</Button>
+		</form>
+	);
+}
+
+function OnboardingHeader({
+	handleSignOut,
+	isBusy,
+	t,
+	userEmail,
+}: {
+	handleSignOut: () => Promise<void>;
+	isBusy: boolean;
+	t: ReturnType<typeof useTranslations<"Onboarding">>;
+	userEmail: string;
+}) {
+	return (
+		<header className="border-border/70 bg-background/95 sticky top-0 z-40 w-full border-b backdrop-blur-xs">
+			<div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+				<div className="text-foreground flex min-w-0 items-center gap-2.5 text-base font-semibold tracking-tight">
+					<BrandMark className="h-7 w-7" />
+					<span className="truncate">{APP_CONFIG.name}</span>
+				</div>
+
+				<div className="flex shrink-0 items-center gap-2">
+					<span className="text-muted-foreground hidden max-w-52 truncate text-xs sm:inline">
+						<bdi dir="ltr">{userEmail}</bdi>
+					</span>
+					<LanguageSwitcher />
+					<ThemeToggle />
+					<Button
+						className="gap-1.5"
+						disabled={isBusy}
+						onClick={() => void handleSignOut()}
+						size="sm"
+						type="button"
+						variant="ghost"
+					>
+						<LogOut aria-hidden="true" className="h-4 w-4 rtl:rotate-180" />
+						<span>{t("header.signOut")}</span>
+					</Button>
+				</div>
+			</div>
+		</header>
+	);
+}
+
 export function OnboardingWorkspaceForm({
 	nextPath,
 	userEmail,
 	userName,
 }: OnboardingWorkspaceFormProps) {
 	const router = useRouter();
+	const t = useTranslations("Onboarding");
 	const nameId = useId();
 	const slugId = useId();
 	const errorId = useId();
 
+	const queryClient = useQueryClient();
 	const { createOrganization, isCreatingOrganization } =
 		useOrganizationMutations({ showToasts: false });
 
@@ -63,15 +233,13 @@ export function OnboardingWorkspaceForm({
 		event.preventDefault();
 		const trimmedName = name.trim();
 		if (!trimmedName) {
-			setErrorMessage("Enter a workspace name to continue.");
+			setErrorMessage(t("errors.nameRequired"));
 			return;
 		}
 
 		const finalSlug = sanitizeSlug(slug.trim() || trimmedName);
 		if (!finalSlug) {
-			setErrorMessage(
-				"Workspace URL slug must contain at least one letter or number."
-			);
+			setErrorMessage(t("errors.slugInvalid"));
 			return;
 		}
 
@@ -79,14 +247,12 @@ export function OnboardingWorkspaceForm({
 
 		try {
 			await createOrganization({ name: trimmedName, slug: finalSlug });
-			toast.success("Workspace created and set as your default");
+			toast.success(t("notices.created"));
 			router.replace(nextPath);
 			router.refresh();
 		} catch (error) {
 			setErrorMessage(
-				error instanceof Error
-					? error.message
-					: "Unable to create workspace. Try a different URL slug."
+				error instanceof Error ? error.message : t("errors.createFailed")
 			);
 		}
 	};
@@ -96,11 +262,16 @@ export function OnboardingWorkspaceForm({
 			setIsSigningOut(true);
 			const res = await signOut();
 			if (res.error) {
-				toast.error(res.error.message || "Failed to sign out");
+				toast.error(res.error.message || t("errors.signOutFailed"));
 				return;
 			}
+			queryClient.clear();
 			router.replace("/");
 			router.refresh();
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : t("errors.signOutFailed")
+			);
 		} finally {
 			setIsSigningOut(false);
 		}
@@ -110,32 +281,12 @@ export function OnboardingWorkspaceForm({
 
 	return (
 		<div className="bg-muted/20 text-foreground flex min-h-screen flex-col">
-			<header className="border-border/70 bg-background/95 sticky top-0 z-40 w-full border-b backdrop-blur-xs">
-				<div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-					<div className="text-foreground flex min-w-0 items-center gap-2.5 text-base font-semibold tracking-tight">
-						<BrandMark className="h-7 w-7" />
-						<span className="truncate">{APP_CONFIG.name}</span>
-					</div>
-
-					<div className="flex shrink-0 items-center gap-2">
-						<span className="text-muted-foreground hidden max-w-52 truncate text-xs sm:inline">
-							{userEmail}
-						</span>
-						<ThemeToggle />
-						<Button
-							className="gap-1.5"
-							disabled={isBusy}
-							onClick={() => void handleSignOut()}
-							size="sm"
-							type="button"
-							variant="ghost"
-						>
-							<LogOut aria-hidden="true" className="h-4 w-4" />
-							<span>Sign out</span>
-						</Button>
-					</div>
-				</div>
-			</header>
+			<OnboardingHeader
+				handleSignOut={handleSignOut}
+				isBusy={isBusy}
+				t={t}
+				userEmail={userEmail}
+			/>
 
 			<main
 				className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-12 outline-none sm:px-6"
@@ -149,115 +300,35 @@ export function OnboardingWorkspaceForm({
 						</div>
 						<div className="space-y-1">
 							<h1 className="text-foreground text-xl font-semibold tracking-tight">
-								Create your workspace
+								{t("card.title")}
 							</h1>
 							<p className="text-muted-foreground text-sm leading-relaxed">
-								Welcome{userName ? `, ${userName}` : ""}. Organizations isolate
-								your AI threads, files, and team access. This workspace will be
-								set active and saved as your default.
+								{userName
+									? t("card.descriptionWithName", { name: userName })
+									: t("card.description")}
 							</p>
 						</div>
 					</div>
 
-					<form
-						aria-describedby={errorMessage ? errorId : undefined}
-						className="space-y-5"
-						onSubmit={(event) => void handleSubmit(event)}
-					>
-						<div className="space-y-1.5">
-							<Label className="text-sm font-medium" htmlFor={nameId}>
-								Workspace name
-							</Label>
-							<Input
-								autoComplete="organization"
-								autoFocus
-								disabled={isBusy}
-								id={nameId}
-								maxLength={80}
-								name="name"
-								onChange={(event) => handleNameChange(event.target.value)}
-								placeholder="e.g. Acme Studio"
-								required
-								value={name}
-							/>
-						</div>
-
-						<div className="space-y-1.5">
-							<Label className="text-sm font-medium" htmlFor={slugId}>
-								Workspace URL slug
-							</Label>
-							<div className="flex items-center overflow-hidden rounded-md border">
-								<span className="bg-muted/40 text-muted-foreground border-r px-3 py-2 font-mono text-xs select-none">
-									workspace /
-								</span>
-								<Input
-									aria-label="Workspace URL slug"
-									autoCapitalize="none"
-									autoCorrect="off"
-									className="border-0 font-mono text-sm shadow-none focus-visible:ring-0"
-									disabled={isBusy}
-									id={slugId}
-									maxLength={80}
-									name="slug"
-									onChange={(event) => handleSlugChange(event.target.value)}
-									placeholder="acme-studio"
-									spellCheck={false}
-									value={slug}
-								/>
-							</div>
-							<p className="text-muted-foreground text-xs">
-								Lowercase letters, numbers, and hyphens.
-								{normalizedPreviewSlug ? (
-									<>
-										{" "}
-										Saved as{" "}
-										<code className="text-foreground font-mono">
-											{normalizedPreviewSlug}
-										</code>
-										.
-									</>
-								) : null}
-							</p>
-						</div>
-
-						{errorMessage ? (
-							<div
-								className="border-destructive/30 bg-destructive/10 text-destructive flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm"
-								id={errorId}
-								role="alert"
-							>
-								<AlertCircle
-									aria-hidden="true"
-									className="mt-0.5 h-4 w-4 shrink-0"
-								/>
-								<span>{errorMessage}</span>
-							</div>
-						) : null}
-
-						<Button
-							className="w-full"
-							disabled={isBusy || name.trim().length === 0}
-							type="submit"
-							variant="primary"
-						>
-							{isCreatingOrganization ? (
-								<>
-									<Loader2
-										aria-hidden="true"
-										className="mr-2 h-4 w-4 animate-spin"
-									/>
-									Creating workspace...
-								</>
-							) : (
-								"Create workspace"
-							)}
-						</Button>
-					</form>
+					<WorkspaceSetupFields
+						errorId={errorId}
+						errorMessage={errorMessage}
+						handleNameChange={handleNameChange}
+						handleSlugChange={handleSlugChange}
+						handleSubmit={handleSubmit}
+						isBusy={isBusy}
+						isCreatingOrganization={isCreatingOrganization}
+						name={name}
+						nameId={nameId}
+						normalizedPreviewSlug={normalizedPreviewSlug}
+						slug={slug}
+						slugId={slugId}
+						t={t}
+					/>
 				</div>
 
 				<p className="text-muted-foreground mt-5 text-center text-xs leading-relaxed">
-					Waiting on a team invite? Open your invitation link directly to join
-					an existing workspace instead.
+					{t("footer.inviteHint")}
 				</p>
 			</main>
 		</div>

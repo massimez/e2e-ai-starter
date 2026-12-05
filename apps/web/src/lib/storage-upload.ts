@@ -1,31 +1,57 @@
 import { formatBytes, STORAGE_CONFIG } from "@workspace/shared/storage";
-import { client, parseApiResponse } from "./api-client";
+import { client, orgHeadersInit, parseApiResponse } from "./api-client";
 
 const IMAGE_UPLOAD_TYPES = STORAGE_CONFIG.ALLOWED_CONTENT_TYPES.filter((type) =>
 	type.startsWith("image/")
 );
 
+export interface ImageUploadValidationMessages {
+	invalidType?: string;
+	maxSize?: (formattedMaxBytes: string) => string;
+}
+
+export interface StorageUploadMessages {
+	missingFileUrl?: string;
+	uploadFailed?: string;
+}
+
 export function validateImageUploadFile(
 	file: File,
-	maxBytes = STORAGE_CONFIG.BYTES_PER_MB * 5
+	maxBytes = STORAGE_CONFIG.BYTES_PER_MB * 5,
+	messages?: ImageUploadValidationMessages
 ): string | null {
 	if (!(IMAGE_UPLOAD_TYPES as readonly string[]).includes(file.type)) {
-		return "Please upload a valid image file (PNG, JPG, WebP, or GIF)";
+		return (
+			messages?.invalidType ??
+			"Please upload a valid image file (PNG, JPG, WebP, or GIF)"
+		);
 	}
 	if (file.size > maxBytes) {
-		return `Image file size must be under ${formatBytes(maxBytes, 0)}`;
+		const formattedMax = formatBytes(maxBytes, 0);
+		return (
+			messages?.maxSize?.(formattedMax) ??
+			`Image file size must be under ${formattedMax}`
+		);
 	}
 	return null;
 }
 
-export async function uploadFileToStorage(file: File): Promise<string> {
-	const presignRes = await client.api.storage.presign.$post({
-		json: {
-			contentType: file.type,
-			fileName: file.name,
-			size: file.size,
+export async function uploadFileToStorage(
+	file: File,
+	messages?: StorageUploadMessages,
+	organizationId?: string
+): Promise<string> {
+	const orgHeaders = orgHeadersInit(organizationId);
+	const presignRes = await client.api.storage.presign.$post(
+		{
+			json: {
+				contentType: file.type,
+				fileName: file.name,
+				size: file.size,
+			},
 		},
-	});
+		orgHeaders
+	);
 	const uploadData = await parseApiResponse<{
 		fileKey: string;
 		fileUrl?: string;
@@ -37,24 +63,32 @@ export async function uploadFileToStorage(file: File): Promise<string> {
 		body: file,
 		headers: {
 			"Content-Type": file.type,
+			"If-None-Match": "*",
 		},
 		method: "PUT",
 	});
 
 	if (!uploadRes.ok) {
-		throw new Error("Failed to upload image to storage service");
+		throw new Error(
+			messages?.uploadFailed ?? "Failed to upload image to storage service"
+		);
 	}
 
-	const commitRes = await client.api.storage.commit.$post({
-		json: {
-			fileKeys: [uploadData.fileKey],
+	const commitRes = await client.api.storage.commit.$post(
+		{
+			json: {
+				fileKeys: [uploadData.fileKey],
+			},
 		},
-	});
+		orgHeaders
+	);
 	await parseApiResponse(commitRes);
 
 	const resolvedUrl = uploadData.fileUrl ?? uploadData.publicUrl;
 	if (!resolvedUrl) {
-		throw new Error("Storage service did not return a file URL");
+		throw new Error(
+			messages?.missingFileUrl ?? "Storage service did not return a file URL"
+		);
 	}
 
 	return resolvedUrl;

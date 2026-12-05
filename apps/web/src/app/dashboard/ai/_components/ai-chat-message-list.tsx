@@ -1,5 +1,6 @@
 "use client";
 
+import { isWorkspaceKnowledgeToolName } from "@workspace/ai-core/contracts";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { ChevronRight, Loader2, Wrench } from "lucide-react";
 import { renderSafeMarkdown } from "./markdown-renderer";
@@ -7,11 +8,13 @@ import { renderSafeMarkdown } from "./markdown-renderer";
 const TOOL_LABELS: Record<string, string> = {
 	"get-workspace-context": "Workspace context",
 	"list-workspace-members": "Team members",
+	"read-document-section": "Document section",
 	"search-workspace-files": "Workspace files",
-	"search-workspace-knowledge": "Knowledge RAG",
+	"search-workspace-knowledge": "Document search",
 	workspaceContextTool: "Workspace context",
+	workspaceDocumentSectionTool: "Document section",
 	workspaceFilesTool: "Workspace files",
-	workspaceKnowledgeTool: "Knowledge RAG",
+	workspaceKnowledgeTool: "Document search",
 	workspaceMembersTool: "Team members",
 };
 
@@ -27,8 +30,21 @@ const TOOL_STATE_LABELS: Record<string, string> = {
 
 const TOOL_SPLIT_PATTERN = /[-_]+/u;
 
-export function formatToolLabel(rawName: string): string {
+export interface ChatMessagePartLabels {
+	input?: string;
+	output?: string;
+	reasoning?: string;
+	reasoningStreaming?: string;
+	toolLabels?: Readonly<Record<string, string>>;
+	toolStateLabels?: Readonly<Record<string, string>>;
+}
+
+export function formatToolLabel(
+	rawName: string,
+	toolLabels?: Readonly<Record<string, string>>
+): string {
 	return (
+		toolLabels?.[rawName] ??
 		TOOL_LABELS[rawName] ??
 		rawName
 			.split(TOOL_SPLIT_PATTERN)
@@ -38,8 +54,11 @@ export function formatToolLabel(rawName: string): string {
 	);
 }
 
-export function formatToolState(state: string): string {
-	return TOOL_STATE_LABELS[state] ?? state;
+export function formatToolState(
+	state: string,
+	toolStateLabels?: Readonly<Record<string, string>>
+): string {
+	return toolStateLabels?.[state] ?? TOOL_STATE_LABELS[state] ?? state;
 }
 
 function formatJsonPreview(value: unknown): string | null {
@@ -123,9 +142,11 @@ export function getStreamingAssistantStatus(
 function ToolStateBadge({
 	isRunning,
 	state,
+	toolStateLabels,
 }: {
 	isRunning: boolean;
 	state: string;
+	toolStateLabels?: Readonly<Record<string, string>>;
 }) {
 	return (
 		<span className="text-muted-foreground inline-flex items-center gap-1">
@@ -135,19 +156,26 @@ function ToolStateBadge({
 					className="text-primary h-3 w-3 shrink-0 animate-spin"
 				/>
 			) : null}
-			<span>{formatToolState(state)}</span>
+			<span>{formatToolState(state, toolStateLabels)}</span>
 		</span>
 	);
 }
 
 function ToolMessagePart({
+	labels,
 	part,
 }: {
+	labels?: ChatMessagePartLabels;
 	part: Extract<UIMessage["parts"][number], { toolCallId: string }>;
 }) {
 	const toolName = getToolName(part);
-	const inputPreview = "input" in part ? formatJsonPreview(part.input) : null;
-	const outputPreview = resolveToolOutputPreview(part);
+	const isDocumentSearch = isWorkspaceKnowledgeToolName(toolName);
+	const inputPreview =
+		!isDocumentSearch && "input" in part ? formatJsonPreview(part.input) : null;
+	const outputPreview =
+		isDocumentSearch && part.state === "output-available"
+			? null
+			: resolveToolOutputPreview(part);
 	const hasDetails = Boolean(inputPreview || outputPreview);
 	const isRunning = isToolPartRunning(part);
 
@@ -155,8 +183,14 @@ function ToolMessagePart({
 		return (
 			<div className="bg-background/70 border-border/60 my-1.5 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px]">
 				<Wrench aria-hidden="true" className="text-primary h-3 w-3 shrink-0" />
-				<span className="font-medium">{formatToolLabel(toolName)}</span>
-				<ToolStateBadge isRunning={isRunning} state={part.state} />
+				<span className="font-medium">
+					{formatToolLabel(toolName, labels?.toolLabels)}
+				</span>
+				<ToolStateBadge
+					isRunning={isRunning}
+					state={part.state}
+					toolStateLabels={labels?.toolStateLabels}
+				/>
 			</div>
 		);
 	}
@@ -167,23 +201,32 @@ function ToolMessagePart({
 				<span className="inline-flex items-center gap-1.5">
 					<ChevronRight
 						aria-hidden="true"
-						className="text-muted-foreground h-3 w-3 shrink-0 transition-transform group-open:rotate-90"
+						className="text-muted-foreground h-3 w-3 shrink-0 transition-transform group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90"
 					/>
 					<Wrench
 						aria-hidden="true"
 						className="text-primary h-3 w-3 shrink-0"
 					/>
-					<span className="font-medium">{formatToolLabel(toolName)}</span>
+					<span className="font-medium">
+						{formatToolLabel(toolName, labels?.toolLabels)}
+					</span>
 				</span>
-				<ToolStateBadge isRunning={isRunning} state={part.state} />
+				<ToolStateBadge
+					isRunning={isRunning}
+					state={part.state}
+					toolStateLabels={labels?.toolStateLabels}
+				/>
 			</summary>
 			<div className="border-border/50 mt-2 space-y-1.5 border-t pt-2">
 				{inputPreview ? (
 					<div>
 						<div className="text-muted-foreground text-[10px] font-medium">
-							Input
+							{labels?.input ?? "Input"}
 						</div>
-						<pre className="bg-muted/50 mt-0.5 max-h-32 overflow-auto rounded p-1.5 font-mono text-[10px]">
+						<pre
+							className="bg-muted/50 mt-0.5 max-h-32 overflow-auto rounded p-1.5 font-mono text-[10px]"
+							dir="ltr"
+						>
 							{inputPreview}
 						</pre>
 					</div>
@@ -191,9 +234,12 @@ function ToolMessagePart({
 				{outputPreview ? (
 					<div>
 						<div className="text-muted-foreground text-[10px] font-medium">
-							Output
+							{labels?.output ?? "Output"}
 						</div>
-						<pre className="bg-muted/50 mt-0.5 max-h-40 overflow-auto rounded p-1.5 font-mono text-[10px]">
+						<pre
+							className="bg-muted/50 mt-0.5 max-h-40 overflow-auto rounded p-1.5 font-mono text-[10px]"
+							dir="ltr"
+						>
 							{outputPreview}
 						</pre>
 					</div>
@@ -205,10 +251,12 @@ function ToolMessagePart({
 
 export function ChatMessagePart({
 	isUser,
+	labels,
 	part,
 	partKey,
 }: {
 	isUser: boolean;
+	labels?: ChatMessagePartLabels;
 	part: UIMessage["parts"][number];
 	partKey: string;
 }) {
@@ -237,7 +285,11 @@ export function ChatMessagePart({
 							className="text-primary h-3 w-3 shrink-0 animate-spin"
 						/>
 					) : null}
-					<span>{isReasoningStreaming ? "Reasoning..." : "Reasoning"}</span>
+					<span>
+						{isReasoningStreaming
+							? (labels?.reasoningStreaming ?? "Reasoning...")
+							: (labels?.reasoning ?? "Reasoning")}
+					</span>
 				</summary>
 				<p className="text-muted-foreground mt-1.5 leading-relaxed whitespace-pre-wrap">
 					{part.text}
@@ -246,7 +298,7 @@ export function ChatMessagePart({
 		);
 	}
 	if (isToolUIPart(part)) {
-		return <ToolMessagePart part={part} />;
+		return <ToolMessagePart labels={labels} part={part} />;
 	}
 	return null;
 }

@@ -1,12 +1,17 @@
 import path from "node:path";
 import bundleAnalyzer from "@next/bundle-analyzer";
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import createNextIntlPlugin from "next-intl/plugin";
+import { parsePublicAppOrigin } from "./src/env";
 
 const withBundleAnalyzer = bundleAnalyzer({
 	enabled: process.env.ANALYZE === "true",
 });
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const isProduction = process.env.NODE_ENV === "production";
+const noIndex = { key: "X-Robots-Tag", value: "noindex, nofollow" };
 
 const extraRemotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] =
 	[];
@@ -77,8 +82,17 @@ const nextConfig: NextConfig = {
 				headers: securityHeaders,
 			},
 			{
+				source: "/api/:path*",
+				headers: [noIndex],
+			},
+			{
+				source: "/accept-invitation",
+				headers: [noIndex],
+			},
+			{
 				source: "/sw.js",
 				headers: [
+					noIndex,
 					{
 						key: "Cache-Control",
 						value: "no-cache, no-store, must-revalidate",
@@ -130,4 +144,9 @@ const nextConfig: NextConfig = {
 	},
 };
 
-export default withBundleAnalyzer(nextConfig);
+export default function config(phase: string): NextConfig {
+	if (phase === PHASE_PRODUCTION_BUILD) {
+		parsePublicAppOrigin(process.env.NEXT_PUBLIC_APP_URL);
+	}
+	return withBundleAnalyzer(withNextIntl(nextConfig));
+}

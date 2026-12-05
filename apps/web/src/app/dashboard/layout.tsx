@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { IntlScope } from "@/i18n/intl-scope";
 import {
 	getServerDefaultOrganizationId,
 	getServerOrganizations,
@@ -43,18 +44,20 @@ export default async function DashboardLayout({
 
 	return (
 		<div className="bg-muted/20 text-foreground min-h-screen">
-			<DashboardHeader
-				initialActiveOrgId={activeOrganizationId ?? preferredOrganizationId}
-				initialOrganizations={organizations ?? []}
-				initialUser={session.user}
-			/>
-			<DashboardWorkspaceGuard
-				preferredOrganizationId={preferredOrganizationId}
-			>
-				<main className="outline-none" id="main-content" tabIndex={-1}>
-					{children}
-				</main>
-			</DashboardWorkspaceGuard>
+			<IntlScope namespaces={["Dashboard"]}>
+				<DashboardHeader
+					initialActiveOrgId={activeOrganizationId ?? preferredOrganizationId}
+					initialOrganizations={organizations ?? []}
+					initialUser={session.user}
+				/>
+				<DashboardWorkspaceGuard
+					preferredOrganizationId={preferredOrganizationId}
+				>
+					<main className="outline-none" id="main-content" tabIndex={-1}>
+						{children}
+					</main>
+				</DashboardWorkspaceGuard>
+			</IntlScope>
 		</div>
 	);
 }

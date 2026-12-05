@@ -1,16 +1,15 @@
-import path from "node:path";
 import { logError } from "@workspace/shared/logger";
 import {
 	isRagIndexableContentType,
+	type KnowledgeIndexStatus,
+	normalizeStorageContentType,
 	STORAGE_CONFIG,
 } from "@workspace/shared/storage";
-import { extractText } from "unpdf";
 import { env } from "../../env";
 import { AppError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
-	deleteUploadKnowledge,
-	indexUploadKnowledge,
 	isKnowledgeIndexingEnabled,
+	scheduleUploadExtractionHook,
 } from "../../lib/hooks";
 import {
 	formatBytes,
@@ -43,8 +42,6 @@ import type {
 	UpdateUploadInput,
 } from "./schema";
 
-const MAX_RAG_INDEX_BYTES = 256 * 1024;
-
 async function verifyUploadedObject(uploadRow: UploadRow): Promise<number> {
 	try {
 		const head = await headS3Object({
@@ -65,10 +62,10 @@ async function verifyUploadedObject(uploadRow: UploadRow): Promise<number> {
 				"fileKeys"
 			);
 		}
-		const actualContentType =
-			head.ContentType?.split(";")[0]?.trim().toLowerCase() ?? "";
-		const expectedContentType =
-			uploadRow.contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+		const actualContentType = normalizeStorageContentType(head.ContentType);
+		const expectedContentType = normalizeStorageContentType(
+			uploadRow.contentType
+		);
 
 		if (!(actualContentType && isAllowedContentType(actualContentType))) {
 			throw new ValidationError(
@@ -96,562 +93,568 @@ async function verifyUploadedObject(uploadRow: UploadRow): Promise<number> {
 		logError("commitUploads:HeadObject", error, { fileKey: uploadRow.fileKey });
 		throw new AppError("Failed to verify uploaded object", {
 			cause: error,
+			code: "STORAGE_UNAVAILABLE",
 			statusCode: 502,
 		});
 	}
 }
 
-async function readBoundedStreamText(
-	stream: ReadableStream<Uint8Array>,
-	maxBytes: number
-): Promise<string> {
-	const reader = stream.getReader();
-	const chunks: Uint8Array[] = [];
-	let totalBytes = 0;
+async function verifyPendingUploads(
+	repository: StorageRepository,
+	organizationId: string,
+	uniqueKeys: string[],
+	now: Date
+) {
+	// Pre-fetch outside lock to verify existence and run HeadObject checks before DB row locks
+	const pendingPreview = await repository.findPendingUploadsByKeys(
+		organizationId,
+		uniqueKeys
+	);
 
-	try {
-		while (totalBytes < maxBytes) {
-			// biome-ignore lint/performance/noAwaitInLoops: sequential stream reader loop
-			const { done, value } = await reader.read();
-			if (done || !value) {
-				break;
-			}
-			const remaining = maxBytes - totalBytes;
-			const slice =
-				value.byteLength > remaining ? value.subarray(0, remaining) : value;
-			chunks.push(slice);
-			totalBytes += slice.byteLength;
-			if (totalBytes >= maxBytes) {
-				await reader.cancel();
-				break;
-			}
-		}
-	} finally {
-		reader.releaseLock();
+	if (pendingPreview.length !== uniqueKeys.length) {
+		throw new NotFoundError(
+			"One or more pending uploads not found or already committed"
+		);
 	}
 
-	const combined = new Uint8Array(totalBytes);
-	let offset = 0;
-	for (const chunk of chunks) {
-		combined.set(chunk, offset);
-		offset += chunk.byteLength;
-	}
-	return new TextDecoder().decode(combined);
-}
-
-async function extractUploadKnowledgeText(
-	stream: ReadableStream<Uint8Array>,
-	normalizedType: string
-): Promise<string> {
-	if (normalizedType === "application/pdf") {
-		try {
-			const buffer = await new Response(stream).arrayBuffer();
-			const { text } = await extractText(new Uint8Array(buffer), {
-				mergePages: true,
-			});
-			return text.slice(0, MAX_RAG_INDEX_BYTES);
-		} catch (error) {
+	for (const row of pendingPreview) {
+		if (row.expiresAt && row.expiresAt <= now) {
 			throw new ValidationError(
-				"Could not extract text from PDF (file may be encrypted or corrupted)",
-				{ cause: error, field: "contentType" }
+				`Presigned upload expired for ${row.fileKey}`,
+				"fileKeys"
 			);
 		}
 	}
-	return await readBoundedStreamText(stream, MAX_RAG_INDEX_BYTES);
+
+	const verifiedSizes = await Promise.all(
+		pendingPreview.map((row) => verifyUploadedObject(row))
+	);
+	return verifiedSizes.reduce((sum, sz) => sum + sz, 0);
 }
 
-export function createUploadService(repository: StorageRepository) {
-	async function fetchUploadFileStream(params: {
+async function scheduleCommittedUploads(
+	organizationId: string,
+	result: readonly Pick<UploadRow, "id" | "contentType">[]
+) {
+	// Auto-schedule background RAG extraction for committed indexable files.
+	// Never fail the upload commit if scheduling encounters an error; the sweeper recovers.
+	const indexableRows = result.filter((row) =>
+		isRagIndexableContentType(row.contentType)
+	);
+	await Promise.allSettled(
+		indexableRows.map((row) =>
+			scheduleUploadExtractionHook({
+				organizationId,
+				reason: "commit",
+				uploadId: row.id,
+			}).catch((error: unknown) => {
+				logError("commitUploads:ScheduleExtraction", error, {
+					organizationId,
+					uploadId: row.id,
+				});
+			})
+		)
+	);
+}
+
+async function commitUploads(
+	repository: StorageRepository,
+	params: {
+		input: CommitUploadsInput;
+		organizationId: string;
+		userId?: string;
+	}
+) {
+	const { input, organizationId, userId } = params;
+	const uniqueKeys = Array.from(new Set(input.fileKeys));
+	const now = new Date();
+
+	const totalVerifiedBytes = await verifyPendingUploads(
+		repository,
+		organizationId,
+		uniqueKeys,
+		now
+	);
+
+	const result = await repository.transaction(async (tx) => {
+		const lockedUploads = await tx.findLockedPendingUploads({
+			fileKeys: uniqueKeys,
+			now,
+			organizationId,
+		});
+
+		if (lockedUploads.length !== uniqueKeys.length) {
+			throw new NotFoundError(
+				"One or more pending uploads expired or were already committed"
+			);
+		}
+
+		const lockedLimit = await tx.ensureAndLockStorageLimit(organizationId);
+		const currentUsage = lockedLimit?.currentUsage ?? 0;
+		const storageLimit =
+			lockedLimit?.storageLimit ?? STORAGE_CONFIG.BYTES_PER_GB;
+
+		if (currentUsage + totalVerifiedBytes > storageLimit) {
+			throw new ValidationError(
+				`Storage quota exceeded. Used ${formatBytes(currentUsage)} of ${formatBytes(storageLimit)}.`,
+				{ code: "STORAGE_QUOTA_EXCEEDED", field: "size" }
+			);
+		}
+
+		const updatedRows = await tx.commitPendingUploads({
+			fileKeys: uniqueKeys,
+			now,
+			organizationId,
+			updatedBy: userId,
+		});
+
+		if (updatedRows.length !== uniqueKeys.length) {
+			throw new ValidationError(
+				"Concurrent upload commit conflict",
+				"fileKeys"
+			);
+		}
+
+		await tx.incrementStorageUsage(organizationId, totalVerifiedBytes, now);
+
+		return updatedRows;
+	});
+
+	await scheduleCommittedUploads(organizationId, result);
+
+	return {
+		committedCount: result.length,
+		fileKeys: uniqueKeys,
+		items: result.map((row) => ({
+			fileKey: row.fileKey,
+			fileUrl: getPrivateFileProxyUrl(row.id),
+			id: row.id,
+		})),
+	};
+}
+
+async function deleteUpload(
+	repository: StorageRepository,
+	params: {
+		fileKey?: string;
+		id?: string;
+		organizationId: string;
+		userId?: string;
+	}
+) {
+	const { fileKey, id, organizationId, userId } = params;
+	if (!(id || fileKey)) {
+		throw new ValidationError("Upload identifier is required");
+	}
+	const now = new Date();
+
+	const { deletedBucket, deletedFileKey, deletedId } =
+		await repository.transaction(async (tx) => {
+			const existing = await tx.findLockedUploadByFilter({
+				fileKey,
+				id,
+				organizationId,
+			});
+
+			if (!existing) {
+				throw new NotFoundError("File not found or unauthorized");
+			}
+
+			const [deleted] = await tx.softDeleteUploadsByIds(
+				organizationId,
+				[existing.id],
+				now,
+				userId
+			);
+
+			if (deleted?.size && deleted.status === "committed") {
+				await tx.decrementStorageUsage(organizationId, deleted.size, now);
+			}
+
+			return {
+				deletedBucket: existing.bucket,
+				deletedFileKey: existing.fileKey,
+				deletedId: existing.id,
+			};
+		});
+
+	await deleteS3ObjectWithRetry(deletedBucket, deletedFileKey, deletedId);
+
+	return {
+		fileKey: deletedFileKey,
+		id: deletedId,
+		success: true,
+	};
+}
+
+async function getStorageUsage(
+	repository: StorageRepository,
+	organizationId: string
+) {
+	const record = await repository.getStorageLimit(organizationId);
+	const currentUsage = record?.currentUsage ?? 0;
+	const storageLimit = record?.storageLimit ?? STORAGE_CONFIG.BYTES_PER_GB;
+	const availableSpace = Math.max(0, storageLimit - currentUsage);
+	const usagePercent =
+		storageLimit > 0
+			? Math.min(100, Math.round((currentUsage / storageLimit) * 100))
+			: 0;
+
+	return {
+		availableSpace,
+		currentUsage,
+		formattedCurrentUsage: formatBytes(currentUsage),
+		formattedStorageLimit: formatBytes(storageLimit),
+		storageLimit,
+		usagePercent,
+	};
+}
+
+async function getUploadSignedDownloadUrl(
+	repository: StorageRepository,
+	params: {
 		id: string;
 		organizationId: string;
-	}) {
-		const record = await requireCommittedUpload(
-			repository,
-			params.organizationId,
-			params.id
+	}
+) {
+	if (!hasConfiguredS3Credentials()) {
+		throw new AppError(
+			"Object storage credentials are not configured",
+			503,
+			"STORAGE_UNAVAILABLE"
 		);
+	}
 
-		const { contentType, downloadDisposition } = resolveFilePresentation(
-			record.fileKey,
-			record.contentType,
-			record.metadata?.originalName
-		);
+	const record = await requireCommittedUpload(
+		repository,
+		params.organizationId,
+		params.id
+	);
 
-		try {
-			const stream = await getS3ObjectStream({
-				bucket: record.bucket,
-				fileKey: record.fileKey,
-			});
-			if (!stream) {
-				throw new NotFoundError("File content");
-			}
-			return {
-				contentType,
-				disposition: downloadDisposition,
-				stream,
-			};
-		} catch (error) {
-			if (error instanceof AppError) {
-				throw error;
-			}
-			if (isS3NotFoundError(error)) {
-				throw new NotFoundError("File", { cause: error });
-			}
-			logError("getUploadFileStream", error, { fileKey: record.fileKey });
-			throw new AppError("Failed to retrieve file from storage", {
-				cause: error,
-				statusCode: 502,
-			});
-		}
+	const { contentType, disposition } = resolveFilePresentation(
+		record.fileKey,
+		record.contentType,
+		record.metadata?.originalName
+	);
+
+	let url: string;
+	try {
+		url = await presignGetObject({
+			bucket: record.bucket,
+			contentDisposition: disposition,
+			contentType,
+			expiresIn: STORAGE_CONFIG.DOWNLOAD_URL_EXPIRY_SECONDS,
+			fileKey: record.fileKey,
+		});
+	} catch (error) {
+		logError("getUploadSignedDownloadUrl:S3Signer", error, {
+			fileKey: record.fileKey,
+			organizationId: params.organizationId,
+		});
+		throw new AppError("Failed to generate storage download URL", {
+			cause: error,
+			code: "STORAGE_UNAVAILABLE",
+			statusCode: 503,
+		});
 	}
 
 	return {
-		async commitUploads(params: {
-			input: CommitUploadsInput;
-			organizationId: string;
-			userId?: string;
-		}) {
-			const { input, organizationId, userId } = params;
-			const uniqueKeys = Array.from(new Set(input.fileKeys));
-			const now = new Date();
+		expiresIn: STORAGE_CONFIG.DOWNLOAD_URL_EXPIRY_SECONDS,
+		url,
+	};
+}
 
-			// Pre-fetch outside lock to verify existence and run HeadObject checks before DB row locks
-			const pendingPreview = await repository.findPendingUploadsByKeys(
-				organizationId,
-				uniqueKeys
-			);
+async function indexUploadKnowledge(
+	repository: StorageRepository,
+	params: { id: string; organizationId: string }
+) {
+	const record = await requireCommittedUpload(
+		repository,
+		params.organizationId,
+		params.id
+	);
+	if (!isRagIndexableContentType(record.contentType)) {
+		throw new ValidationError(
+			"Only PDF, Markdown, plain text, CSV, and JSON files can be indexed for AI knowledge search",
+			"contentType"
+		);
+	}
 
-			if (pendingPreview.length !== uniqueKeys.length) {
-				throw new NotFoundError(
-					"One or more pending uploads not found or already committed"
-				);
-			}
+	if (!isKnowledgeIndexingEnabled()) {
+		return {
+			errorMessage: "Embedding provider API key is not configured.",
+			status: "unavailable" as const,
+		};
+	}
 
-			for (const row of pendingPreview) {
-				if (row.expiresAt && row.expiresAt <= now) {
-					throw new ValidationError(
-						`Presigned upload expired for ${row.fileKey}`,
-						"fileKeys"
-					);
-				}
-			}
+	await scheduleUploadExtractionHook({
+		force: true,
+		organizationId: params.organizationId,
+		reason: "retry",
+		uploadId: record.id,
+	});
 
-			const verifiedSizes = await Promise.all(
-				pendingPreview.map((row) => verifyUploadedObject(row))
-			);
-			const totalVerifiedBytes = verifiedSizes.reduce((sum, sz) => sum + sz, 0);
+	return { errorMessage: null, status: "accepted" as const };
+}
 
-			const result = await repository.transaction(async (tx) => {
-				const lockedUploads = await tx.findLockedPendingUploads({
-					fileKeys: uniqueKeys,
-					now,
-					organizationId,
-				});
+async function listUploads(
+	repository: StorageRepository,
+	params: {
+		organizationId: string;
+		query: ListUploadsQuery;
+	}
+) {
+	const { organizationId, query } = params;
+	const escapedSearch = query.search
+		? escapeIlikePattern(query.search)
+		: undefined;
 
-				if (lockedUploads.length !== uniqueKeys.length) {
-					throw new NotFoundError(
-						"One or more pending uploads expired or were already committed"
-					);
-				}
+	const { items, total } = await repository.listUploads({
+		escapedSearch,
+		organizationId,
+		query,
+	});
 
-				const lockedLimit = await tx.ensureAndLockStorageLimit(organizationId);
-				const currentUsage = lockedLimit?.currentUsage ?? 0;
-				const storageLimit =
-					lockedLimit?.storageLimit ?? STORAGE_CONFIG.BYTES_PER_GB;
+	const totalPages = Math.max(1, Math.ceil(total / query.limit));
 
-				if (currentUsage + totalVerifiedBytes > storageLimit) {
-					throw new ValidationError(
-						`Storage quota exceeded. Used ${formatBytes(currentUsage)} of ${formatBytes(storageLimit)}.`,
-						"size"
-					);
-				}
-
-				const updatedRows = await tx.commitPendingUploads({
-					fileKeys: uniqueKeys,
-					now,
-					organizationId,
-					updatedBy: userId,
-				});
-
-				if (updatedRows.length !== uniqueKeys.length) {
-					throw new ValidationError(
-						"Concurrent upload commit conflict",
-						"fileKeys"
-					);
-				}
-
-				await tx.incrementStorageUsage(organizationId, totalVerifiedBytes, now);
-
-				return updatedRows;
-			});
-
+	return {
+		items: items.map(({ knowledgeDoc, ...item }) => {
+			const fileUrl = getPrivateFileProxyUrl(item.id);
+			const isIndexable =
+				item.status === "committed" &&
+				isRagIndexableContentType(item.contentType);
+			const fallbackStatus: KnowledgeIndexStatus | null = isIndexable
+				? "extracting"
+				: null;
+			const ragStatus = knowledgeDoc?.status ?? fallbackStatus;
 			return {
-				committedCount: result.length,
-				fileKeys: uniqueKeys,
-				items: result.map((row) => ({
-					fileKey: row.fileKey,
-					fileUrl: getPrivateFileProxyUrl(row.id),
-					id: row.id,
-				})),
-			};
-		},
-
-		async deleteUpload(params: {
-			fileKey?: string;
-			id?: string;
-			organizationId: string;
-			userId?: string;
-		}) {
-			const { fileKey, id, organizationId, userId } = params;
-			if (!(id || fileKey)) {
-				throw new ValidationError("Upload identifier is required");
-			}
-			const now = new Date();
-
-			const { deletedBucket, deletedFileKey, deletedId } =
-				await repository.transaction(async (tx) => {
-					const existing = await tx.findLockedUploadByFilter({
-						fileKey,
-						id,
-						organizationId,
-					});
-
-					if (!existing) {
-						throw new NotFoundError("File not found or unauthorized");
-					}
-
-					const deleted = await tx.softDeleteUploadById(
-						organizationId,
-						existing.id,
-						now,
-						userId
-					);
-
-					if (deleted?.size && deleted.status === "committed") {
-						await tx.decrementStorageUsage(organizationId, deleted.size, now);
-					}
-
-					return {
-						deletedBucket: existing.bucket,
-						deletedFileKey: existing.fileKey,
-						deletedId: existing.id,
-					};
-				});
-
-			await deleteS3ObjectWithRetry(deletedBucket, deletedFileKey, deletedId);
-			await deleteUploadKnowledge({
-				organizationId,
-				uploadId: deletedId,
-			}).catch((error) => {
-				logError("deleteUpload:KnowledgeCleanup", error, {
-					organizationId,
-					uploadId: deletedId,
-				});
-			});
-
-			return {
-				fileKey: deletedFileKey,
-				id: deletedId,
-				success: true,
-			};
-		},
-
-		async getStorageUsage(organizationId: string) {
-			const record = await repository.getStorageLimit(organizationId);
-			const currentUsage = record?.currentUsage ?? 0;
-			const storageLimit = record?.storageLimit ?? STORAGE_CONFIG.BYTES_PER_GB;
-			const availableSpace = Math.max(0, storageLimit - currentUsage);
-			const usagePercent =
-				storageLimit > 0
-					? Math.min(100, Math.round((currentUsage / storageLimit) * 100))
-					: 0;
-
-			return {
-				availableSpace,
-				currentUsage,
-				formattedCurrentUsage: formatBytes(currentUsage),
-				formattedStorageLimit: formatBytes(storageLimit),
-				storageLimit,
-				usagePercent,
-			};
-		},
-
-		getUploadFileStream: fetchUploadFileStream,
-
-		async getUploadSignedDownloadUrl(params: {
-			id: string;
-			organizationId: string;
-		}) {
-			if (!hasConfiguredS3Credentials()) {
-				throw new AppError(
-					"Object storage credentials are not configured",
-					503,
-					"STORAGE_UNAVAILABLE"
-				);
-			}
-
-			const record = await requireCommittedUpload(
-				repository,
-				params.organizationId,
-				params.id
-			);
-
-			const { contentType, disposition } = resolveFilePresentation(
-				record.fileKey,
-				record.contentType,
-				record.metadata?.originalName
-			);
-
-			let url: string;
-			try {
-				url = await presignGetObject({
-					bucket: record.bucket,
-					contentDisposition: disposition,
-					contentType,
-					expiresIn: STORAGE_CONFIG.DOWNLOAD_URL_EXPIRY_SECONDS,
-					fileKey: record.fileKey,
-				});
-			} catch (error) {
-				logError("getUploadSignedDownloadUrl:S3Signer", error, {
-					fileKey: record.fileKey,
-					organizationId: params.organizationId,
-				});
-				throw new AppError("Failed to generate storage download URL", {
-					cause: error,
-					code: "STORAGE_UNAVAILABLE",
-					statusCode: 503,
-				});
-			}
-
-			return {
-				expiresIn: STORAGE_CONFIG.DOWNLOAD_URL_EXPIRY_SECONDS,
-				url,
-			};
-		},
-
-		async indexUploadKnowledge(params: {
-			id: string;
-			organizationId: string;
-			userId?: string;
-		}) {
-			const record = await requireCommittedUpload(
-				repository,
-				params.organizationId,
-				params.id
-			);
-			const normalizedType =
-				record.contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
-			if (!isRagIndexableContentType(normalizedType)) {
-				throw new ValidationError(
-					"Only PDF, Markdown, plain text, CSV, and JSON files can be indexed for AI knowledge search",
-					"contentType"
-				);
-			}
-
-			if (!isKnowledgeIndexingEnabled()) {
-				return {
-					chunkCount: 0,
-					id: record.id,
-					indexed: false,
-				};
-			}
-
-			const { stream } = await fetchUploadFileStream(params);
-			const rawText = await extractUploadKnowledgeText(stream, normalizedType);
-			const fileName =
-				typeof record.metadata?.originalName === "string" &&
-				record.metadata.originalName.trim().length > 0
-					? record.metadata.originalName.trim()
-					: path.posix.basename(record.fileKey) || record.id;
-
-			const { chunkCount, indexed } = await indexUploadKnowledge({
-				content: rawText,
-				fileName,
-				organizationId: params.organizationId,
-				uploadId: record.id,
-			});
-
-			const nextMetadata = {
-				...(record.metadata ?? {}),
-				ragChunkCount: chunkCount,
-				ragIndexedAt: indexed ? new Date().toISOString() : null,
-			};
-
-			await repository.updateUpload({
-				id: record.id,
-				organizationId: params.organizationId,
-				updates: {
-					metadata: nextMetadata,
-					updatedAt: new Date(),
-					updatedBy: params.userId ?? null,
-				},
-			});
-
-			return {
-				chunkCount,
-				id: record.id,
-				indexed,
-			};
-		},
-
-		async listUploads(params: {
-			organizationId: string;
-			query: ListUploadsQuery;
-		}) {
-			const { organizationId, query } = params;
-			const escapedSearch = query.search
-				? escapeIlikePattern(query.search)
-				: undefined;
-
-			const { items, total } = await repository.listUploads({
-				escapedSearch,
-				organizationId,
-				query,
-			});
-
-			const totalPages = Math.max(1, Math.ceil(total / query.limit));
-
-			return {
-				items: items.map((item) => {
-					const fileUrl = getPrivateFileProxyUrl(item.id);
-					return {
-						...item,
-						fileUrl,
-						publicUrl: fileUrl,
-					};
-				}),
-				pagination: {
-					hasMore: query.page < totalPages,
-					limit: query.limit,
-					page: query.page,
-					total,
-					totalPages,
-				},
-			};
-		},
-
-		async presignUpload(params: {
-			input: PresignUploadInput;
-			organizationId: string;
-			userId: string;
-		}) {
-			const { input, organizationId, userId } = params;
-
-			if (!isAllowedContentType(input.contentType)) {
-				throw new ValidationError(
-					`Content-Type "${input.contentType}" is not permitted.`,
-					"contentType"
-				);
-			}
-
-			if (!isValidFileSize(input.size)) {
-				throw new ValidationError(
-					`File size must be a positive integer up to ${formatBytes(STORAGE_CONFIG.MAX_FILE_SIZE)}.`,
-					"size"
-				);
-			}
-
-			if (input.folderId) {
-				const folderId = await repository.findFolderId(
-					organizationId,
-					input.folderId
-				);
-				if (!folderId) {
-					throw new NotFoundError("Folder", "folderId");
-				}
-			}
-
-			const now = new Date();
-			const preflightQuota = await repository.getQuotaSnapshot(
-				organizationId,
-				now
-			);
-			assertQuotaFits({
-				additionalBytes: input.size,
-				limit: preflightQuota.limit,
-				pendingReservedBytes: preflightQuota.pendingReservedBytes,
-			});
-
-			const fileKey = generateStorageKey({
-				entityId: input.folderId ?? null,
-				entityType: "uploads",
-				fileName: input.fileName,
-				organizationId,
-			});
-
-			const expiresAt = new Date(
-				Date.now() + STORAGE_CONFIG.PRESIGN_EXPIRY_SECONDS * 1000
-			);
-
-			if (!hasConfiguredS3Credentials()) {
-				throw new AppError(
-					"Object storage credentials are not configured",
-					503,
-					"STORAGE_UNAVAILABLE"
-				);
-			}
-
-			await ensureDevBucketExists();
-
-			let uploadUrl: string;
-			try {
-				uploadUrl = await presignPutObject({
-					contentLength: input.size,
-					contentType: input.contentType,
-					expiresIn: STORAGE_CONFIG.PRESIGN_EXPIRY_SECONDS,
-					fileKey,
-				});
-			} catch (error) {
-				logError("presignUpload:S3Signer", error, { organizationId });
-				throw new AppError("Failed to generate storage upload URL", {
-					cause: error,
-					code: "STORAGE_UNAVAILABLE",
-					statusCode: 503,
-				});
-			}
-
-			const created = await repository.transaction(async (tx) => {
-				const lockedLimit = await tx.ensureAndLockStorageLimit(organizationId);
-				const pendingReservedBytes = await tx.getPendingReservedBytes(
-					organizationId,
-					now
-				);
-				assertQuotaFits({
-					additionalBytes: input.size,
-					limit: lockedLimit,
-					pendingReservedBytes,
-				});
-
-				return await tx.insertPendingUpload({
-					bucket: env.S3_BUCKET,
-					contentType: input.contentType,
-					createdBy: userId,
-					expiresAt,
-					fileKey,
-					folderId: input.folderId ?? null,
-					metadata: {
-						...(input.metadata ?? {}),
-						originalName: input.fileName,
-					},
-					organizationId,
-					size: input.size,
-					status: "pending",
-					updatedBy: userId,
-					userId,
-				});
-			});
-
-			const fileUrl = getPrivateFileProxyUrl(created.id);
-
-			return {
-				expiresAt: expiresAt.toISOString(),
-				fileKey,
+				...item,
 				fileUrl,
 				publicUrl: fileUrl,
-				uploadId: created.id,
-				url: uploadUrl,
+				ragChunkCount: knowledgeDoc?.chunkCount ?? 0,
+				ragErrorMessage: knowledgeDoc?.errorMessage ?? null,
+				ragIndexedAt: knowledgeDoc?.indexedAt
+					? knowledgeDoc.indexedAt.toISOString()
+					: null,
+				ragStatus,
 			};
+		}),
+		pagination: {
+			hasMore: query.page < totalPages,
+			limit: query.limit,
+			page: query.page,
+			total,
+			totalPages,
 		},
+	};
+}
+
+async function validatePresignInput(
+	repository: StorageRepository,
+	organizationId: string,
+	input: PresignUploadInput
+) {
+	if (!isAllowedContentType(input.contentType)) {
+		throw new ValidationError(
+			`Content-Type "${input.contentType}" is not permitted.`,
+			"contentType"
+		);
+	}
+
+	if (!isValidFileSize(input.size)) {
+		throw new ValidationError(
+			`File size must be a positive integer up to ${formatBytes(STORAGE_CONFIG.MAX_FILE_SIZE)}.`,
+			"size"
+		);
+	}
+
+	if (input.folderId) {
+		const folderId = await repository.findFolderId(
+			organizationId,
+			input.folderId
+		);
+		if (!folderId) {
+			throw new NotFoundError("Folder", "folderId");
+		}
+	}
+}
+
+async function signPendingUpload(
+	input: PresignUploadInput,
+	fileKey: string,
+	organizationId: string
+): Promise<string> {
+	if (!hasConfiguredS3Credentials()) {
+		throw new AppError(
+			"Object storage credentials are not configured",
+			503,
+			"STORAGE_UNAVAILABLE"
+		);
+	}
+
+	await ensureDevBucketExists();
+
+	try {
+		return await presignPutObject({
+			contentLength: input.size,
+			contentType: input.contentType,
+			expiresIn: STORAGE_CONFIG.PRESIGN_EXPIRY_SECONDS,
+			fileKey,
+		});
+	} catch (error) {
+		logError("presignUpload:S3Signer", error, { organizationId });
+		throw new AppError("Failed to generate storage upload URL", {
+			cause: error,
+			code: "STORAGE_UNAVAILABLE",
+			statusCode: 503,
+		});
+	}
+}
+
+async function presignUpload(
+	repository: StorageRepository,
+	params: {
+		input: PresignUploadInput;
+		organizationId: string;
+		userId: string;
+	}
+) {
+	const { input, organizationId, userId } = params;
+
+	await validatePresignInput(repository, organizationId, input);
+
+	const now = new Date();
+	const preflightQuota = await repository.getQuotaSnapshot(organizationId, now);
+	assertQuotaFits({
+		additionalBytes: input.size,
+		limit: preflightQuota.limit,
+		pendingReservedBytes: preflightQuota.pendingReservedBytes,
+	});
+
+	const fileKey = generateStorageKey({
+		entityId: input.folderId ?? null,
+		entityType: "uploads",
+		fileName: input.fileName,
+		organizationId,
+	});
+
+	const expiresAt = new Date(
+		Date.now() + STORAGE_CONFIG.PRESIGN_EXPIRY_SECONDS * 1000
+	);
+
+	const uploadUrl = await signPendingUpload(input, fileKey, organizationId);
+
+	const created = await repository.transaction(async (tx) => {
+		const lockedLimit = await tx.ensureAndLockStorageLimit(organizationId);
+		const pendingReservedBytes = await tx.getPendingReservedBytes(
+			organizationId,
+			now
+		);
+		assertQuotaFits({
+			additionalBytes: input.size,
+			limit: lockedLimit,
+			pendingReservedBytes,
+		});
+
+		return await tx.insertPendingUpload({
+			bucket: env.S3_BUCKET,
+			contentType: normalizeStorageContentType(input.contentType),
+			createdBy: userId,
+			expiresAt,
+			fileKey,
+			folderId: input.folderId ?? null,
+			metadata: {
+				...(input.metadata ?? {}),
+				originalName: input.fileName,
+			},
+			organizationId,
+			size: input.size,
+			status: "pending",
+			updatedBy: userId,
+			userId,
+		});
+	});
+
+	const fileUrl = getPrivateFileProxyUrl(created.id);
+
+	return {
+		expiresAt: expiresAt.toISOString(),
+		fileKey,
+		fileUrl,
+		publicUrl: fileUrl,
+		uploadId: created.id,
+		url: uploadUrl,
+	};
+}
+
+async function fetchUploadFileStream(
+	repository: StorageRepository,
+	params: {
+		id: string;
+		organizationId: string;
+	}
+) {
+	const record = await requireCommittedUpload(
+		repository,
+		params.organizationId,
+		params.id
+	);
+
+	const { contentType, downloadDisposition } = resolveFilePresentation(
+		record.fileKey,
+		record.contentType,
+		record.metadata?.originalName
+	);
+
+	try {
+		const stream = await getS3ObjectStream({
+			bucket: record.bucket,
+			fileKey: record.fileKey,
+		});
+		if (!stream) {
+			throw new NotFoundError("File content");
+		}
+		return {
+			contentType,
+			disposition: downloadDisposition,
+			stream,
+		};
+	} catch (error) {
+		if (error instanceof AppError) {
+			throw error;
+		}
+		if (isS3NotFoundError(error)) {
+			throw new NotFoundError("File", { cause: error });
+		}
+		logError("getUploadFileStream", error, { fileKey: record.fileKey });
+		throw new AppError("Failed to retrieve file from storage", {
+			cause: error,
+			code: "STORAGE_UNAVAILABLE",
+			statusCode: 502,
+		});
+	}
+}
+
+export function createUploadService(repository: StorageRepository) {
+	return {
+		commitUploads: commitUploads.bind(null, repository),
+
+		deleteUpload: deleteUpload.bind(null, repository),
+
+		getStorageUsage: getStorageUsage.bind(null, repository),
+
+		getUploadFileStream: fetchUploadFileStream.bind(null, repository),
+
+		getUploadSignedDownloadUrl: getUploadSignedDownloadUrl.bind(
+			null,
+			repository
+		),
+
+		indexUploadKnowledge: indexUploadKnowledge.bind(null, repository),
+
+		listUploads: listUploads.bind(null, repository),
+
+		presignUpload: presignUpload.bind(null, repository),
 
 		async updateUpload(params: {
 			id: string;
@@ -676,22 +679,15 @@ export function createUploadService(repository: StorageRepository) {
 				}
 			}
 
-			const nextFolderId =
-				input.folderId === undefined ? existing.folderId : input.folderId;
-			const nextMetadata =
-				input.fileName === undefined
-					? existing.metadata
-					: {
-							...(existing.metadata ?? {}),
-							originalName: input.fileName,
-						};
-
 			const updated = await repository.updateUpload({
 				id: existing.id,
+				metadataPatch:
+					input.fileName === undefined
+						? undefined
+						: { originalName: input.fileName },
 				organizationId,
 				updates: {
-					folderId: nextFolderId,
-					metadata: nextMetadata,
+					folderId: input.folderId,
 					updatedAt: new Date(),
 					updatedBy: userId ?? null,
 				},

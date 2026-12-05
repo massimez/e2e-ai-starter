@@ -9,6 +9,7 @@ import {
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { useAuthFeedback } from "./auth-feedback";
 import {
 	AuthFormError,
 	AuthSubmitButton,
@@ -17,6 +18,167 @@ import {
 	SocialAuthDivider,
 } from "./auth-form-primitives";
 import type defaultTranslations from "./translations.json";
+
+function SignUpFields({
+	captchaSlot,
+	clearError,
+	email,
+	emailId,
+	emailRef,
+	errorField,
+	errorId,
+	firstName,
+	firstNameId,
+	firstNameRef,
+	formError,
+	handleSubmit,
+	lastName,
+	lastNameId,
+	lastNameRef,
+	loading,
+	password,
+	passwordId,
+	passwordRef,
+	setEmail,
+	setFirstName,
+	setLastName,
+	setPassword,
+	translations,
+}: {
+	captchaSlot: ReactNode;
+	clearError: () => void;
+	email: string;
+	emailId: string;
+	emailRef: React.RefObject<HTMLInputElement | null>;
+	errorField: "firstName" | "lastName" | "email" | "password" | null;
+	errorId: string;
+	firstName: string;
+	firstNameId: string;
+	firstNameRef: React.RefObject<HTMLInputElement | null>;
+	formError: string | null;
+	handleSubmit: (e: FormEvent<HTMLFormElement>) => Promise<void>;
+	lastName: string;
+	lastNameId: string;
+	lastNameRef: React.RefObject<HTMLInputElement | null>;
+	loading: boolean;
+	password: string;
+	passwordId: string;
+	passwordRef: React.RefObject<HTMLInputElement | null>;
+	setEmail: React.Dispatch<React.SetStateAction<string>>;
+	setFirstName: React.Dispatch<React.SetStateAction<string>>;
+	setLastName: React.Dispatch<React.SetStateAction<string>>;
+	setPassword: React.Dispatch<React.SetStateAction<string>>;
+	translations: {
+		title: string;
+		google_continue: string;
+		email_or: string;
+		first_name_label: string;
+		last_name_label: string;
+		email_label: string;
+		password_label: string;
+		terms: string;
+		submit: string;
+		has_account: string;
+		sign_in: string;
+	};
+}) {
+	return (
+		<form className="space-y-4" noValidate onSubmit={handleSubmit}>
+			<div className="grid grid-cols-2 gap-4">
+				<div className="space-y-2">
+					<Label className="text-sm font-medium" htmlFor={firstNameId}>
+						{translations.first_name_label}
+					</Label>
+					<Input
+						aria-describedby={errorField === "firstName" ? errorId : undefined}
+						aria-invalid={errorField === "firstName" ? true : undefined}
+						autoComplete="given-name"
+						className="h-12"
+						id={firstNameId}
+						onChange={(e) => {
+							setFirstName(e.target.value);
+							clearError();
+						}}
+						placeholder={translations.first_name_label}
+						ref={firstNameRef}
+						required
+						value={firstName}
+					/>
+				</div>
+				<div className="space-y-2">
+					<Label className="text-sm font-medium" htmlFor={lastNameId}>
+						{translations.last_name_label}
+					</Label>
+					<Input
+						aria-describedby={errorField === "lastName" ? errorId : undefined}
+						aria-invalid={errorField === "lastName" ? true : undefined}
+						autoComplete="family-name"
+						className="h-12"
+						id={lastNameId}
+						onChange={(e) => {
+							setLastName(e.target.value);
+							clearError();
+						}}
+						placeholder={translations.last_name_label}
+						ref={lastNameRef}
+						required
+						value={lastName}
+					/>
+				</div>
+			</div>
+
+			<div className="space-y-2">
+				<Label className="text-sm font-medium" htmlFor={emailId}>
+					{translations.email_label}
+				</Label>
+				<Input
+					aria-describedby={errorField === "email" ? errorId : undefined}
+					aria-invalid={errorField === "email" ? true : undefined}
+					autoComplete="email"
+					className="h-12"
+					dir="ltr"
+					id={emailId}
+					onChange={(e) => {
+						setEmail(e.target.value);
+						clearError();
+					}}
+					placeholder={translations.email_label}
+					ref={emailRef}
+					required
+					type="email"
+					value={email}
+				/>
+			</div>
+
+			<PasswordField
+				aria-describedby={errorField === "password" ? errorId : undefined}
+				aria-invalid={errorField === "password" ? true : undefined}
+				autoComplete="new-password"
+				id={passwordId}
+				label={translations.password_label}
+				minLength={8}
+				onChange={(e) => {
+					setPassword(e.target.value);
+					clearError();
+				}}
+				ref={passwordRef}
+				required
+				value={password}
+			/>
+
+			<AuthFormError error={formError} id={errorId} />
+
+			{captchaSlot}
+
+			<div>
+				<p className="text-muted-foreground mt-6 mb-3 text-center text-xs">
+					{translations.terms}
+				</p>
+				<AuthSubmitButton label={translations.submit} loading={loading} />
+			</div>
+		</form>
+	);
+}
 
 export const SignUp = ({
 	captchaSlot,
@@ -40,6 +202,7 @@ export const SignUp = ({
 	const firstNameId = useId();
 	const lastNameId = useId();
 	const emailId = useId();
+	const feedback = useAuthFeedback();
 	const passwordId = useId();
 	const errorId = useId();
 	const firstNameRef = useRef<HTMLInputElement>(null);
@@ -71,25 +234,25 @@ export const SignUp = ({
 		const trimmedEmail = email.trim();
 
 		if (!trimmedFirst) {
-			setFormError("First and last name are required.");
+			setFormError(feedback.name_required);
 			setErrorField("firstName");
 			firstNameRef.current?.focus();
 			return;
 		}
 		if (!trimmedLast) {
-			setFormError("First and last name are required.");
+			setFormError(feedback.name_required);
 			setErrorField("lastName");
 			lastNameRef.current?.focus();
 			return;
 		}
 		if (!EMAIL_PATTERN.test(trimmedEmail)) {
-			setFormError("Please enter a valid email address.");
+			setFormError(feedback.invalid_email);
 			setErrorField("email");
 			emailRef.current?.focus();
 			return;
 		}
 		if (password.length < 8) {
-			setFormError("Password must be at least 8 characters.");
+			setFormError(feedback.password_too_short);
 			setErrorField("password");
 			passwordRef.current?.focus();
 			return;
@@ -143,101 +306,32 @@ export const SignUp = ({
 			/>
 
 			{/* Sign Up Form */}
-			<form className="space-y-4" noValidate onSubmit={handleSubmit}>
-				<div className="grid grid-cols-2 gap-4">
-					<div className="space-y-2">
-						<Label className="text-sm font-medium" htmlFor={firstNameId}>
-							{translations.first_name_label}
-						</Label>
-						<Input
-							aria-describedby={
-								errorField === "firstName" ? errorId : undefined
-							}
-							aria-invalid={errorField === "firstName" ? true : undefined}
-							autoComplete="given-name"
-							className="h-12"
-							id={firstNameId}
-							onChange={(e) => {
-								setFirstName(e.target.value);
-								clearError();
-							}}
-							placeholder={translations.first_name_label}
-							ref={firstNameRef}
-							required
-							value={firstName}
-						/>
-					</div>
-					<div className="space-y-2">
-						<Label className="text-sm font-medium" htmlFor={lastNameId}>
-							{translations.last_name_label}
-						</Label>
-						<Input
-							aria-describedby={errorField === "lastName" ? errorId : undefined}
-							aria-invalid={errorField === "lastName" ? true : undefined}
-							autoComplete="family-name"
-							className="h-12"
-							id={lastNameId}
-							onChange={(e) => {
-								setLastName(e.target.value);
-								clearError();
-							}}
-							placeholder={translations.last_name_label}
-							ref={lastNameRef}
-							required
-							value={lastName}
-						/>
-					</div>
-				</div>
-
-				<div className="space-y-2">
-					<Label className="text-sm font-medium" htmlFor={emailId}>
-						{translations.email_label}
-					</Label>
-					<Input
-						aria-describedby={errorField === "email" ? errorId : undefined}
-						aria-invalid={errorField === "email" ? true : undefined}
-						autoComplete="email"
-						className="h-12"
-						id={emailId}
-						onChange={(e) => {
-							setEmail(e.target.value);
-							clearError();
-						}}
-						placeholder={translations.email_label}
-						ref={emailRef}
-						required
-						type="email"
-						value={email}
-					/>
-				</div>
-
-				<PasswordField
-					aria-describedby={errorField === "password" ? errorId : undefined}
-					aria-invalid={errorField === "password" ? true : undefined}
-					autoComplete="new-password"
-					id={passwordId}
-					label={translations.password_label}
-					minLength={8}
-					onChange={(e) => {
-						setPassword(e.target.value);
-						clearError();
-					}}
-					ref={passwordRef}
-					required
-					value={password}
-				/>
-
-				<AuthFormError error={formError} id={errorId} />
-
-				{captchaSlot}
-
-				<div>
-					<p className="text-muted-foreground mt-6 mb-3 text-center text-xs">
-						{translations.terms}
-					</p>
-					<AuthSubmitButton label={translations.submit} loading={loading} />
-				</div>
-			</form>
+			<SignUpFields
+				captchaSlot={captchaSlot}
+				clearError={clearError}
+				email={email}
+				emailId={emailId}
+				emailRef={emailRef}
+				errorField={errorField}
+				errorId={errorId}
+				firstName={firstName}
+				firstNameId={firstNameId}
+				firstNameRef={firstNameRef}
+				formError={formError}
+				handleSubmit={handleSubmit}
+				lastName={lastName}
+				lastNameId={lastNameId}
+				lastNameRef={lastNameRef}
+				loading={loading}
+				password={password}
+				passwordId={passwordId}
+				passwordRef={passwordRef}
+				setEmail={setEmail}
+				setFirstName={setFirstName}
+				setLastName={setLastName}
+				setPassword={setPassword}
+				translations={translations}
+			/>
 
 			<DialogFooter className="flex justify-center sm:justify-center">
 				<div className="text-center text-sm">

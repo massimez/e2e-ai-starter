@@ -225,6 +225,127 @@ function parsePackFormData(
 	} as const;
 }
 
+function BillingPackPrices({
+	formId,
+	priceRows,
+	setPriceRows,
+	updateRow,
+}: {
+	formId: string;
+	priceRows: PriceRowDraft[];
+	setPriceRows: React.Dispatch<React.SetStateAction<PriceRowDraft[]>>;
+	updateRow: (
+		key: string,
+		field: keyof Omit<PriceRowDraft, "key">,
+		value: string
+	) => void;
+}) {
+	return (
+		<div className="space-y-2 pt-1">
+			<div className="flex items-center justify-between">
+				<p className="text-sm leading-none font-medium">Currency Prices</p>
+				<Button
+					disabled={priceRows.length >= MAX_PRICES_PER_PACK}
+					onClick={() =>
+						setPriceRows((rows) =>
+							rows.length >= MAX_PRICES_PER_PACK
+								? rows
+								: [
+										...rows,
+										{
+											currency: "",
+											key: crypto.randomUUID(),
+											price: "",
+											providerPriceIds: "",
+										},
+									]
+						)
+					}
+					size="sm"
+					type="button"
+					variant="outline"
+				>
+					<Plus aria-hidden="true" className="mr-1 size-3.5" />
+					Add currency
+				</Button>
+			</div>
+
+			<div className="space-y-2">
+				{priceRows.map((row, index) => (
+					<div
+						className="grid items-end gap-2 sm:grid-cols-[5.5rem_7rem_1fr_auto]"
+						key={row.key}
+					>
+						<div className="space-y-1">
+							<Label
+								className="text-xs"
+								htmlFor={`${formId}-currency-${row.key}`}
+							>
+								Currency
+							</Label>
+							<Input
+								id={`${formId}-currency-${row.key}`}
+								maxLength={3}
+								minLength={3}
+								onChange={(e) => updateRow(row.key, "currency", e.target.value)}
+								placeholder="usd"
+								required
+								value={row.currency}
+							/>
+						</div>
+						<div className="space-y-1">
+							<Label
+								className="text-xs"
+								htmlFor={`${formId}-amount-${row.key}`}
+							>
+								Amount
+							</Label>
+							<Input
+								id={`${formId}-amount-${row.key}`}
+								inputMode="decimal"
+								onChange={(e) => updateRow(row.key, "price", e.target.value)}
+								placeholder="40.00"
+								required
+								value={row.price}
+							/>
+						</div>
+						<div className="space-y-1">
+							<Label
+								className="text-xs"
+								htmlFor={`${formId}-provider-ids-${row.key}`}
+							>
+								Provider price IDs (optional)
+							</Label>
+							<Input
+								id={`${formId}-provider-ids-${row.key}`}
+								onChange={(e) =>
+									updateRow(row.key, "providerPriceIds", e.target.value)
+								}
+								placeholder="stripe=price_..."
+								value={row.providerPriceIds}
+							/>
+						</div>
+						<Button
+							aria-label={`Remove price row ${index + 1}`}
+							disabled={priceRows.length <= 1}
+							onClick={() =>
+								setPriceRows((rows) =>
+									rows.filter((item) => item.key !== row.key)
+								)
+							}
+							size="icon"
+							type="button"
+							variant="ghost"
+						>
+							<Trash2 aria-hidden="true" className="size-4" />
+						</Button>
+					</div>
+				))}
+			</div>
+		</div>
+	);
+}
+
 function BillingPackForm({
 	onClose,
 	pack,
@@ -348,110 +469,12 @@ function BillingPackForm({
 				</div>
 			</div>
 
-			<div className="space-y-2 pt-1">
-				<div className="flex items-center justify-between">
-					<p className="text-sm leading-none font-medium">Currency Prices</p>
-					<Button
-						disabled={priceRows.length >= MAX_PRICES_PER_PACK}
-						onClick={() =>
-							setPriceRows((rows) =>
-								rows.length >= MAX_PRICES_PER_PACK
-									? rows
-									: [
-											...rows,
-											{
-												currency: "",
-												key: crypto.randomUUID(),
-												price: "",
-												providerPriceIds: "",
-											},
-										]
-							)
-						}
-						size="sm"
-						type="button"
-						variant="outline"
-					>
-						<Plus aria-hidden="true" className="mr-1 size-3.5" />
-						Add currency
-					</Button>
-				</div>
-
-				<div className="space-y-2">
-					{priceRows.map((row, index) => (
-						<div
-							className="grid items-end gap-2 sm:grid-cols-[5.5rem_7rem_1fr_auto]"
-							key={row.key}
-						>
-							<div className="space-y-1">
-								<Label
-									className="text-xs"
-									htmlFor={`${formId}-currency-${row.key}`}
-								>
-									Currency
-								</Label>
-								<Input
-									id={`${formId}-currency-${row.key}`}
-									maxLength={3}
-									minLength={3}
-									onChange={(e) =>
-										updateRow(row.key, "currency", e.target.value)
-									}
-									placeholder="usd"
-									required
-									value={row.currency}
-								/>
-							</div>
-							<div className="space-y-1">
-								<Label
-									className="text-xs"
-									htmlFor={`${formId}-amount-${row.key}`}
-								>
-									Amount
-								</Label>
-								<Input
-									id={`${formId}-amount-${row.key}`}
-									inputMode="decimal"
-									onChange={(e) => updateRow(row.key, "price", e.target.value)}
-									placeholder="40.00"
-									required
-									value={row.price}
-								/>
-							</div>
-							<div className="space-y-1">
-								<Label
-									className="text-xs"
-									htmlFor={`${formId}-provider-ids-${row.key}`}
-								>
-									Provider price IDs (optional)
-								</Label>
-								<Input
-									id={`${formId}-provider-ids-${row.key}`}
-									onChange={(e) =>
-										updateRow(row.key, "providerPriceIds", e.target.value)
-									}
-									placeholder="stripe=price_..."
-									value={row.providerPriceIds}
-								/>
-							</div>
-							<Button
-								aria-label={`Remove price row ${index + 1}`}
-								disabled={priceRows.length <= 1}
-								onClick={() =>
-									setPriceRows((rows) =>
-										rows.filter((item) => item.key !== row.key)
-									)
-								}
-								size="icon"
-								type="button"
-								variant="ghost"
-							>
-								<Trash2 aria-hidden="true" className="size-4" />
-							</Button>
-						</div>
-					))}
-				</div>
-			</div>
+			<BillingPackPrices
+				formId={formId}
+				priceRows={priceRows}
+				setPriceRows={setPriceRows}
+				updateRow={updateRow}
+			/>
 
 			<label className="flex items-center gap-2 pt-1 text-sm">
 				<input

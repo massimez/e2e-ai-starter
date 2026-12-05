@@ -1,0 +1,21 @@
+---
+description: Core repository guidelines, architectural boundaries, and verification commands for the e2e-ai-starter monorepo.
+alwaysApply: true
+---
+
+# Workspace Core Rules
+
+Read `AGENTS.md` for full repository conventions. Before debugging recurring stack issues (proxy, Drizzle, S3, Bun isolated linker, RAG), check `docs/solutions/README.md` and `docs/DECISIONS.md`.
+
+## Non-Negotiable Invariants
+- **Formatting & Linting**: Biome/Ultracite with tabs and double quotes. Run `bun run fix`, `bun run check`, and `bun run check-types` before finishing.
+- **Dependencies**: `bunfig.toml` uses `linker = "isolated"`. Declare every imported dependency explicitly in its workspace `package.json`.
+- **Package Boundaries**:
+  - `packages/shared` is a pure leaf package (`@workspace/shared/*`) — never import from `apps/*`, `@workspace/db`, or `@workspace/ai-core`.
+  - Never import runtime code from `@workspace/api` outside `apps/api`. Only `import type` from `@workspace/api/hc` is permitted in `apps/web`.
+  - `@workspace/ai-core` may depend only on Mastra, AI SDK, Zod, Drizzle, `unpdf`, `@workspace/db`, and `@workspace/shared/*`.
+- **3-Scope Auth Boundary**:
+  - Account (`/settings/account/*`, `/api/notifications/*`): `authMiddleware`.
+  - Tenant (`/dashboard/*`, `/api/{organizations,storage,ai,wallet,billing}/*`): `authMiddleware` + `tenantBoundaryMiddleware` + `hasOrgPermission`.
+  - Backoffice (`/admin/*`, `/api/admin/*`): `authMiddleware` + `platformAdminMiddleware` (always `user.role`, never `member.role`).
+- **Secrets**: Never read or print `.env*` secret files; inspect `.env.example` and `apps/web/.env.example` instead.

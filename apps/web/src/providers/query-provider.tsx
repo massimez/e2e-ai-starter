@@ -1,7 +1,33 @@
 "use client";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import {
+	QueryClient,
+	QueryClientProvider,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useSession } from "@/lib/auth-client";
+
+function SessionCacheSync() {
+	const queryClient = useQueryClient();
+	const { data, isPending } = useSession();
+	const previousUserIdRef = useRef<string | null>(null);
+
+	useEffect(() => {
+		if (isPending) {
+			return;
+		}
+		const currentUserId = data?.user?.id ?? null;
+		const previousUserId = previousUserIdRef.current;
+		previousUserIdRef.current = currentUserId;
+
+		if (previousUserId !== null && previousUserId !== currentUserId) {
+			queryClient.clear();
+		}
+	}, [data?.user?.id, isPending, queryClient]);
+
+	return null;
+}
 
 export function QueryProvider({ children }: { children: ReactNode }) {
 	const [queryClient] = useState(
@@ -21,6 +47,9 @@ export function QueryProvider({ children }: { children: ReactNode }) {
 	);
 
 	return (
-		<QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+		<QueryClientProvider client={queryClient}>
+			<SessionCacheSync />
+			{children}
+		</QueryClientProvider>
 	);
 }

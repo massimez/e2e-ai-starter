@@ -1,0 +1,37 @@
+{
+  "metadata": {
+    "title": "Create workspace",
+    "description": "Create your first workspace to isolate AI threads, files, and team access."
+  },
+  "loading": "Preparing workspace setup…",
+  "header": {
+    "signOut": "Sign out"
+  },
+  "card": {
+    "title": "Create your workspace",
+    "description": "Welcome. Organizations isolate your AI threads, files, and team access. This workspace will be set active and saved as your default.",
+    "descriptionWithName": "Welcome, {name}. Organizations isolate your AI threads, files, and team access. This workspace will be set active and saved as your default."
+  },
+  "form": {
+    "nameLabel": "Workspace name",
+    "namePlaceholder": "e.g. Acme Studio",
+    "slugLabel": "Workspace URL slug",
+    "slugPlaceholder": "acme-studio",
+    "slugHint": "Lowercase letters, numbers, and hyphens.",
+    "slugHintWithPreview": "Lowercase letters, numbers, and hyphens. Saved as <code>{slug}</code>.",
+    "submit": "Create workspace",
+    "submitting": "Creating workspace…"
+  },
+  "footer": {
+    "inviteHint": "Waiting on a team invite? Open your invitation link directly to join an existing workspace instead."
+  },
+  "notices": {
+    "created": "Workspace created and set as your default"
+  },
+  "errors": {
+    "nameRequired": "Enter a workspace name to continue.",
+    "slugInvalid": "Workspace URL slug must contain at least one letter or number.",
+    "createFailed": "Unable to create workspace. Try a different URL slug.",
+    "signOutFailed": "Failed to sign out"
+  }
+}

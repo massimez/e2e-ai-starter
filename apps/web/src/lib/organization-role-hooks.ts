@@ -236,35 +236,55 @@ function useInvalidateOrganizationRoles(organizationId?: string) {
 	};
 }
 
+export interface OrganizationRoleMutationOptions<TSuccessArg = void> {
+	messages?: {
+		errorFallback?: string;
+		noActiveOrganization?: string;
+		success?: TSuccessArg extends void ? string : (arg: TSuccessArg) => string;
+	};
+	showToasts?: boolean;
+}
+
 function useOrganizationRoleMutation<TData, TVariables>(params: {
 	errorFallback: string;
 	mutationFn: (orgId: string, variables: TVariables) => Promise<TData>;
+	noActiveOrganizationError: string;
 	organizationId?: string;
+	showToasts: boolean;
 	successMessage: (data: TData) => string;
 }) {
 	const invalidateRoles = useInvalidateOrganizationRoles(params.organizationId);
 	return useMutation({
 		mutationFn: async (variables: TVariables) => {
 			if (!params.organizationId) {
-				throw new Error("No active organization selected");
+				throw new Error(params.noActiveOrganizationError);
 			}
 			return await params.mutationFn(params.organizationId, variables);
 		},
 		onError: (error) => {
-			toast.error(
-				error instanceof Error ? error.message : params.errorFallback
-			);
+			if (params.showToasts) {
+				toast.error(
+					error instanceof Error ? error.message : params.errorFallback
+				);
+			}
 		},
 		onSuccess: async (data) => {
 			await invalidateRoles();
-			toast.success(params.successMessage(data));
+			if (params.showToasts) {
+				toast.success(params.successMessage(data));
+			}
 		},
 	});
 }
 
-export function useCreateOrganizationRole(organizationId?: string) {
+export function useCreateOrganizationRole(
+	organizationId?: string,
+	options: OrganizationRoleMutationOptions<{ name: string; slug: string }> = {}
+) {
+	const errorFallback =
+		options.messages?.errorFallback ?? "Failed to create role";
 	return useOrganizationRoleMutation({
-		errorFallback: "Failed to create role",
+		errorFallback,
 		mutationFn: async (
 			orgId,
 			input: { permissions: string[]; slug: string }
@@ -274,10 +294,7 @@ export function useCreateOrganizationRole(organizationId?: string) {
 				permission: permissionKeysToMap(input.permissions),
 				role: input.slug,
 			});
-			const data = unwrapAuthResult(
-				res,
-				"Failed to create role"
-			) as unknown as {
+			const data = unwrapAuthResult(res, errorFallback) as unknown as {
 				id?: string;
 				role?: string;
 			};
@@ -287,14 +304,24 @@ export function useCreateOrganizationRole(organizationId?: string) {
 				slug: data.role ?? input.slug,
 			};
 		},
+		noActiveOrganizationError:
+			options.messages?.noActiveOrganization ??
+			"No active organization selected",
 		organizationId,
-		successMessage: (role) => `Role "${role.name}" created`,
+		showToasts: options.showToasts ?? true,
+		successMessage: (role) =>
+			options.messages?.success?.(role) ?? `Role "${role.name}" created`,
 	});
 }
 
-export function useUpdateOrganizationRole(organizationId?: string) {
+export function useUpdateOrganizationRole(
+	organizationId?: string,
+	options: OrganizationRoleMutationOptions<{ name: string; slug: string }> = {}
+) {
+	const errorFallback =
+		options.messages?.errorFallback ?? "Failed to update role";
 	return useOrganizationRoleMutation({
-		errorFallback: "Failed to update role",
+		errorFallback,
 		mutationFn: async (
 			orgId,
 			{
@@ -317,10 +344,9 @@ export function useUpdateOrganizationRole(organizationId?: string) {
 				organizationId: orgId,
 				roleId: id,
 			});
-			const data = unwrapAuthResult(
-				res,
-				"Failed to update role"
-			) as unknown as { roleData?: { role?: string } };
+			const data = unwrapAuthResult(res, errorFallback) as unknown as {
+				roleData?: { role?: string };
+			};
 			const updatedSlug = data.roleData?.role ?? slug ?? "role";
 			return {
 				id,
@@ -328,22 +354,36 @@ export function useUpdateOrganizationRole(organizationId?: string) {
 				slug: updatedSlug,
 			};
 		},
+		noActiveOrganizationError:
+			options.messages?.noActiveOrganization ??
+			"No active organization selected",
 		organizationId,
-		successMessage: (role) => `Role "${role.name}" updated`,
+		showToasts: options.showToasts ?? true,
+		successMessage: (role) =>
+			options.messages?.success?.(role) ?? `Role "${role.name}" updated`,
 	});
 }
 
-export function useDeleteOrganizationRole(organizationId?: string) {
+export function useDeleteOrganizationRole(
+	organizationId?: string,
+	options: OrganizationRoleMutationOptions = {}
+) {
+	const errorFallback =
+		options.messages?.errorFallback ?? "Failed to delete role";
 	return useOrganizationRoleMutation({
-		errorFallback: "Failed to delete role",
+		errorFallback,
 		mutationFn: async (orgId, { id }: { id: string }) => {
 			const res = await authClient.organization.deleteRole({
 				organizationId: orgId,
 				roleId: id,
 			});
-			return unwrapAuthResult(res, "Failed to delete role");
+			return unwrapAuthResult(res, errorFallback);
 		},
+		noActiveOrganizationError:
+			options.messages?.noActiveOrganization ??
+			"No active organization selected",
 		organizationId,
-		successMessage: () => "Role deleted",
+		showToasts: options.showToasts ?? true,
+		successMessage: () => options.messages?.success ?? "Role deleted",
 	});
 }
