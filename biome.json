@@ -103,7 +103,7 @@
           "complexity": {
             "noExcessiveLinesPerFunction": {
               "level": "warn",
-              "options": { "maxLines": 65, "skipBlankLines": true }
+              "options": { "maxLines": 70, "skipBlankLines": true }
             }
           },
           "nursery": {
