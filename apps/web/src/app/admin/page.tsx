@@ -297,7 +297,7 @@ export default function AdminOverviewPage() {
 				<DashboardTile
 					badge="Ops"
 					className="md:col-span-2"
-					description="Verify PostgreSQL, Redis, and S3 health, monitor BullMQ queue depths, and trigger on-demand data retention sweeps."
+					description="Verify PostgreSQL, Redis, and S3 health, monitor BullMQ queue depths, and trigger on-demand retention and storage cleanup sweeps."
 					href="/admin/system"
 					icon={Activity}
 					title="System & Queues"

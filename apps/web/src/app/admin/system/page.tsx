@@ -27,12 +27,13 @@ import {
 	TableHeader,
 	TableRow,
 } from "@workspace/ui/components/table";
-import { Play, RefreshCw, Server } from "lucide-react";
+import { Play, RefreshCw, Server, Trash2 } from "lucide-react";
 import { runAdminAction } from "@/app/admin/_components/admin-table-frame";
 import {
 	type AdminSystemStatusResponse,
 	useAdminSystemStatus,
 	useTriggerRetentionSweep,
+	useTriggerStorageCleanup,
 } from "@/lib/admin-hooks";
 import { formatDateTime } from "@/lib/format";
 
@@ -140,6 +141,7 @@ function DependenciesGrid({
 export default function AdminSystemPage() {
 	const systemQuery = useAdminSystemStatus();
 	const triggerRetention = useTriggerRetentionSweep();
+	const triggerStorageCleanup = useTriggerStorageCleanup();
 	const { data } = systemQuery;
 
 	const handleRunRetention = () =>
@@ -147,6 +149,15 @@ export default function AdminSystemPage() {
 			errorFallback: "Failed to trigger retention sweep",
 			successMessage: (res) =>
 				`Retention sweep enqueued${res.jobId ? ` (job ${res.jobId})` : ""}.`,
+		});
+
+	const handleRunStorageCleanup = () =>
+		runAdminAction(() => triggerStorageCleanup.mutateAsync(), {
+			errorFallback: "Failed to run storage cleanup",
+			successMessage: (res) =>
+				res.skippedReason
+					? "Storage cleanup skipped: S3 is not configured."
+					: `Storage cleanup processed ${res.processedCount} object${res.processedCount === 1 ? "" : "s"}: ${res.deletedCount} deleted, ${res.failedCount} failed.`,
 		});
 
 	return (
@@ -191,43 +202,83 @@ export default function AdminSystemPage() {
 			<SettingsSection>
 				<SettingsSectionHeader
 					action={
-						<AlertDialog>
-							<AlertDialogTrigger asChild>
-								<Button
-									disabled={
-										data?.queueDriver !== "redis" || triggerRetention.isPending
-									}
-									size="sm"
-									type="button"
-									variant="outline"
-								>
-									<Play aria-hidden="true" className="mr-1.5 size-3.5" />
-									{triggerRetention.isPending
-										? "Enqueueing..."
-										: "Run Retention Sweep"}
-								</Button>
-							</AlertDialogTrigger>
-							<AlertDialogContent>
-								<AlertDialogHeader>
-									<AlertDialogTitle>
-										Trigger data retention cleanup?
-									</AlertDialogTitle>
-									<AlertDialogDescription>
-										This enqueues an immediate retention job on{" "}
-										<span className="font-mono">retention-queue</span> to purge
-										expired verifications, stale invitations, abandoned pending
-										uploads, old read notifications, and expired audit logs
-										according to configured retention policies.
-									</AlertDialogDescription>
-								</AlertDialogHeader>
-								<AlertDialogFooter>
-									<AlertDialogCancel>Cancel</AlertDialogCancel>
-									<AlertDialogAction onClick={() => void handleRunRetention()}>
-										Enqueue Sweep
-									</AlertDialogAction>
-								</AlertDialogFooter>
-							</AlertDialogContent>
-						</AlertDialog>
+						<div className="flex flex-wrap items-center gap-2">
+							<AlertDialog>
+								<AlertDialogTrigger asChild>
+									<Button
+										disabled={
+											data?.queueDriver !== "redis" ||
+											triggerRetention.isPending
+										}
+										size="sm"
+										type="button"
+										variant="outline"
+									>
+										<Play aria-hidden="true" className="mr-1.5 size-3.5" />
+										{triggerRetention.isPending
+											? "Enqueueing..."
+											: "Run Retention Sweep"}
+									</Button>
+								</AlertDialogTrigger>
+								<AlertDialogContent>
+									<AlertDialogHeader>
+										<AlertDialogTitle>
+											Trigger data retention cleanup?
+										</AlertDialogTitle>
+										<AlertDialogDescription>
+											This enqueues an immediate retention job on{" "}
+											<span className="font-mono">retention-queue</span> to
+											purge expired verifications, stale invitations, abandoned
+											pending uploads, old read notifications, and expired audit
+											logs according to configured retention policies.
+										</AlertDialogDescription>
+									</AlertDialogHeader>
+									<AlertDialogFooter>
+										<AlertDialogCancel>Cancel</AlertDialogCancel>
+										<AlertDialogAction
+											onClick={() => void handleRunRetention()}
+										>
+											Enqueue Sweep
+										</AlertDialogAction>
+									</AlertDialogFooter>
+								</AlertDialogContent>
+							</AlertDialog>
+							<AlertDialog>
+								<AlertDialogTrigger asChild>
+									<Button
+										disabled={triggerStorageCleanup.isPending}
+										size="sm"
+										type="button"
+										variant="outline"
+									>
+										<Trash2 aria-hidden="true" className="mr-1.5 size-3.5" />
+										{triggerStorageCleanup.isPending
+											? "Cleaning..."
+											: "Run Storage Cleanup"}
+									</Button>
+								</AlertDialogTrigger>
+								<AlertDialogContent>
+									<AlertDialogHeader>
+										<AlertDialogTitle>
+											Delete due storage objects?
+										</AlertDialogTitle>
+										<AlertDialogDescription>
+											This runs a bounded sweep of the storage object deletion
+											outbox and deletes up to one batch of objects that are
+											due. Failed deletions stay queued for the next sweep.
+										</AlertDialogDescription>
+									</AlertDialogHeader>
+									<AlertDialogFooter>
+										<AlertDialogCancel>Cancel</AlertDialogCancel>
+										<AlertDialogAction
+											onClick={() => void handleRunStorageCleanup()}
+										>
+											Run Cleanup
+										</AlertDialogAction>
+									</AlertDialogFooter>
+								</AlertDialogContent>
+							</AlertDialog>
+						</div>
 					}
 					description="BullMQ queue depths across email, notification, and automated retention workers."
 					title="Background Queues"

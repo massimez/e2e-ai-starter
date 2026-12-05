@@ -63,4 +63,28 @@ export const adminSystemRoutes = createRouter()
 			});
 			return c.json(createSuccessResponse(result), 202);
 		}
+	)
+	.post(
+		"/storage-cleanup",
+		rateLimiter(60_000, 3, {
+			identity: "user",
+			operation: "admin:system:storage-cleanup",
+		}),
+		async (c) => {
+			const result = await adminSystemService.triggerStorageCleanup();
+			c.set("auditMeta", {
+				action: "admin.system.storage_cleanup",
+				details: {
+					deletedCount: result.deletedCount,
+					failedCount: result.failedCount,
+					processedCount: result.processedCount,
+					ranAt: result.ranAt,
+					skippedReason: result.skippedReason ?? null,
+				},
+				entityId: "storage-object-deletions",
+				entityType: "storage",
+				organizationId: null,
+			});
+			return c.json(createSuccessResponse(result));
+		}
 	);

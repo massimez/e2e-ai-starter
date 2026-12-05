@@ -70,6 +70,10 @@ type AdminRetentionTriggerResponse = InferResponseType<
 	typeof client.api.admin.system.retention.run.$post,
 	202
 >["data"];
+type AdminStorageCleanupResponse = InferResponseType<
+	(typeof client.api.admin.system)["storage-cleanup"]["$post"],
+	200
+>["data"];
 
 export type AuditScopeFilter = "all" | "global" | "organization";
 
@@ -479,6 +483,18 @@ export function useTriggerRetentionSweep() {
 		mutationFn: async () =>
 			await parseApiResponse<AdminRetentionTriggerResponse>(
 				await client.api.admin.system.retention.run.$post()
+			),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: adminKeys.system }),
+	});
+}
+
+export function useTriggerStorageCleanup() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async () =>
+			await parseApiResponse<AdminStorageCleanupResponse>(
+				await client.api.admin.system["storage-cleanup"].$post()
 			),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: adminKeys.system }),

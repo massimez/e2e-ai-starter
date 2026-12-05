@@ -21,6 +21,10 @@ import { redis } from "../../../lib/redis/client";
 import { createQueue } from "../../../lib/redis/queue";
 import { emailQueue } from "../../email/queue";
 import { notificationQueue } from "../../notification/queue";
+import {
+	type ObjectDeletionSweepSummary,
+	runObjectDeletionSweep,
+} from "../../storage/object-deletion";
 import { hasConfiguredS3Credentials } from "../../storage/s3";
 
 const HEALTH_TIMEOUT_MS = 2500;
@@ -56,6 +60,7 @@ export interface AdminSystemDeps {
 		queueName: string
 	) => Promise<Record<string, number | undefined>>;
 	queueDriver: "inline" | "redis";
+	runObjectDeletionSweep: () => Promise<ObjectDeletionSweepSummary>;
 	s3Bucket: string;
 	s3Configured: boolean;
 	s3Region: string;
@@ -91,6 +96,7 @@ const defaultSystemDeps: AdminSystemDeps = {
 			"completed"
 		),
 	queueDriver: env.QUEUE_DRIVER,
+	runObjectDeletionSweep,
 	s3Bucket: env.S3_BUCKET,
 	s3Configured: hasConfiguredS3Credentials(),
 	s3Region: env.S3_REGION,
@@ -264,6 +270,10 @@ export function createAdminSystemService(
 				queue: RETENTION_QUEUE_NAME,
 				triggeredBy: payload.triggeredBy,
 			};
+		},
+
+		async triggerStorageCleanup() {
+			return await deps.runObjectDeletionSweep();
 		},
 	};
 }
