@@ -7,5 +7,5 @@
 - **Solution:**
   - Configure bucket CORS to allow `PUT` from the web origin with allowed headers including `Content-Type` and `If-None-Match`.
   - Keep buckets private by default and preserve commit-time `HeadObject` size/MIME verification.
-  - Do not add `image/svg+xml` to the storage MIME allowlist in `packages/shared/src/storage.ts`.
-- **Key Files:** `packages/shared/src/storage.ts`, `apps/api/src/modules/storage/`, `apps/web/src/lib/storage-upload.ts`.
+  - Do not add `image/svg+xml` to the storage MIME allowlist in `packages/shared/src/storage/storage.ts`.
+- **Key Files:** `packages/shared/src/storage/storage.ts`, `apps/api/src/modules/storage/`, `apps/web/src/lib/storage-upload.ts`.

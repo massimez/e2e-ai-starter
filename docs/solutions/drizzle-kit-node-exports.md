@@ -5,8 +5,8 @@
 - **Solution:** Ensure every subpath export in `packages/shared/package.json` defines both `"types"` and `"default"` conditions pointing to `./src/<module>.ts`:
   ```json
   "./config": {
-    "types": "./src/config.ts",
-    "default": "./src/config.ts"
+    "types": "./src/config/config.ts",
+    "default": "./src/config/config.ts"
   }
   ```
   Verify with `bun run db:generate` or `bun run check-types`.

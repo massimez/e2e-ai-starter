@@ -141,7 +141,7 @@ This design completes those controls end-to-end while preserving the repository'
 
 ### 5.3 Track 3: Application-Level AES-256-GCM Envelope Encryption & Production TLS Enforcement
 
-#### Envelope Encryption (`packages/shared/src/crypto.ts`)
+#### Envelope Encryption (`packages/shared/src/security/crypto.ts`)
 - Exported as `@workspace/shared/crypto`.
 - Prefix format: `enc:v1:<12-byte-iv-base64url>:<16-byte-tag-base64url>:<ciphertext-base64url>`.
 - Key derivation: `hkdfSync("sha256", rawSecret, "e2e-ai-starter-field-encryption-v1", "aes-256-gcm", 32)` where `rawSecret` is at least 32 characters.
@@ -169,7 +169,7 @@ This design completes those controls end-to-end while preserving the repository'
 
 ### 5.4 Track 4: Automated Data Retention Worker (`apps/worker`)
 
-- **Shared Queue Contract (`packages/shared/src/queues.ts`)**:
+- **Shared Queue Contract (`packages/shared/src/queues/queues.ts`)**:
   - `export const RETENTION_QUEUE_NAME = "retention-queue";`
   - `export const retentionJobDataSchema = z.object({ triggeredBy: z.enum(["schedule", "manual"]).default("schedule") });`
 - **Environment Config (`apps/worker/src/env.ts` & `apps/api/src/env.ts`)**:

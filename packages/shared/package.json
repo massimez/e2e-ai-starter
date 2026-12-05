@@ -5,40 +5,40 @@
   "type": "module",
   "exports": {
     "./config": {
-      "types": "./src/config.ts",
-      "default": "./src/config.ts"
+      "types": "./src/config/config.ts",
+      "default": "./src/config/config.ts"
     },
     "./crypto": {
-      "types": "./src/crypto.ts",
-      "default": "./src/crypto.ts"
+      "types": "./src/security/crypto.ts",
+      "default": "./src/security/crypto.ts"
     },
     "./currency": {
-      "types": "./src/currency.ts",
-      "default": "./src/currency.ts"
+      "types": "./src/i18n/currency.ts",
+      "default": "./src/i18n/currency.ts"
     },
     "./logger": {
-      "types": "./src/logger.ts",
-      "default": "./src/logger.ts"
+      "types": "./src/logging/logger.ts",
+      "default": "./src/logging/logger.ts"
     },
     "./locales": {
-      "types": "./src/locales.ts",
-      "default": "./src/locales.ts"
+      "types": "./src/i18n/locales.ts",
+      "default": "./src/i18n/locales.ts"
     },
     "./network": {
-      "types": "./src/network.ts",
-      "default": "./src/network.ts"
+      "types": "./src/security/network.ts",
+      "default": "./src/security/network.ts"
     },
     "./permissions": {
-      "types": "./src/permissions.ts",
-      "default": "./src/permissions.ts"
+      "types": "./src/security/permissions.ts",
+      "default": "./src/security/permissions.ts"
     },
     "./queues": {
-      "types": "./src/queues.ts",
-      "default": "./src/queues.ts"
+      "types": "./src/queues/queues.ts",
+      "default": "./src/queues/queues.ts"
     },
     "./storage": {
-      "types": "./src/storage.ts",
-      "default": "./src/storage.ts"
+      "types": "./src/storage/storage.ts",
+      "default": "./src/storage/storage.ts"
     }
   },
   "scripts": {

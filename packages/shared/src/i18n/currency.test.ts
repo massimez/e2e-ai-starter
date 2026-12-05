@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	formatCurrencyMinor,
 	getCurrencyMinorUnitDigits,
-} from "../src/currency";
+} from "@workspace/shared/currency";
 
 describe("@workspace/shared/currency minor-unit formatting & precision", () => {
 	test("detects ISO minor-unit digits for 0, 2, and 3 decimal currencies", () => {

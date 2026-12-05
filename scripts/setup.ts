@@ -6,7 +6,10 @@ import { createInterface } from "node:readline/promises";
 
 const ROOT_DIR = resolve(import.meta.dirname, "..");
 
-const BRAND_CONFIG_PATH = resolve(ROOT_DIR, "packages/shared/src/brand.ts");
+const BRAND_CONFIG_PATH = resolve(
+	ROOT_DIR,
+	"packages/shared/src/config/brand.ts"
+);
 const PACKAGE_JSON_PATH = resolve(ROOT_DIR, "package.json");
 const ICON_SVG_PATH = resolve(ROOT_DIR, "apps/web/src/app/icon.svg");
 const SERVICE_WORKER_PATH = resolve(ROOT_DIR, "apps/web/public/sw.js");

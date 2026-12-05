@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localeSchema } from "./locales";
+import { localeSchema } from "../i18n/locales";
 import { CUSTOM_NOTIFICATION_CATEGORIES } from "./queues-custom";
 
 export * from "./queues-custom";

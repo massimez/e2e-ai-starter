@@ -50,8 +50,8 @@ This is a Bun workspaces monorepo using Turborepo:
   - Shared constants/contracts live in `@workspace/shared/{config,logger,network,permissions,queues,storage}` — never import runtime code from `@workspace/api` or `@workspace/api-core` into `apps/web`.
   - `@workspace/ai-core` depends only on Mastra, AI SDK, Zod, Drizzle, `unpdf`, and `@workspace/db` — never `@workspace/api` or `@workspace/api-core`.
 - **Template & Downstream Sync**:
-  - Keep project branding in `packages/shared/src/brand.ts` (`BRAND_CONFIG`) so `packages/shared/src/config.ts` stays clean across upstream merges.
-  - In child projects derived from this template, place product-specific features in new module/schema/processor files (`apps/api/src/modules/<feature>/`, `packages/db/src/schema/custom/<feature>.ts`, `packages/db/src/seed-custom.ts`, `packages/shared/src/{permissions,queues}-custom.ts`, `apps/worker/src/processors/custom.ts`) and keep project docs in `docs/` (`docs/starter/` is upstream starter-owned).
+  - Keep project branding in `packages/shared/src/config/brand.ts` (`BRAND_CONFIG`) so `packages/shared/src/config/config.ts` stays clean across upstream merges.
+  - In child projects derived from this template, place product-specific features in new module/schema/processor files (`apps/api/src/modules/<feature>/`, `packages/db/src/schema/custom/<feature>.ts`, `packages/db/src/seed-custom.ts`, `packages/shared/src/security/permissions-custom.ts`, `packages/shared/src/queues/queues-custom.ts`, `apps/worker/src/processors/custom.ts`) and keep project docs in `docs/` (`docs/starter/` is upstream starter-owned).
   - When shipping a shareable feature in the template, keep it self-contained, update `CHANGELOG.md` with env/migration upgrade notes, and avoid repo-wide renames in child projects.
 
 ## Architecture Decisions Rule (Major Changes Only)

@@ -5,7 +5,7 @@ import {
 	encryptNullableSecret,
 	encryptSecretValue,
 	isEncryptedValue,
-} from "../src/crypto";
+} from "@workspace/shared/crypto";
 
 const TEST_SECRET = "test_encryption_secret_at_least_32_characters_long";
 const OTHER_SECRET = "another_encryption_secret_at_least_32_characters_x";
