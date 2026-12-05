@@ -68,7 +68,7 @@ Example guard hook output when an agent tries to read secrets or cross a workspa
    bun run setup --name "My App" --slug my-app
    ```
    Running `bun run setup` updates [package.json](package.json), [packages/shared/src/config/brand.ts](packages/shared/src/config/brand.ts) (`BRAND_CONFIG`, re-exported as `APP_CONFIG` from [packages/shared/src/config/config.ts](packages/shared/src/config/config.ts)), [apps/web/src/app/icon.svg](apps/web/src/app/icon.svg), [apps/web/public/sw.js](apps/web/public/sw.js), and generates root `.env` (from `.env.example`) plus standalone [apps/web/.env](apps/web/.env) (from `apps/web/.env.example`) when missing (`--force-env` overwrites both).
-3. [docker-compose.yml](docker-compose.yml) scopes container names per Compose project directory automatically, preventing collisions when running multiple cloned projects on one machine.
+3. Run the Compose command in [Quick Start](#-quick-start) from the repository root. Compose uses the repository directory to scope containers and volumes for each clone.
 4. For advanced rebranding, edit `BRAND_CONFIG` in [packages/shared/src/config/brand.ts](packages/shared/src/config/brand.ts) and replace [apps/web/src/app/icon.svg](apps/web/src/app/icon.svg), [apps/web/src/app/favicon.ico](apps/web/src/app/favicon.ico), and [apps/web/src/components/brand-mark.tsx](apps/web/src/components/brand-mark.tsx). Set `BRAND_CONFIG.repositoryUrl` to show a repository link in the footer.
 5. Replace this `README.md` with your project's own documentation; upstream starter-kit docs and ADRs are isolated under [docs/starter/](docs/starter/README.md).
 
@@ -88,7 +88,7 @@ git merge vX.Y.Z
 - **Drizzle migrations:** If your project's migrations conflict with upstream, preserve your applied migration history in `packages/db/migrations/`, merge the schema changes in `packages/db/src/schema/`, and generate a new migration with `bun run db:generate`. Carry forward any upstream hand-written SQL, including triggers or indexes, before running `bun run db:check` and `bun run db:migrate`. See [CHANGELOG.md](CHANGELOG.md) for release-specific steps.
 - **Environment variables:** Check [CHANGELOG.md](CHANGELOG.md), `.env.example`, and `apps/web/.env.example` for any newly added variables, then run `bun install && bun run check-types && bun run test`.
 
-Set `NEXT_PUBLIC_APP_URL` to the public HTTP(S) origin when building the web app. Pass it as a build argument for `Dockerfile.web`. The build prerenders `/sitemap.xml` with `next-sitemap`. Add public, indexable pages in [the sitemap route](apps/web/src/app/sitemap.xml/route.ts).
+Set `NEXT_PUBLIC_APP_URL` to the public HTTP(S) origin when building the web app. Pass it as a build argument when building from the repository root with `docker build -f docker/Dockerfile.web --build-arg NEXT_PUBLIC_APP_URL=https://example.com .`. The API and worker Dockerfiles also use the repository root as their build context. The build prerenders `/sitemap.xml` with `next-sitemap`. Add public, indexable pages in [the sitemap route](apps/web/src/app/sitemap.xml/route.ts).
 
 The web container connects to `http://api:3001` by default. Set `INTERNAL_API_URL` on the running container if your API has a different internal address. The container health check calls the web app's local `/api/health/live` endpoint. Use the API's `/api/health/ready` endpoint to check API dependencies.
 
@@ -161,8 +161,10 @@ e2e-ai-starter/
 │   ├── agent-hooks/                # Executable PreToolUse & PostToolUse monorepo guard hooks
 │   ├── rag-reindex.ts              # Backfill/reindex CLI for workspace knowledge documents
 │   └── setup.ts                    # Project branding, secret & env initializer
-├── Dockerfile.api / web / worker   # Multi-stage non-root Alpine Dockerfiles using turbo prune
-└── docker-compose.yml              # Localhost-bound pgvector/pgvector:pg16, Redis 7 & MinIO services
+├── .dockerignore                   # Build context exclusions for all images
+└── docker/
+    ├── Dockerfile.api / web / worker # Multi-stage non-root Alpine Dockerfiles using turbo prune
+    └── docker-compose.yml            # Local PostgreSQL, Redis & MinIO
 ```
 
 ---
@@ -171,7 +173,7 @@ e2e-ai-starter/
 
 ### 1. Prerequisites
 - **Bun** (`v1.4+`): `curl -fsSL https://bun.sh/install | bash`
-- **PostgreSQL 16 with `pgvector`** (`pgvector/pgvector:pg16`), **Redis 7**, and optional **MinIO** (or start locally via `docker compose up -d`)
+- **PostgreSQL 16 with `pgvector`** (`pgvector/pgvector:pg16`), **Redis 7**, and optional **MinIO**. You can start all three locally with Docker Compose.
 
 ### 2. Install Dependencies
 ```bash
@@ -183,11 +185,18 @@ bun install
 cp .env.example .env
 cp apps/web/.env.example apps/web/.env
 ```
-- **Root `.env`** holds backend secrets (Postgres, Redis, `BETTER_AUTH_SECRET`, Stripe, S3/MinIO, Resend, VAPID, AI provider keys). Local MinIO defaults match `docker-compose.yml`.
+- **Root `.env`** holds backend secrets (Postgres, Redis, `BETTER_AUTH_SECRET`, Stripe, S3/MinIO, Resend, VAPID, AI provider keys). Local MinIO defaults match `docker/docker-compose.yml`.
 - **`apps/web/.env`** is isolated to web-only configuration (`INTERNAL_API_URL`, `NEXT_PUBLIC_*`) so server secrets are never bundled into Next.js standalone outputs.
 - Set an [AI provider key](#-ai-providers) in root `.env` to enable live chat in `/dashboard/ai` and Mastra Studio. Workspace summaries consume workspace credits purchased via `/dashboard/settings/billing` or granted by a platform admin in `/admin/organizations`.
 
 ### 4. Apply Migrations & Start Development
+
+If you use Docker Compose for local services, run this from the repository root.
+
+```bash
+docker compose --project-directory . -f docker/docker-compose.yml up -d
+```
+
 ```bash
 bun run db:migrate
 bun run db:seed

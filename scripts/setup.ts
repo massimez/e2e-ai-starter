@@ -326,7 +326,7 @@ async function main(): Promise<void> {
 			: "Kept existing apps/web/.env (pass --force-env to regenerate from apps/web/.env.example)."
 	);
 	console.log(
-		"Next: bun install && docker compose up -d && bun run db:migrate && bun run dev"
+		"Next: bun install && docker compose --project-directory . -f docker/docker-compose.yml up -d && bun run db:migrate && bun run dev"
 	);
 }
 

@@ -150,7 +150,7 @@
       },
       "openSource": {
         "question": "Est-ce open source ?",
-        "answer": "Oui, sous licence MIT. Clonez le dépôt, exécutez bun run setup --name \"My App\" --slug my-app, lancez Postgres/Redis/MinIO avec docker compose up -d et livrez un nombre illimité de projets personnels ou commerciaux."
+        "answer": "Oui, sous licence MIT. Clonez le dépôt, exécutez bun run setup --name \"My App\" --slug my-app, lancez Postgres/Redis/MinIO avec docker compose --project-directory . -f docker/docker-compose.yml up -d et livrez un nombre illimité de projets personnels ou commerciaux."
       }
     }
   }

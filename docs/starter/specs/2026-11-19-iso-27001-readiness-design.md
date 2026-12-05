@@ -36,7 +36,7 @@ This design completes those controls end-to-end while preserving the repository'
 
 ### Non-Goals
 - Organizational GRC workflows outside application scope (HR onboarding checklists, physical office security, vendor procurement workflows).
-- Hard dependency on cloud-specific KMS SDKs (AWS KMS / GCP KMS) that would prevent booting the stack locally with `docker compose up -d`.
+- Hard dependency on cloud-specific KMS SDKs (AWS KMS / GCP KMS) that would prevent booting the local Compose stack.
 
 ### Anti-Goals
 - **Never break local onboarding**: `admin@acme.example` (`Password123!`) must still sign in without mandatory MFA in development; MFA is opt-in per user by default.

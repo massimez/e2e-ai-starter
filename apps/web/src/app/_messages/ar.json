@@ -150,7 +150,7 @@
       },
       "openSource": {
         "question": "هل هو مفتوح المصدر؟",
-        "answer": "نعم، بترخيص MIT. انسخ المستودع، وشغّل bun run setup --name \"My App\" --slug my-app، وشغّل Postgres وRedis وMinIO عبر docker compose up -d، وأطلق عددًا غير محدود من المشاريع الشخصية أو التجارية."
+        "answer": "نعم، بترخيص MIT. انسخ المستودع، وشغّل bun run setup --name \"My App\" --slug my-app، وشغّل Postgres وRedis وMinIO عبر docker compose --project-directory . -f docker/docker-compose.yml up -d، وأطلق عددًا غير محدود من المشاريع الشخصية أو التجارية."
       }
     }
   }

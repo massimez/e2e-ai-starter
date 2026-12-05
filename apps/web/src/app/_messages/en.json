@@ -150,7 +150,7 @@
       },
       "openSource": {
         "question": "Is it open source?",
-        "answer": "Yes. MIT licensed. Clone the repo, run bun run setup --name \"My App\" --slug my-app, boot Postgres/Redis/MinIO with docker compose up -d, and ship unlimited personal or commercial projects."
+        "answer": "Yes. MIT licensed. Clone the repo, run bun run setup --name \"My App\" --slug my-app, boot Postgres/Redis/MinIO with docker compose --project-directory . -f docker/docker-compose.yml up -d, and ship unlimited personal or commercial projects."
       }
     }
   }
