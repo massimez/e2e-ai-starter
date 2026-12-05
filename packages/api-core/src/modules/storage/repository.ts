@@ -29,6 +29,11 @@ export const indexableUploadContentType = inArray(
 	STORAGE_CONFIG.RAG_INDEXABLE_CONTENT_TYPES
 );
 
+/**
+ * Computes the earliest safe cleanup time. The row must outlive the presigned
+ * PUT window because a replayed upload can recreate the key after an earlier
+ * delete; callers must not remove it before `dueAt`.
+ */
 function pendingObjectDeletion(row: UploadRow, deletedAt: Date) {
 	return {
 		uploadId: row.id,

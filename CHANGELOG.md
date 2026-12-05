@@ -6,6 +6,9 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 
 ## [Unreleased]
 
+### Added
+- Guarded `POST /api/admin/system/storage-cleanup` endpoint and matching admin System page control for sweeping queued storage deletions. The background sweep processes up to 20 batches per interval and continues after failed batches. Manual runs process one batch. Each S3 delete has a 10-second deadline, and failed deletions are eligible for retry after five minutes.
+
 ### Changed
 - Split project branding defaults into `packages/shared/src/brand.ts` (`BRAND_CONFIG`, re-exported as `APP_CONFIG` from `packages/shared/src/config.ts`) and updated `bun run setup` to write `brand.ts`.
 - Consolidated BullMQ worker registration, listeners, liveness checks, and graceful shutdown in `apps/worker/src/index.ts` around the `activeWorkers` registry.
