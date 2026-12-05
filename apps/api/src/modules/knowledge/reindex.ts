@@ -3,14 +3,13 @@ import {
 	knowledgeParserVersion,
 	RAG_CONFIG,
 } from "@workspace/ai-core";
+import { closeQueues, closeRedis } from "@workspace/api-core";
+import { indexableUploadContentType } from "@workspace/api-core/storage";
 import { closeDb, db } from "@workspace/db";
 import { knowledgeDocuments, uploads } from "@workspace/db/schema";
 import { logInfo } from "@workspace/shared/logger";
 import { and, asc, eq, gt, isNull, notInArray, sql } from "drizzle-orm";
-import { closeRedis } from "../../lib/redis/client";
-import { closeQueues } from "../../lib/redis/queue";
 import { closeAiRuntime } from "../ai/runtime";
-import { indexableUploadContentType } from "../storage/repository";
 import { drainKnowledgeWork, scheduleUploadExtraction } from "./extract";
 import { enqueueKnowledgeIndex, knowledgeIndexConfig } from "./queue";
 

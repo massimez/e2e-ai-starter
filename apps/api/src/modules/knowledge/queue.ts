@@ -1,4 +1,5 @@
 import { processKnowledgeDocumentIndex, RAG_CONFIG } from "@workspace/ai-core";
+import { createQueue } from "@workspace/api-core";
 import { logError, logInfo, logWarning } from "@workspace/shared/logger";
 import {
 	KNOWLEDGE_INDEX_QUEUE_NAME,
@@ -7,7 +8,6 @@ import {
 	withTimeout,
 } from "@workspace/shared/queues";
 import { env } from "../../env";
-import { createQueue } from "../../lib/redis/queue";
 
 export const knowledgeIndexQueue = createQueue<KnowledgeIndexJobData>(
 	KNOWLEDGE_INDEX_QUEUE_NAME

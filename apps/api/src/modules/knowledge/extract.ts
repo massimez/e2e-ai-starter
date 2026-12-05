@@ -5,6 +5,7 @@ import {
 	parseKnowledgeDocument,
 	RAG_CONFIG,
 } from "@workspace/ai-core";
+import { getS3ObjectStream } from "@workspace/api-core/storage";
 import { db } from "@workspace/db";
 import { knowledgeDocuments, uploads } from "@workspace/db/schema";
 import { logError, logInfo, logWarning } from "@workspace/shared/logger";
@@ -18,7 +19,6 @@ import {
 import { and, eq, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import { env } from "../../env";
 import { isSemanticRecallEnabled } from "../ai/runtime";
-import { getS3ObjectStream } from "../storage/s3";
 import { drainInlineKnowledgeJobs, enqueueKnowledgeIndex } from "./queue";
 
 export const MAX_KNOWLEDGE_ATTEMPTS = 3;

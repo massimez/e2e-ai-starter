@@ -1,6 +1,6 @@
+import type { AuditLogWriter } from "@workspace/api-core";
+import type { WalletService } from "@workspace/api-core/wallet";
 import { logError } from "@workspace/shared/logger";
-import type { AuditLogWriter } from "../../lib/audit";
-import type { WalletService } from "../wallet/service";
 import type { RunWorkspaceBriefParams } from "./service";
 
 export async function reverseWorkspaceBriefCharge(

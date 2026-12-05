@@ -13,11 +13,13 @@ import type { Queue } from "bullmq";
 import { sql } from "drizzle-orm";
 import { env } from "../../../env";
 import { ValidationError } from "../../../lib/errors";
+import {
+	getKnowledgeIndexQueue,
+	reindexWorkspaceKnowledgeHook,
+} from "../../../lib/hooks";
 import { redis } from "../../../lib/redis/client";
 import { createQueue } from "../../../lib/redis/queue";
 import { emailQueue } from "../../email/queue";
-import { knowledgeIndexQueue } from "../../knowledge/queue";
-import { reindexWorkspaceKnowledge } from "../../knowledge/reindex";
 import { notificationQueue } from "../../notification/queue";
 import { hasConfiguredS3Credentials } from "../../storage/s3";
 
@@ -65,7 +67,7 @@ function getQueueByName(name: string): Queue {
 		return emailQueue as unknown as Queue;
 	}
 	if (name === KNOWLEDGE_INDEX_QUEUE_NAME) {
-		return knowledgeIndexQueue as unknown as Queue;
+		return getKnowledgeIndexQueue() as Queue;
 	}
 	if (name === NOTIFICATION_QUEUE_NAME) {
 		return notificationQueue as unknown as Queue;
@@ -239,7 +241,7 @@ export function createAdminSystemService(
 			force?: boolean;
 			organizationId?: string;
 		}) {
-			const summary = await reindexWorkspaceKnowledge(params);
+			const summary = await reindexWorkspaceKnowledgeHook(params);
 			return {
 				...summary,
 				enqueuedAt: new Date().toISOString(),

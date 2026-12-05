@@ -167,167 +167,175 @@ function validateProductionEnv(
 	}
 }
 
+const coreApiEnvObjectSchema = z.object({
+	LOG_FORMAT: z.preprocess(
+		normalizeOptionalLogEnv,
+		z.enum(LOG_FORMATS).optional()
+	),
+	LOG_LEVEL: z.preprocess(
+		normalizeOptionalLogEnv,
+		z.enum(LOG_LEVELS).optional()
+	),
+	NODE_ENV: z
+		.enum(["development", "test", "production"])
+		.default("development"),
+	PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
+	DATABASE_URL: z
+		.string()
+		.min(1, "DATABASE_URL is required")
+		.default(
+			`postgresql://postgres:postgres@localhost:5432/${APP_CONFIG.defaultDatabaseName}`
+		),
+	DATABASE_SSL: z
+		.string()
+		.optional()
+		.transform((value) => value?.trim().toLowerCase() === "true"),
+	BETTER_AUTH_SECRET: z
+		.string()
+		.min(32, "BETTER_AUTH_SECRET must be at least 32 characters")
+		.default(DEFAULT_DEV_SECRET),
+	ENCRYPTION_SECRET: optionalTrimmedStringSchema.refine(
+		(value) => (value ? value.length >= 32 : true),
+		{
+			message: "ENCRYPTION_SECRET must be at least 32 characters when set",
+		}
+	),
+	SESSION_EXPIRES_IN_SECONDS: z.coerce.number().int().min(300).default(604_800),
+	SESSION_UPDATE_AGE_SECONDS: z.coerce.number().int().min(60).default(86_400),
+	BETTER_AUTH_URL: z
+		.string()
+		.refine(isValidHttpUrl, "BETTER_AUTH_URL must be a valid HTTP(S) URL")
+		.default("http://localhost:3001"),
+	CORS_ORIGIN: z
+		.string()
+		.default("http://localhost:3000")
+		.refine(
+			(value) => {
+				const origins = parseCsvList(value);
+				return (
+					origins.length > 0 &&
+					origins.every((origin) => isValidHttpUrl(origin))
+				);
+			},
+			{
+				message:
+					"CORS_ORIGIN must contain one or more comma-separated HTTP(S) origins",
+			}
+		),
+	TRUSTED_PROXY_CIDRS: z.string().default(""),
+	TURNSTILE_SECRET_KEY: z.string().trim().default(""),
+	TURNSTILE_ALLOWED_HOSTNAMES: z.string().default(""),
+	GOOGLE_CLIENT_ID: z.string().default(""),
+	GOOGLE_CLIENT_SECRET: z.string().default(""),
+	S3_BUCKET: z.string().min(1).default(APP_CONFIG.defaultBucketName),
+	S3_REGION: z.string().min(1).default("us-east-1"),
+	S3_ENDPOINT: optionalUrlSchema,
+	S3_ACCESS_KEY_ID: z.string().default(""),
+	S3_SECRET_ACCESS_KEY: z.string().default(""),
+	S3_PUBLIC_URL: optionalUrlSchema,
+	S3_USE_IAM_ROLE: z
+		.string()
+		.optional()
+		.transform((value) => value?.trim().toLowerCase() === "true"),
+	QUEUE_DRIVER: z.enum(["redis", "inline"]).default("redis"),
+	REDIS_URL: z
+		.string()
+		.refine(isValidRedisUrl, "REDIS_URL must be a valid redis:// URL")
+		.default("redis://localhost:6379"),
+	REDIS_PREFIX: z.string().min(1).default(APP_CONFIG.defaultRedisPrefix),
+	// Self-serve billing (disabled by default for zero-config local dev)
+	BILLING_PROVIDERS: z.string().trim().default(""),
+	BILLING_PUBLIC_APP_URL: optionalUrlSchema,
+	BILLING_STRIPE_CURRENCIES: z.string().trim().default("usd,eur"),
+	STRIPE_SECRET_KEY: optionalTrimmedStringSchema,
+	STRIPE_WEBHOOK_SECRET: optionalTrimmedStringSchema,
+});
+
+function validateCoreOAuthEnv(
+	data: { GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECRET: string },
+	ctx: z.RefinementCtx
+): void {
+	if (
+		Boolean(data.GOOGLE_CLIENT_ID.trim()) !==
+		Boolean(data.GOOGLE_CLIENT_SECRET.trim())
+	) {
+		ctx.addIssue({
+			code: "custom",
+			message:
+				"GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set when configuring Google OAuth.",
+			path: ["GOOGLE_CLIENT_ID"],
+		});
+	}
+}
+
+function validateCoreBillingEnv(
+	data: {
+		BILLING_PROVIDERS: string;
+		BILLING_STRIPE_CURRENCIES: string;
+		NODE_ENV: "development" | "test" | "production";
+		STRIPE_SECRET_KEY?: string;
+		STRIPE_WEBHOOK_SECRET?: string;
+	},
+	ctx: z.RefinementCtx
+): void {
+	const billingProviders = parseBillingProvidersCsv(data.BILLING_PROVIDERS);
+	const invalidBillingProviders = billingProviders.filter(
+		(name) => !KNOWN_BILLING_PROVIDERS.has(name)
+	);
+	if (invalidBillingProviders.length > 0) {
+		ctx.addIssue({
+			code: "custom",
+			message: `Unknown BILLING_PROVIDERS entries: ${invalidBillingProviders.join(", ")}.`,
+			path: ["BILLING_PROVIDERS"],
+		});
+	}
+
+	const stripeCurrencies = parseCsvList(data.BILLING_STRIPE_CURRENCIES).map(
+		(currency) => currency.toLowerCase()
+	);
+	if (
+		stripeCurrencies.length === 0 ||
+		stripeCurrencies.some((currency) => !ISO_CURRENCY_REGEX.test(currency))
+	) {
+		ctx.addIssue({
+			code: "custom",
+			message:
+				"BILLING_STRIPE_CURRENCIES must be comma-separated 3-letter ISO currency codes (e.g. usd,eur).",
+			path: ["BILLING_STRIPE_CURRENCIES"],
+		});
+	}
+
+	if (
+		billingProviders.includes("stripe") &&
+		!(data.STRIPE_SECRET_KEY && data.STRIPE_WEBHOOK_SECRET)
+	) {
+		ctx.addIssue({
+			code: "custom",
+			message:
+				'STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are required when "stripe" is enabled in BILLING_PROVIDERS.',
+			path: ["BILLING_PROVIDERS"],
+		});
+	}
+
+	if (data.NODE_ENV === "production" && billingProviders.includes("mock")) {
+		ctx.addIssue({
+			code: "custom",
+			message: 'BILLING_PROVIDERS must not include "mock" in production.',
+			path: ["BILLING_PROVIDERS"],
+		});
+	}
+}
+
 export function createCoreApiEnvSchema(
 	rawInput: Record<string, string | undefined>
 ) {
-	return z
-		.object({
-			LOG_FORMAT: z.preprocess(
-				normalizeOptionalLogEnv,
-				z.enum(LOG_FORMATS).optional()
-			),
-			LOG_LEVEL: z.preprocess(
-				normalizeOptionalLogEnv,
-				z.enum(LOG_LEVELS).optional()
-			),
-			NODE_ENV: z
-				.enum(["development", "test", "production"])
-				.default("development"),
-			PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
-			DATABASE_URL: z
-				.string()
-				.min(1, "DATABASE_URL is required")
-				.default(
-					`postgresql://postgres:postgres@localhost:5432/${APP_CONFIG.defaultDatabaseName}`
-				),
-			DATABASE_SSL: z
-				.string()
-				.optional()
-				.transform((value) => value?.trim().toLowerCase() === "true"),
-			BETTER_AUTH_SECRET: z
-				.string()
-				.min(32, "BETTER_AUTH_SECRET must be at least 32 characters")
-				.default(DEFAULT_DEV_SECRET),
-			ENCRYPTION_SECRET: optionalTrimmedStringSchema.refine(
-				(value) => (value ? value.length >= 32 : true),
-				{
-					message: "ENCRYPTION_SECRET must be at least 32 characters when set",
-				}
-			),
-			SESSION_EXPIRES_IN_SECONDS: z.coerce
-				.number()
-				.int()
-				.min(300)
-				.default(604_800),
-			SESSION_UPDATE_AGE_SECONDS: z.coerce
-				.number()
-				.int()
-				.min(60)
-				.default(86_400),
-			BETTER_AUTH_URL: z
-				.string()
-				.refine(isValidHttpUrl, "BETTER_AUTH_URL must be a valid HTTP(S) URL")
-				.default("http://localhost:3001"),
-			CORS_ORIGIN: z
-				.string()
-				.default("http://localhost:3000")
-				.refine(
-					(value) => {
-						const origins = parseCsvList(value);
-						return (
-							origins.length > 0 &&
-							origins.every((origin) => isValidHttpUrl(origin))
-						);
-					},
-					{
-						message:
-							"CORS_ORIGIN must contain one or more comma-separated HTTP(S) origins",
-					}
-				),
-			TRUSTED_PROXY_CIDRS: z.string().default(""),
-			TURNSTILE_SECRET_KEY: z.string().trim().default(""),
-			TURNSTILE_ALLOWED_HOSTNAMES: z.string().default(""),
-			GOOGLE_CLIENT_ID: z.string().default(""),
-			GOOGLE_CLIENT_SECRET: z.string().default(""),
-			S3_BUCKET: z.string().min(1).default(APP_CONFIG.defaultBucketName),
-			S3_REGION: z.string().min(1).default("us-east-1"),
-			S3_ENDPOINT: optionalUrlSchema,
-			S3_ACCESS_KEY_ID: z.string().default(""),
-			S3_SECRET_ACCESS_KEY: z.string().default(""),
-			S3_PUBLIC_URL: optionalUrlSchema,
-			S3_USE_IAM_ROLE: z
-				.string()
-				.optional()
-				.transform((value) => value?.trim().toLowerCase() === "true"),
-			QUEUE_DRIVER: z.enum(["redis", "inline"]).default("redis"),
-			REDIS_URL: z
-				.string()
-				.refine(isValidRedisUrl, "REDIS_URL must be a valid redis:// URL")
-				.default("redis://localhost:6379"),
-			REDIS_PREFIX: z.string().min(1).default(APP_CONFIG.defaultRedisPrefix),
-			// Self-serve billing (disabled by default for zero-config local dev)
-			BILLING_PROVIDERS: z.string().trim().default(""),
-			BILLING_PUBLIC_APP_URL: optionalUrlSchema,
-			BILLING_STRIPE_CURRENCIES: z.string().trim().default("usd,eur"),
-			STRIPE_SECRET_KEY: optionalTrimmedStringSchema,
-			STRIPE_WEBHOOK_SECRET: optionalTrimmedStringSchema,
-		})
-		.superRefine((data, ctx) => {
-			if (
-				Boolean(data.GOOGLE_CLIENT_ID.trim()) !==
-				Boolean(data.GOOGLE_CLIENT_SECRET.trim())
-			) {
-				ctx.addIssue({
-					code: "custom",
-					message:
-						"GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set when configuring Google OAuth.",
-					path: ["GOOGLE_CLIENT_ID"],
-				});
-			}
-
-			const billingProviders = parseBillingProvidersCsv(data.BILLING_PROVIDERS);
-			const invalidBillingProviders = billingProviders.filter(
-				(name) => !KNOWN_BILLING_PROVIDERS.has(name)
-			);
-			if (invalidBillingProviders.length > 0) {
-				ctx.addIssue({
-					code: "custom",
-					message: `Unknown BILLING_PROVIDERS entries: ${invalidBillingProviders.join(", ")}.`,
-					path: ["BILLING_PROVIDERS"],
-				});
-			}
-
-			const stripeCurrencies = parseCsvList(data.BILLING_STRIPE_CURRENCIES).map(
-				(currency) => currency.toLowerCase()
-			);
-			if (
-				stripeCurrencies.length === 0 ||
-				stripeCurrencies.some((currency) => !ISO_CURRENCY_REGEX.test(currency))
-			) {
-				ctx.addIssue({
-					code: "custom",
-					message:
-						"BILLING_STRIPE_CURRENCIES must be comma-separated 3-letter ISO currency codes (e.g. usd,eur).",
-					path: ["BILLING_STRIPE_CURRENCIES"],
-				});
-			}
-
-			if (
-				billingProviders.includes("stripe") &&
-				!(data.STRIPE_SECRET_KEY && data.STRIPE_WEBHOOK_SECRET)
-			) {
-				ctx.addIssue({
-					code: "custom",
-					message:
-						'STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are required when "stripe" is enabled in BILLING_PROVIDERS.',
-					path: ["BILLING_PROVIDERS"],
-				});
-			}
-
-			if (data.NODE_ENV !== "production") {
-				return;
-			}
-
-			if (billingProviders.includes("mock")) {
-				ctx.addIssue({
-					code: "custom",
-					message: 'BILLING_PROVIDERS must not include "mock" in production.',
-					path: ["BILLING_PROVIDERS"],
-				});
-			}
-
+	return coreApiEnvObjectSchema.superRefine((data, ctx) => {
+		validateCoreOAuthEnv(data, ctx);
+		validateCoreBillingEnv(data, ctx);
+		if (data.NODE_ENV === "production") {
 			validateProductionEnv(data, rawInput, ctx);
-		});
+		}
+	});
 }
 
 export function parseCoreApiEnv(

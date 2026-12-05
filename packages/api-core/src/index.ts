@@ -61,7 +61,7 @@ export {
 } from "./lib/hooks";
 export { extractClientIp, isTrustedProxyIp } from "./lib/ip";
 export { closeRedis, redis } from "./lib/redis/client";
-export { closeQueues } from "./lib/redis/queue";
+export { closeQueues, createQueue } from "./lib/redis/queue";
 export {
 	formatBytes,
 	generateStorageKey,

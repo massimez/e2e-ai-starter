@@ -1,10 +1,12 @@
+import {
+	indexableUploadContentType,
+	runObjectDeletionSweep,
+} from "@workspace/api-core/storage";
 import { db } from "@workspace/db";
 import { knowledgeDocuments, uploads } from "@workspace/db/schema";
 import { logError, logInfo } from "@workspace/shared/logger";
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { env } from "../../env";
-import { runObjectDeletionSweep } from "../storage/object-deletion";
-import { indexableUploadContentType } from "../storage/repository";
 import {
 	dispatchUploadExtraction,
 	MAX_KNOWLEDGE_ATTEMPTS,
@@ -255,7 +257,7 @@ export function startKnowledgeSweeper(): void {
 	}
 
 	const trigger = () => {
-		void runObjectDeletionSweep().catch((error) => {
+		void runObjectDeletionSweep().catch((error: unknown) => {
 			logError("StorageDeletionSweep", error);
 		});
 		void runKnowledgeSweep().catch((error) => {

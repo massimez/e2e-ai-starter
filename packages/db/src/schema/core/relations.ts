@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
+import { knowledgeChunks, knowledgeDocuments } from "../knowledge";
 import { auditLog } from "./audit";
 import { billingOrder, billingPack, billingPackPrice } from "./billing";
-import { knowledgeChunks, knowledgeDocuments } from "./knowledge";
 import {
 	notification,
 	notificationPreference,

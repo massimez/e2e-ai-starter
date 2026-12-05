@@ -17,8 +17,8 @@ import {
 	uuid,
 	varchar,
 } from "drizzle-orm/pg-core";
-import { organization } from "./organization";
-import { uploads } from "./storage";
+import { organization } from "./core/organization";
+import { uploads } from "./core/storage";
 
 const tsvector = customType<{ data: string }>({
 	dataType() {

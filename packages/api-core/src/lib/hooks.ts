@@ -22,12 +22,35 @@ export interface UploadKnowledgeDeleteParams {
 	uploadId: string;
 }
 
+export interface UploadKnowledgeScheduleParams {
+	force?: boolean;
+	organizationId: string;
+	reason: "commit" | "retry";
+	uploadId: string;
+}
+
+export interface WorkspaceReindexParams {
+	force?: boolean;
+	organizationId?: string;
+}
+
+export interface WorkspaceReindexSummary {
+	queuedForExtract: number;
+	queuedForIndex: number;
+	total: number;
+}
+
 export interface KnowledgeIndexer {
 	deleteUpload: (params: UploadKnowledgeDeleteParams) => Promise<void>;
+	getQueue?: () => unknown;
 	indexUpload: (
 		params: UploadKnowledgeIndexParams
 	) => Promise<{ chunkCount: number; indexed: boolean }>;
 	isEnabled: () => boolean;
+	reindexWorkspace?: (
+		params?: WorkspaceReindexParams
+	) => Promise<WorkspaceReindexSummary>;
+	scheduleExtraction?: (params: UploadKnowledgeScheduleParams) => Promise<void>;
 }
 
 const tenantCleanupHooks = new Map<string, TenantCleanupHook>();
@@ -101,4 +124,26 @@ export async function deleteUploadKnowledge(
 		return;
 	}
 	await knowledgeIndexer.deleteUpload(params);
+}
+
+export async function scheduleUploadExtractionHook(
+	params: UploadKnowledgeScheduleParams
+): Promise<void> {
+	if (!knowledgeIndexer?.scheduleExtraction) {
+		return;
+	}
+	await knowledgeIndexer.scheduleExtraction(params);
+}
+
+export function getKnowledgeIndexQueue(): unknown {
+	return knowledgeIndexer?.getQueue?.() ?? null;
+}
+
+export async function reindexWorkspaceKnowledgeHook(
+	params?: WorkspaceReindexParams
+): Promise<WorkspaceReindexSummary> {
+	if (!knowledgeIndexer?.reindexWorkspace) {
+		return { queuedForExtract: 0, queuedForIndex: 0, total: 0 };
+	}
+	return await knowledgeIndexer.reindexWorkspace(params);
 }
