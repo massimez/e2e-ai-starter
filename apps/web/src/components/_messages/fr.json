@@ -21,8 +21,6 @@
       "privateStorage": "Stockage privé",
       "creditBilling": "Facturation par crédits",
       "membersRbac": "Membres et RBAC",
-      "adminConsole": "Console d’administration",
-      "auditLog": "Journal d’audit",
       "onboarding": "Prise en main",
       "aiSetup": "Configuration IA",
       "faq": "FAQ",
@@ -38,7 +36,6 @@
     "aiAssistant": "Assistant IA",
     "workspaceSettings": "Paramètres de l’espace",
     "accountSettings": "Paramètres du compte",
-    "platformBackoffice": "Back-office plateforme",
     "signOut": "Se déconnecter",
     "signOutError": "Échec de la déconnexion"
   },
@@ -58,13 +55,6 @@
       "amber-minimal": "Ambre minimal"
     }
   },
-  "impersonation": {
-    "banner": "Usurpation de session pour <name>{userName}</name> <email>({userEmail})</email>. Toutes les actions sont enregistrées dans le journal d’audit.",
-    "stop": "Arrêter l’usurpation",
-    "restoring": "Restauration…",
-    "stopError": "Impossible d’arrêter l’usurpation de session",
-    "stoppedSuccess": "Retour à votre session d’administrateur plateforme"
-  },
   "copy": {
     "defaultLabel": "Copier la commande",
     "copiedLabel": "Copié dans le presse-papiers",
@@ -82,7 +72,6 @@
   "settingsNav": {
     "labels": {
       "account": "Paramètres du compte",
-      "admin": "Navigation du back-office plateforme",
       "workspace": "Paramètres de l’espace de travail"
     },
     "workspace": {
@@ -98,14 +87,6 @@
       "overview": "Vue d’ensemble",
       "profile": "Profil",
       "security": "Sécurité"
-    },
-    "admin": {
-      "overview": "Vue d’ensemble",
-      "users": "Utilisateurs",
-      "organizations": "Organisations",
-      "billing": "Facturation",
-      "audit": "Journaux d’audit",
-      "system": "Système"
     }
   },
   "heroWorkspaceCta": {

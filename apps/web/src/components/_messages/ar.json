@@ -21,8 +21,6 @@
       "privateStorage": "التخزين الخاص",
       "creditBilling": "الفوترة بالأرصدة",
       "membersRbac": "الأعضاء وRBAC",
-      "adminConsole": "لوحة الإدارة",
-      "auditLog": "سجل التدقيق",
       "onboarding": "الإعداد الأولي",
       "aiSetup": "إعداد الذكاء الاصطناعي",
       "faq": "الأسئلة الشائعة",
@@ -38,7 +36,6 @@
     "aiAssistant": "مساعد الذكاء الاصطناعي",
     "workspaceSettings": "إعدادات مساحة العمل",
     "accountSettings": "إعدادات الحساب",
-    "platformBackoffice": "إدارة المنصة",
     "signOut": "تسجيل الخروج",
     "signOutError": "فشل تسجيل الخروج"
   },
@@ -58,13 +55,6 @@
       "amber-minimal": "كهرماني هادئ"
     }
   },
-  "impersonation": {
-    "banner": "تنتحل حاليًا جلسة <name>{userName}</name> <email>({userEmail})</email>. تُسجَّل جميع الإجراءات في سجل التدقيق.",
-    "stop": "إنهاء الانتحال",
-    "restoring": "جارٍ الاستعادة…",
-    "stopError": "تعذّر إنهاء انتحال الجلسة",
-    "stoppedSuccess": "تمت العودة إلى جلسة مسؤول المنصة"
-  },
   "copy": {
     "defaultLabel": "نسخ الأمر",
     "copiedLabel": "تم النسخ إلى الحافظة",
@@ -82,7 +72,6 @@
   "settingsNav": {
     "labels": {
       "account": "إعدادات الحساب",
-      "admin": "التنقّل في إدارة المنصة",
       "workspace": "إعدادات مساحة العمل"
     },
     "workspace": {
@@ -98,14 +87,6 @@
       "overview": "نظرة عامة",
       "profile": "الملف الشخصي",
       "security": "الأمان"
-    },
-    "admin": {
-      "overview": "نظرة عامة",
-      "users": "المستخدمون",
-      "organizations": "المؤسسات",
-      "billing": "الفوترة",
-      "audit": "سجلات التدقيق",
-      "system": "النظام"
     }
   },
   "heroWorkspaceCta": {

@@ -23,33 +23,38 @@ import { getLocaleDirection } from "@/i18n/locales";
 type ShowcaseId = "ai" | "auth" | "billing" | "admin" | "storage";
 
 interface ShowcaseItem {
-	href: string;
+	addressLabel: string;
+	href?: string;
 	icon: typeof Bot;
 	id: ShowcaseId;
 }
 
 const SHOWCASE_ITEMS: readonly ShowcaseItem[] = [
 	{
+		addressLabel: "/dashboard/ai",
 		href: "/dashboard/ai",
 		icon: Bot,
 		id: "ai",
 	},
 	{
+		addressLabel: "/settings/workspace/members",
 		href: "/settings/workspace/members",
 		icon: KeyRound,
 		id: "auth",
 	},
 	{
+		addressLabel: "/settings/workspace/billing",
 		href: "/settings/workspace/billing",
 		icon: CreditCard,
 		id: "billing",
 	},
 	{
-		href: "/admin",
+		addressLabel: "apps/admin · :3003",
 		icon: ShieldCheck,
 		id: "admin",
 	},
 	{
+		addressLabel: "/dashboard/files",
 		href: "/dashboard/files",
 		icon: HardDrive,
 		id: "storage",
@@ -81,7 +86,7 @@ function AiShowcasePreview({
 				{t("showcase.preview.ai.prompt")}
 			</div>
 
-			<div className="space-y-2.5 rounded-lg border border-white/10 bg-white/[0.03] p-3.5 text-zinc-300">
+			<div className="space-y-2.5 rounded-lg border border-white/10 bg-white/3 p-3.5 text-zinc-300">
 				<div className="flex items-center gap-2 font-mono text-[10px] text-zinc-400">
 					<span className="size-1.5 rounded-full bg-zinc-200" />
 					<span>{t("showcase.preview.ai.toolMeta")}</span>
@@ -289,7 +294,7 @@ function AdminShowcasePreview({
 			<div className="grid grid-cols-3 gap-2.5">
 				{stats.map((stat) => (
 					<div
-						className="rounded-lg border border-white/10 bg-white/[0.03] p-3"
+						className="rounded-lg border border-white/10 bg-white/3 p-3"
 						key={stat.key}
 					>
 						<p className="text-[10px] text-zinc-400">{stat.label}</p>
@@ -299,7 +304,7 @@ function AdminShowcasePreview({
 					</div>
 				))}
 			</div>
-			<div className="rounded-lg border border-white/10 bg-white/[0.02] px-3.5 py-2.5 font-mono text-[11px] text-zinc-300">
+			<div className="rounded-lg border border-white/10 bg-white/2 px-3.5 py-2.5 font-mono text-[11px] text-zinc-300">
 				<div>{t("showcase.preview.admin.auditGrant")}</div>
 				<div className="mt-1 text-zinc-500">
 					{t.rich("showcase.preview.admin.auditProtected", {
@@ -441,21 +446,29 @@ export function BuiltInShowcase() {
 										<span className="size-2.5 rounded-full bg-zinc-700" />
 										<span className="size-2.5 rounded-full bg-zinc-700" />
 									</div>
-									<Link
-										className="focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-md bg-zinc-950/90 px-2.5 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:ring-2 focus-visible:outline-none sm:px-3"
-										href={item.href}
-									>
-										<span className="truncate" dir="ltr">
-											{item.href}
+									{item.href ? (
+										<Link
+											className="focus-visible:ring-ring inline-flex min-w-0 items-center gap-1 rounded-md bg-zinc-950/90 px-2.5 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:ring-2 focus-visible:outline-none sm:px-3"
+											href={item.href}
+										>
+											<span className="truncate" dir="ltr">
+												{item.addressLabel}
+											</span>
+											<ArrowUpRight
+												aria-hidden="true"
+												className="size-3 shrink-0 rtl:-scale-x-100"
+											/>
+										</Link>
+									) : (
+										<span className="inline-flex min-w-0 items-center gap-1 rounded-md bg-zinc-950/90 px-2.5 py-1 font-mono text-[11px] text-zinc-400 sm:px-3">
+											<span className="truncate" dir="ltr">
+												{item.addressLabel}
+											</span>
 										</span>
-										<ArrowUpRight
-											aria-hidden="true"
-											className="size-3 shrink-0 rtl:-scale-x-100"
-										/>
-									</Link>
+									)}
 									<div className="hidden sm:block sm:w-10" />
 								</div>
-								<div className="dark-scrollbar h-[320px] overflow-y-auto">
+								<div className="dark-scrollbar h-80 overflow-y-auto">
 									<ShowcasePreviewCanvas id={item.id} />
 								</div>
 							</div>
@@ -463,14 +476,19 @@ export function BuiltInShowcase() {
 					)}
 
 					<p className="text-muted-foreground text-center text-xs">
-						{t.rich("showcase.liveRoutesNote", {
-							code: (chunks) => (
-								<code className="text-foreground font-mono" dir="ltr">
-									{chunks}
-								</code>
-							),
-							href: item.href,
-						})}
+						{t.rich(
+							item.href
+								? "showcase.liveRoutesNote"
+								: "showcase.standaloneAppNote",
+							{
+								code: (chunks) => (
+									<code className="text-foreground font-mono" dir="ltr">
+										{chunks}
+									</code>
+								),
+								href: item.addressLabel,
+							}
+						)}
 					</p>
 				</TabsContent>
 			))}

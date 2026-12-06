@@ -1,0 +1,33 @@
+{
+  "name": "@workspace/admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone Platform Back office application",
+  "scripts": {
+    "build": "next build",
+    "check-types": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "dev": "next dev -p 3003",
+    "start": "next start -p 3003"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "catalog:",
+    "@workspace/shared": "workspace:*",
+    "@workspace/ui": "workspace:*",
+    "@workspace/web-core": "workspace:*",
+    "lucide-react": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sonner": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:"
+  }
+}

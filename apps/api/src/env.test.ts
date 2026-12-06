@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { parseApiEnv } from "./env";
 
 const VALID_PROD_ENV: Record<string, string> = {
+	ADMIN_ORIGIN: "https://admin.example.com",
 	BETTER_AUTH_SECRET: "production_secret_with_at_least_32_characters_total",
 	BETTER_AUTH_URL: "https://api.example.com",
-	CORS_ORIGIN: "https://app.example.com, https://admin.example.com",
+	CORS_ORIGIN: "https://app.example.com",
 	DATABASE_SSL: "true",
 	DATABASE_URL: "postgresql://user:pass@db.internal:5432/app",
 	NODE_ENV: "production",
@@ -18,6 +19,7 @@ describe("API environment validation", () => {
 	test("parses development defaults cleanly", () => {
 		const parsed = parseApiEnv({ NODE_ENV: "development" });
 		expect(parsed.PORT).toBe(3001);
+		expect(parsed.ADMIN_ORIGINS).toEqual(["http://localhost:3003"]);
 		expect(parsed.CORS_ORIGINS).toEqual(["http://localhost:3000"]);
 		expect(parsed.TRUSTED_PROXY_CIDRS_LIST).toEqual([]);
 	});
@@ -64,14 +66,16 @@ describe("API environment validation", () => {
 		).toThrow("Invalid API environment variables");
 	});
 
-	test("splits and normalizes CORS origins and trusted proxy CIDRs in production", () => {
+	test("splits and normalizes CORS origins, ADMIN origins, and trusted proxy CIDRs in production", () => {
 		const parsed = parseApiEnv({
 			...VALID_PROD_ENV,
-			CORS_ORIGIN: "https://App.Example.com/, https://admin.example.com/",
+			ADMIN_ORIGIN: "https://Admin.Example.com/",
+			CORS_ORIGIN: "https://App.Example.com/, https://www.example.com/",
 		});
+		expect(parsed.ADMIN_ORIGINS).toEqual(["https://admin.example.com"]);
 		expect(parsed.CORS_ORIGINS).toEqual([
 			"https://app.example.com",
-			"https://admin.example.com",
+			"https://www.example.com",
 		]);
 		expect(parsed.TRUSTED_PROXY_CIDRS_LIST).toEqual([
 			"10.0.0.0/8",
@@ -93,6 +97,20 @@ describe("API environment validation", () => {
 			parseApiEnv({
 				...VALID_PROD_ENV,
 				CORS_ORIGIN: "http://app.example.com",
+			})
+		).toThrow("Invalid API environment variables");
+
+		expect(() =>
+			parseApiEnv({
+				...VALID_PROD_ENV,
+				ADMIN_ORIGIN: "http://admin.example.com",
+			})
+		).toThrow("Invalid API environment variables");
+
+		expect(() =>
+			parseApiEnv({
+				...VALID_PROD_ENV,
+				ADMIN_ORIGIN: "",
 			})
 		).toThrow("Invalid API environment variables");
 
@@ -139,6 +157,7 @@ describe("API environment validation", () => {
 
 	test("allows production startup with QUEUE_DRIVER=inline without Redis", () => {
 		const parsed = parseApiEnv({
+			ADMIN_ORIGIN: "https://admin.example.com",
 			BETTER_AUTH_SECRET: "production_secret_with_at_least_32_characters_total",
 			BETTER_AUTH_URL: "https://api.example.com",
 			CORS_ORIGIN: "https://app.example.com",

@@ -1,10 +1,10 @@
 import { expect, mock, test } from "bun:test";
 import type { WorkspaceBriefResponse } from "@workspace/ai-core/contracts";
+import { ApiError } from "@workspace/web-core/api-client";
 import {
 	type AiChargeStatus,
 	attemptWorkspaceBrief,
 } from "./ai-request-recovery";
-import { ApiError } from "./api-client";
 
 const request = { id: "request-1", modelId: "google/gemini-3.5-flash-lite" };
 

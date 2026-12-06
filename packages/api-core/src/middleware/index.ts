@@ -12,8 +12,10 @@ export {
 	resetMemoryRateLimiter,
 } from "./rate-limiter";
 export {
+	createTrustedOriginMiddleware,
 	requireJsonContentType,
 	requireNonImpersonatedSession,
+	requireTrustedAdminOrigin,
 	requireTrustedOrigin,
 } from "./request-guards";
 export { requestIdMiddleware } from "./request-id";

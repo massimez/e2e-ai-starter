@@ -7,7 +7,11 @@ import type {
 	AiThreadDetailResponse,
 	AiThreadsResponse,
 } from "@workspace/ai-core/contracts";
-import { client, orgHeadersInit, parseApiResponse } from "@/lib/api-client";
+import {
+	client,
+	orgHeadersInit,
+	parseApiResponse,
+} from "@workspace/web-core/api-client";
 import { organizationKeys, useWorkspaceWallet } from "@/lib/organization-hooks";
 
 export function syncThreadQueryParam(threadId: string | null) {

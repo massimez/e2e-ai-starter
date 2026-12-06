@@ -8,6 +8,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@workspace/ui/components/card";
+import { parseApiResponse } from "@workspace/web-core/api-client";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { AlertCircle, Bot } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -19,7 +20,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { parseApiResponse } from "@/lib/api-client";
 import { ChatComposer, ChatMessageHistory } from "./ai-chat-conversation-view";
 import type { ChatMessagePartLabels } from "./ai-chat-message-list";
 import type { WorkspaceCitationsLabels } from "./ai-chat-sources";
@@ -160,7 +160,6 @@ export interface AiChatSessionPaneProps {
 	canReadStorage: boolean;
 	initialMessages: UIMessage[];
 	isConfigured: boolean;
-	isImpersonated?: boolean;
 	isRoleResolved: boolean;
 	isStatusPending: boolean;
 	modelId?: string;
@@ -247,7 +246,6 @@ function useAiChatConversation({
 	initialMessages,
 	input,
 	isConfigured,
-	isImpersonated,
 	isRoleResolved,
 	modelId,
 	onConversationFinished,
@@ -262,7 +260,6 @@ function useAiChatConversation({
 	initialMessages: UIMessage[];
 	input: string;
 	isConfigured: boolean;
-	isImpersonated: boolean;
 	isRoleResolved: boolean;
 	modelId: string | undefined;
 	onConversationFinished: () => void;
@@ -335,7 +332,6 @@ function useAiChatConversation({
 	const isStreaming = status === "submitted" || status === "streaming";
 	const isInputDisabled =
 		!(activeOrgId && threadId && isConfigured) ||
-		isImpersonated ||
 		(isRoleResolved && !canExecuteAi);
 	const canSubmit =
 		!(isInputDisabled || isStreaming) && input.trim().length > 0;
@@ -463,7 +459,6 @@ export function AiChatSessionPane({
 	canReadStorage,
 	initialMessages,
 	isConfigured,
-	isImpersonated = false,
 	isRoleResolved,
 	isStatusPending,
 	modelId,
@@ -501,7 +496,6 @@ export function AiChatSessionPane({
 		initialMessages,
 		input,
 		isConfigured,
-		isImpersonated,
 		isRoleResolved,
 		modelId,
 		onConversationFinished,
@@ -573,7 +567,7 @@ export function AiChatSessionPane({
 					statusError={statusError}
 				/>
 
-				{isImpersonated || (isRoleResolved && !canExecuteAi) ? (
+				{isRoleResolved && !canExecuteAi ? (
 					<div
 						className="border-border bg-muted/40 mx-5 mt-4 flex items-start gap-2.5 rounded-lg border p-3.5 text-xs"
 						role="status"
@@ -583,16 +577,14 @@ export function AiChatSessionPane({
 							className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0"
 						/>
 						<p className="text-muted-foreground leading-relaxed">
-							{isImpersonated
-								? t("impersonationDisabled")
-								: t("readOnlyAccess")}
+							{t("readOnlyAccess")}
 						</p>
 					</div>
 				) : null}
 
 				{error ? (
 					<p
-						className="border-destructive/30 bg-destructive/10 text-destructive mx-5 mt-4 rounded-lg border p-3.5 text-xs break-words"
+						className="border-destructive/30 bg-destructive/10 text-destructive mx-5 mt-4 rounded-lg border p-3.5 text-xs wrap-break-word"
 						role="alert"
 					>
 						{error.message}

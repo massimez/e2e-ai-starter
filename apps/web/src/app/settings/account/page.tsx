@@ -1,7 +1,7 @@
 import { SettingsPage } from "@workspace/ui/components/settings-shell";
+import { DashboardTile } from "@workspace/web-core/components/dashboard-tile";
 import { ShieldCheck, UserRound } from "lucide-react";
 import { getScopedTranslations } from "@/i18n/server";
-import { DashboardTile } from "../../dashboard/_components/dashboard-tile";
 
 export default async function AccountSettingsPage() {
 	const t = await getScopedTranslations("AccountSettings.overview.account");

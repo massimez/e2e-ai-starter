@@ -1,5 +1,9 @@
 import type { WorkspaceBriefResponse } from "@workspace/ai-core/contracts";
-import { ApiError, type client, type InferResponseType } from "./api-client";
+import {
+	ApiError,
+	type client,
+	type InferResponseType,
+} from "@workspace/web-core/api-client";
 
 export interface BriefRequest {
 	id: string;

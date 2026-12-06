@@ -96,7 +96,6 @@
     "roleAssistant": "Workspace Assistant",
     "statusThinking": "Thinking…",
     "statusGenerating": "Generating response…",
-    "impersonationDisabled": "AI chat and workspace mutations are disabled during impersonation sessions.",
     "readOnlyAccess": "Your current workspace role has read-only AI access. Ask an admin to grant member or higher access to send prompts.",
     "emptyTitle": "Ask about your active workspace",
     "emptyDescription": "Conversations stay scoped to your active workspace and can search saved files, RAG documents, members, and earlier messages.",

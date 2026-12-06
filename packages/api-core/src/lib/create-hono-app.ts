@@ -258,6 +258,25 @@ export function createRouter() {
 
 const DEFAULT_API_BODY_LIMIT_BYTES = 2 * 1024 * 1024; // 2 MB for API JSON bodies
 
+function isApiPathPrefix(path: string, prefix: string): boolean {
+	return path === prefix || path.startsWith(`${prefix}/`);
+}
+
+function isAllowedCorsOrigin(path: string, origin: string): boolean {
+	if (isApiPathPrefix(path, "/api/admin")) {
+		return env.ADMIN_ORIGINS.includes(origin);
+	}
+	if (
+		isApiPathPrefix(path, "/api/auth") ||
+		isApiPathPrefix(path, "/api/health")
+	) {
+		return (
+			env.CORS_ORIGINS.includes(origin) || env.ADMIN_ORIGINS.includes(origin)
+		);
+	}
+	return env.CORS_ORIGINS.includes(origin);
+}
+
 export function createApp() {
 	const app = new Hono<AppEnv>();
 
@@ -285,11 +304,11 @@ export function createApp() {
 				"X-RateLimit-Reset",
 				"Retry-After",
 			],
-			origin: (origin) => {
+			origin: (origin, c) => {
 				if (!origin) {
 					return null;
 				}
-				if (env.CORS_ORIGINS.includes(origin)) {
+				if (isAllowedCorsOrigin(c.req.path, origin)) {
 					return origin;
 				}
 				return null;

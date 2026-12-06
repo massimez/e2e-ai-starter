@@ -211,6 +211,9 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 				path: "/api/admin/billing/packs/550e8400-e29b-41d4-a716-446655440000",
 			},
 			{ method: "GET", path: "/api/admin/billing/orders" },
+			{ method: "GET", path: "/api/admin/audit" },
+			{ method: "GET", path: "/api/admin/audit/export?format=csv" },
+			{ method: "DELETE", path: "/api/admin/users/usr_1/sessions" },
 			{ method: "GET", path: "/api/admin/system" },
 			{ method: "POST", path: "/api/admin/system/retention/run" },
 			{ method: "POST", path: "/api/admin/system/storage-cleanup" },
@@ -250,6 +253,8 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 			.route("/api/admin", adminRoutes);
 
 		const response = await app.request("/api/admin/system/storage-cleanup", {
+			body: "{}",
+			headers: { "content-type": "application/json" },
 			method: "POST",
 		});
 		await drainAuditLogs();
@@ -266,7 +271,7 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 		);
 	});
 
-	test("blocks direct Better Auth /api/auth/admin/* bypass endpoints while preserving guarded impersonation", async () => {
+	test("blocks all direct Better Auth /api/auth/admin/* endpoints including impersonation", async () => {
 		const app = createApp().route("/api/auth", authRoutes);
 
 		const blockedEndpoints: Array<{ method: string; path: string }> = [
@@ -278,6 +283,9 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 			{ method: "POST", path: "/api/auth/admin/set-user-password" },
 			{ method: "GET", path: "/api/auth/admin/list-users" },
 			{ method: "GET", path: "/api/auth/admin/impersonate-user" },
+			{ method: "POST", path: "/api/auth/admin/impersonate-user" },
+			{ method: "POST", path: "/api/auth/admin/stop-impersonating" },
+			{ method: "POST", path: "/api/auth/sign-in/email-otp" },
 		];
 
 		const responses = await Promise.all(
@@ -289,41 +297,135 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 			expect(res.status).toBe(403);
 		}
 
-		// POST /api/auth/admin/impersonate-user remains guarded by authMiddleware + platformAdminMiddleware
-		const unauthImpersonate = await app.request(
-			"/api/auth/admin/impersonate-user",
+		// Admin-only origin cannot access sign-up, social OAuth, or organization auth endpoints
+		const adminOriginBlockedAuth = [
+			{ method: "POST", path: "/api/auth/sign-up/email" },
+			{ method: "POST", path: "/api/auth/sign-in/social" },
+			{ method: "GET", path: "/api/auth/callback/google" },
+			{ method: "GET", path: "/api/auth/organization/list" },
+		];
+		const adminOriginResponses = await Promise.all(
+			adminOriginBlockedAuth.map((endpoint) =>
+				app.request(endpoint.path, {
+					headers: { Origin: "http://localhost:3003" },
+					method: endpoint.method,
+				})
+			)
+		);
+		for (const res of adminOriginResponses) {
+			expect(res.status).toBe(403);
+		}
+	});
+
+	test("enforces ADMIN_ORIGIN isolation, Sec-Fetch-Site, Referer, and JSON content-type on /api/admin/*", async () => {
+		spyOn(auth.api, "getSession").mockResolvedValue({
+			session: {
+				activeOrganizationId: null,
+				id: "sess_admin",
+				impersonatedBy: null,
+				userId: "usr_admin",
+			},
+			user: {
+				banned: false,
+				email: "admin@example.com",
+				id: "usr_admin",
+				name: "Platform Admin",
+				role: "admin",
+			},
+		} as unknown as Awaited<ReturnType<typeof auth.api.getSession>>);
+		spyOn(adminSystemService, "triggerStorageCleanup").mockResolvedValue({
+			deletedCount: 0,
+			failedCount: 0,
+			processedCount: 0,
+			ranAt: "2026-12-06T12:00:00.000Z",
+		});
+
+		const app = createApp().route("/api/admin", adminRoutes);
+
+		// Public web origin is rejected on /api/admin/* GET reads and POST mutations
+		const webGetRes = await app.request("/api/admin/system", {
+			headers: { Origin: "http://localhost:3000" },
+			method: "GET",
+		});
+		expect(webGetRes.status).toBe(403);
+		expect(webGetRes.headers.get("access-control-allow-origin")).toBeNull();
+
+		const webOriginRes = await app.request(
+			"/api/admin/system/storage-cleanup",
 			{
-				body: JSON.stringify({ userId: "usr_member" }),
-				headers: { "content-type": "application/json" },
+				body: "{}",
+				headers: {
+					"content-type": "application/json",
+					Origin: "http://localhost:3000",
+				},
 				method: "POST",
 			}
 		);
-		expect(unauthImpersonate.status).toBe(401);
-	});
+		expect(webOriginRes.status).toBe(403);
+		expect(webOriginRes.headers.get("access-control-allow-origin")).toBeNull();
 
-	test("checks organization mutations without refreshing the session", async () => {
-		const getSession = spyOn(auth.api, "getSession")
-			.mockResolvedValueOnce({
-				session: { impersonatedBy: null },
-			} as never)
-			.mockResolvedValueOnce({
-				session: { impersonatedBy: "usr_admin" },
-			} as never);
-		const handler = spyOn(auth, "handler").mockResolvedValue(
-			new Response(null, { status: 204 })
+		// Sibling-subdomain same-site, untrusted Referer, and cookie without Origin/Referer are rejected
+		const sameSiteRes = await app.request("/api/admin/system/storage-cleanup", {
+			body: "{}",
+			headers: {
+				"content-type": "application/json",
+				"Sec-Fetch-Site": "same-site",
+			},
+			method: "POST",
+		});
+		expect(sameSiteRes.status).toBe(403);
+
+		const badRefererRes = await app.request(
+			"/api/admin/system/storage-cleanup",
+			{
+				body: "{}",
+				headers: {
+					"content-type": "application/json",
+					Referer: "http://localhost:3000/dashboard",
+				},
+				method: "POST",
+			}
 		);
-		const app = createApp().route("/api/auth", authRoutes);
+		expect(badRefererRes.status).toBe(403);
 
-		const updateOrganization = () =>
-			app.request("/api/auth/organization/update", { method: "POST" });
+		const cookieNoOriginRes = await app.request(
+			"/api/admin/system/storage-cleanup",
+			{
+				body: "{}",
+				headers: {
+					"content-type": "application/json",
+					Cookie: "better-auth.session_token=test",
+				},
+				method: "POST",
+			}
+		);
+		expect(cookieNoOriginRes.status).toBe(403);
 
-		expect((await updateOrganization()).status).toBe(204);
-		expect((await updateOrganization()).status).toBe(403);
-		expect(handler).toHaveBeenCalledTimes(1);
-		expect(getSession).toHaveBeenCalledWith(
-			expect.objectContaining({
-				query: { disableCookieCache: true, disableRefresh: true },
-			})
+		// Bodyless/non-JSON admin POST is rejected with 415
+		const nonJsonAdminPost = await app.request(
+			"/api/admin/system/storage-cleanup",
+			{
+				headers: { Origin: "http://localhost:3003" },
+				method: "POST",
+			}
+		);
+		expect(nonJsonAdminPost.status).toBe(415);
+
+		// Dedicated admin origin with JSON content-type is allowed
+		const adminOriginRes = await app.request(
+			"/api/admin/system/storage-cleanup",
+			{
+				body: "{}",
+				headers: {
+					"content-type": "application/json",
+					Origin: "http://localhost:3003",
+				},
+				method: "POST",
+			}
+		);
+		expect(adminOriginRes.status).toBe(200);
+		expect(adminOriginRes.headers.get("access-control-allow-origin")).toBe(
+			"http://localhost:3003"
 		);
 	});
 

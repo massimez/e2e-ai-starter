@@ -1,3 +1,4 @@
+import { DashboardTile } from "@workspace/web-core/components/dashboard-tile";
 import {
 	AlertTriangle,
 	Bell,
@@ -7,7 +8,6 @@ import {
 	Users,
 } from "lucide-react";
 import { getScopedTranslations } from "@/i18n/server";
-import { DashboardTile } from "../_components/dashboard-tile";
 
 const SETTINGS_CATEGORIES = [
 	{

@@ -1,5 +1,6 @@
 @import "@workspace/ui/styles/globals.css";
-@import "./palettes.css";
+@import "@workspace/ui/styles/palettes.css";
+@import "@workspace/web-core/styles.css";
 
 @source "../../node_modules/streamdown/dist/*.js";
 

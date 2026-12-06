@@ -13,8 +13,9 @@ import {
 	logWarning,
 } from "@workspace/shared/logger";
 import { ac, roles } from "@workspace/shared/permissions";
-import { betterAuth } from "better-auth";
+import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, emailOTP, organization, twoFactor } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import { env } from "../../env";
@@ -57,6 +58,37 @@ const captchaPlugin = createAuthCaptchaPlugin({
 	allowedHostnames: env.TURNSTILE_ALLOWED_HOSTNAMES_LIST,
 	secretKey: env.TURNSTILE_SECRET_KEY,
 });
+
+const disableEmailOtpSignInPlugin: BetterAuthPlugin = {
+	hooks: {
+		before: [
+			{
+				handler: createAuthMiddleware((ctx) => {
+					if (ctx.path === "/sign-in/email-otp") {
+						throw new APIError("FORBIDDEN", {
+							message: "Passwordless email OTP sign-in is disabled.",
+						});
+					}
+					if (
+						ctx.path === "/email-otp/send-verification-otp" &&
+						typeof ctx.body === "object" &&
+						ctx.body !== null &&
+						(ctx.body as { type?: unknown }).type === "sign-in"
+					) {
+						throw new APIError("FORBIDDEN", {
+							message: "Passwordless email OTP sign-in is disabled.",
+						});
+					}
+					return Promise.resolve();
+				}),
+				matcher: (ctx) =>
+					ctx.path === "/sign-in/email-otp" ||
+					ctx.path === "/email-otp/send-verification-otp",
+			},
+		],
+	},
+	id: "disable-email-otp-signin",
+};
 
 const BETTER_AUTH_PREFIX_REGEX = /^\[better-auth\]\s*/iu;
 
@@ -282,21 +314,28 @@ export const auth = betterAuth({
 			},
 		}),
 		emailOTP({
+			disableSignUp: true,
 			sendVerificationOnSignUp: true,
 			storeOTP: "hashed",
 			async sendVerificationOTP({ email, otp, type }, ctx) {
+				if (type === "sign-in") {
+					throw new APIError("FORBIDDEN", {
+						message: "Passwordless email OTP sign-in is disabled.",
+					});
+				}
 				await enqueueEmail({
 					locale: await resolveRecipientLocale(
 						email,
 						ctx?.getCookie(LOCALE_COOKIE)
 					),
 					payload: { code: otp, type },
-					subject: `Your ${type === "sign-in" ? "Sign-in" : "Verification"} Code`,
+					subject: "Your Verification Code",
 					template: "verification-otp",
 					to: email,
 				});
 			},
 		}),
+		disableEmailOtpSignInPlugin,
 		...(captchaPlugin ? [captchaPlugin] : []),
 	],
 	secondaryStorage: {
@@ -362,7 +401,9 @@ export const auth = betterAuth({
 				}
 			: {}),
 	},
-	trustedOrigins: env.CORS_ORIGINS,
+	trustedOrigins: Array.from(
+		new Set([...env.CORS_ORIGINS, ...env.ADMIN_ORIGINS])
+	),
 	user: {
 		additionalFields: {
 			firstName: {

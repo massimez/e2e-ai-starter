@@ -1,8 +1,13 @@
+import { env } from "../../env";
 import { createRouter } from "../../lib/create-hono-app";
+import { ForbiddenError } from "../../lib/errors";
 import { authMiddleware } from "../../middleware/auth";
 import { platformAdminMiddleware } from "../../middleware/platform-admin";
 import { rateLimiter } from "../../middleware/rate-limiter";
-import { requireTrustedOrigin } from "../../middleware/request-guards";
+import {
+	requireJsonContentType,
+	requireTrustedAdminOrigin,
+} from "../../middleware/request-guards";
 import { adminAuditRoutes } from "./audit/route";
 import { adminBillingRoutes } from "./billing/route";
 import { adminOrganizationsRoutes } from "./organizations/route";
@@ -10,10 +15,13 @@ import { adminOverviewRoutes } from "./overview/route";
 import { adminSystemRoutes } from "./system/route";
 import { adminUsersRoutes } from "./users/route";
 
+const JSON_MUTATION_METHODS = new Set(["POST", "PUT", "PATCH"]);
+
 /**
  * Platform Backoffice router mounted at `/api/admin`.
  * Enforces authentication, `platformAdminMiddleware` (`user.role === "admin"`),
- * trusted `Origin` on state-changing requests, per-user rate limiting,
+ * trusted `ADMIN_ORIGINS` (including `Origin` / `Sec-Fetch-Site` checks on reads),
+ * JSON content-type on `POST`/`PUT`/`PATCH` mutations, per-user rate limiting,
  * and `Cache-Control: no-store` once at the boundary.
  */
 export const adminRoutes = createRouter()
@@ -22,12 +30,27 @@ export const adminRoutes = createRouter()
 		authMiddleware,
 		platformAdminMiddleware,
 		async (c, next) => {
+			const method = c.req.method.toUpperCase();
+			if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+				return await requireTrustedAdminOrigin(c, next);
+			}
+			const origin = c.req.header("Origin");
+			if (origin !== undefined && !env.ADMIN_ORIGINS.includes(origin)) {
+				throw new ForbiddenError("Untrusted request origin");
+			}
+			const secFetchSite = c.req.header("Sec-Fetch-Site");
 			if (
-				c.req.method !== "GET" &&
-				c.req.method !== "HEAD" &&
-				c.req.method !== "OPTIONS"
+				secFetchSite !== undefined &&
+				secFetchSite !== "same-origin" &&
+				secFetchSite !== "none"
 			) {
-				return await requireTrustedOrigin(c, next);
+				throw new ForbiddenError("Cross-origin requests are not allowed");
+			}
+			await next();
+		},
+		async (c, next) => {
+			if (JSON_MUTATION_METHODS.has(c.req.method.toUpperCase())) {
+				return await requireJsonContentType(c, next);
 			}
 			await next();
 		},

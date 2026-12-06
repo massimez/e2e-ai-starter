@@ -16,11 +16,7 @@ import { toast } from "sonner";
 import { type AppLocale, getLocaleDirection, LOCALES } from "@/i18n/locales";
 import { replacePathnameLocale } from "@/i18n/routing";
 import { setLocalePreference } from "@/i18n/set-locale-preference";
-import {
-	authClient,
-	getSessionImpersonatedBy,
-	useSession,
-} from "@/lib/auth-client";
+import { authClient, useSession } from "@/lib/auth-client";
 
 const LANGUAGE_NAMES = {
 	ar: "العربية",
@@ -43,7 +39,7 @@ export function LanguageSwitcher() {
 
 		startTransition(async () => {
 			try {
-				if (session?.user && !getSessionImpersonatedBy(session)) {
+				if (session?.user) {
 					const { error } = await authClient.updateUser({ locale: value });
 					const isUnauthorized =
 						error?.status === 401 ||

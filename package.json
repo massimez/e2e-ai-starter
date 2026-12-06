@@ -48,6 +48,7 @@
     "db:seed": "turbo -F @workspace/db db:seed",
     "db:studio": "turbo -F @workspace/db db:studio",
     "dev": "turbo dev",
+    "dev:admin": "turbo -F @workspace/admin dev",
     "dev:ai": "turbo -F @workspace/ai-core studio",
     "dev:api": "turbo -F @workspace/api dev",
     "dev:web": "turbo -F @workspace/web dev",

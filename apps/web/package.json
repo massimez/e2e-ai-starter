@@ -24,14 +24,12 @@
     "@workspace/ai-core": "workspace:*",
     "@workspace/shared": "workspace:*",
     "@workspace/ui": "workspace:*",
+    "@workspace/web-core": "workspace:*",
     "ai": "catalog:",
-    "better-auth": "catalog:",
-    "hono": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "next-intl": "4.16.2",
     "next-sitemap": "4.2.3",
-    "next-themes": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "sonner": "catalog:",
@@ -41,10 +39,10 @@
   "devDependencies": {
     "@next/bundle-analyzer": "catalog:",
     "@tailwindcss/postcss": "catalog:",
+    "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@workspace/api": "workspace:*",
     "tailwindcss": "catalog:",
     "typescript": "catalog:"
   }

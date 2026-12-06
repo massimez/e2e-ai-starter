@@ -1,5 +1,5 @@
+import { ApiError } from "@workspace/web-core/api-client";
 import type { useTranslations } from "next-intl";
-import { ApiError } from "@/lib/api-client";
 
 export class StorageUploadError extends Error {}
 

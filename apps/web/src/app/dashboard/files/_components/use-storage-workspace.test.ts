@@ -1,7 +1,7 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { parseApiResponse } from "@workspace/web-core/api-client";
 import { createTranslator } from "next-intl";
 import { loadMessages } from "@/i18n/messages";
-import { parseApiResponse } from "@/lib/api-client";
 import { getStorageErrorMessage } from "./storage-errors";
 import {
 	hasInFlightRagIndexing,

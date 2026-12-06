@@ -221,7 +221,6 @@
     "title": "Facturation et crédits",
     "description": "Achetez des packs de crédits ponctuels et consultez vos reçus de paiement.",
     "noPermission": "Vous n’avez pas l’autorisation de consulter la facturation de cet espace de travail. Demandez l’accès à un propriétaire ou un administrateur.",
-    "impersonatedNotice": "Les achats sont désactivés pendant les sessions d’usurpation d’identité.",
     "badges": {
       "mockMode": "Mode simulation"
     },
@@ -318,7 +317,6 @@
       "total": "Total"
     },
     "notices": {
-      "impersonated": "Les actions de paiement simulé sont désactivées pendant une session d’usurpation d’identité.",
       "noPurchasePermission": "Vous n’avez pas l’autorisation de finaliser des achats pour cet espace de travail."
     },
     "actions": {

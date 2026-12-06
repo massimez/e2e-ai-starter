@@ -5,13 +5,13 @@ import {
 	isOrgAdminRole,
 	parseMemberRoles,
 } from "@workspace/shared/permissions";
-import { toast } from "sonner";
 import {
 	client,
 	type InferResponseType,
 	orgHeadersInit,
 	parseApiResponse,
-} from "./api-client";
+} from "@workspace/web-core/api-client";
+import { toast } from "sonner";
 import { authClient } from "./auth-client";
 import {
 	organizationKeys,

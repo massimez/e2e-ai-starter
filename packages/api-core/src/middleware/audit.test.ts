@@ -126,10 +126,10 @@ describe("access audit middleware", () => {
 		expect(recorded[1]?.organizationId).toBe("org_tenant_1");
 	});
 
-	test("pre-captures stop-impersonating actor, skips double lookup on 401, and avoids org pollution on /api/admin/*", async () => {
+	test("pre-captures sign-out actor, skips double lookup on 401, and avoids org pollution on /api/admin/*", async () => {
 		const recorded: AuditLogRecord[] = [];
 		let resolverCalls = 0;
-		let impersonationStopped = false;
+		let signedOut = false;
 
 		const app = new Hono<AppEnv>()
 			.use(
@@ -137,7 +137,7 @@ describe("access audit middleware", () => {
 				createAccessAuditMiddleware({
 					resolveSession: () => {
 						resolverCalls += 1;
-						if (impersonationStopped) {
+						if (signedOut) {
 							return Promise.resolve(null);
 						}
 						return Promise.resolve({
@@ -156,11 +156,11 @@ describe("access audit middleware", () => {
 					},
 				})
 			)
-			.post("/api/auth/admin/stop-impersonating", (c) => {
-				impersonationStopped = true;
+			.post("/api/auth/sign-out", (c) => {
+				signedOut = true;
 				c.set("auditMeta", {
-					action: "admin.user.impersonate_stop",
-					entityType: "user",
+					action: "auth.sign_out",
+					entityType: "session",
 					organizationId: null,
 				});
 				return c.json({ ok: true });
@@ -187,7 +187,7 @@ describe("access audit middleware", () => {
 				return c.json({ ok: true });
 			});
 
-		await app.request("/api/auth/admin/stop-impersonating", {
+		await app.request("/api/auth/sign-out", {
 			headers: { cookie: "better-auth.session_token=imp" },
 			method: "POST",
 		});
@@ -204,8 +204,8 @@ describe("access audit middleware", () => {
 		expect(resolverCalls).toBe(1);
 		expect(recorded).toHaveLength(3);
 
-		// stop-impersonating keeps pre-captured actor & impersonatedBy
-		expect(recorded[0]?.action).toBe("admin.user.impersonate_stop");
+		// sign-out keeps pre-captured actor & impersonatedBy
+		expect(recorded[0]?.action).toBe("auth.sign_out");
 		expect(recorded[0]?.userId).toBe("usr_customer");
 		expect(recorded[0]?.details?.impersonatedBy).toBe("usr_superadmin");
 		expect(recorded[0]?.organizationId).toBeNull();

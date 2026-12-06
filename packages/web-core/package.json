@@ -1,0 +1,47 @@
+{
+  "name": "@workspace/web-core",
+  "version": "0.1.0",
+  "private": true,
+  "sideEffects": [
+    "*.css"
+  ],
+  "type": "module",
+  "exports": {
+    "./styles.css": "./src/styles.css",
+    "./env": "./src/env.ts",
+    "./env-server": "./src/env-server.ts",
+    "./api-client": "./src/api-client.ts",
+    "./auth-client": "./src/auth-client.ts",
+    "./auth-server": "./src/auth-server.ts",
+    "./api-proxy": "./src/api-proxy.ts",
+    "./security": "./src/security.ts",
+    "./providers": "./src/providers.tsx",
+    "./format": "./src/format.ts",
+    "./session-device": "./src/session-device.ts",
+    "./hooks": "./src/hooks.ts",
+    "./billing": "./src/billing.ts",
+    "./components/*": "./src/components/*.tsx"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "catalog:",
+    "@workspace/shared": "workspace:*",
+    "@workspace/ui": "workspace:*",
+    "better-auth": "catalog:",
+    "hono": "catalog:",
+    "lucide-react": "catalog:",
+    "next": "catalog:",
+    "next-themes": "catalog:",
+    "react": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@workspace/api": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

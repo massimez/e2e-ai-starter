@@ -1,7 +1,6 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { isPlatformAdminRole } from "@workspace/shared/permissions";
 import {
 	Avatar,
 	AvatarFallback,
@@ -21,7 +20,6 @@ import {
 	LayoutDashboard,
 	LogOut,
 	Settings,
-	ShieldAlert,
 	Sparkles,
 	User,
 	UserRoundCog,
@@ -37,7 +35,6 @@ export interface AccountMenuUser {
 	email?: string | null;
 	image?: string | null;
 	name?: string | null;
-	role?: string | null;
 }
 
 interface UserAccountMenuProps {
@@ -69,7 +66,6 @@ export function UserAccountMenu({
 	const router = useRouter();
 	const locale = useLocale();
 	const t = useTranslations("Shell");
-	const isPlatformAdmin = isPlatformAdminRole(user?.role);
 
 	let roleLabel: string | null = null;
 	if (role) {
@@ -193,21 +189,6 @@ export function UserAccountMenu({
 						{t("accountMenu.accountSettings")}
 					</Link>
 				</DropdownMenuItem>
-
-				{isPlatformAdmin ? (
-					<>
-						<DropdownMenuSeparator />
-						<DropdownMenuItem asChild>
-							<Link
-								className="flex cursor-pointer items-center gap-2.5 rounded-lg p-2 text-sm font-medium"
-								href="/admin"
-							>
-								<ShieldAlert className="text-primary h-4 w-4" />
-								{t("accountMenu.platformBackoffice")}
-							</Link>
-						</DropdownMenuItem>
-					</>
-				) : null}
 
 				<DropdownMenuSeparator />
 				<DropdownMenuItem

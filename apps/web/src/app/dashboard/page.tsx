@@ -1,3 +1,4 @@
+import { DashboardTile } from "@workspace/web-core/components/dashboard-tile";
 import {
 	AlertTriangle,
 	ArrowRight,
@@ -13,7 +14,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getScopedTranslations } from "@/i18n/server";
 import { getServerSession } from "@/lib/auth-server";
-import { DashboardTile } from "./_components/dashboard-tile";
 
 export async function generateMetadata(): Promise<Metadata> {
 	const t = await getScopedTranslations("Dashboard.metadata");

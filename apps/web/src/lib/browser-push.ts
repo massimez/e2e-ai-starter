@@ -1,4 +1,4 @@
-import { client, parseApiResponse } from "./api-client";
+import { client, parseApiResponse } from "@workspace/web-core/api-client";
 import { registerServiceWorker } from "./service-worker";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {

@@ -38,6 +38,7 @@
     "headingMain": "Already built.",
     "tablistLabel": "Built-in workspace features",
     "liveRoutesNote": "Live routes wired in this monorepo. Click the address bar to open <code>{href}</code>.",
+    "standaloneAppNote": "Served as an isolated standalone app in <code>{href}</code> with dedicated origin and cookie boundaries.",
     "tabs": {
       "ai": {
         "label": "AI chat & hybrid RAG",
@@ -59,7 +60,7 @@
       },
       "admin": {
         "label": "Platform admin",
-        "bullet1": "Isolated /admin console guarded by user.role, never member.role",
+        "bullet1": "Standalone apps/admin backoffice guarded by user.role and dedicated ADMIN_ORIGIN",
         "bullet2": "PostgreSQL audit_log_immutability_trigger with CSV/JSON export",
         "bullet3": "User, organization, workspace credit, and system health controls"
       },
@@ -118,7 +119,7 @@
     "items": {
       "whatIs": {
         "question": "What is {appName}?",
-        "answer": "A TypeScript Turborepo monorepo for shipping multi-tenant B2B AI SaaS. It pairs Next.js 16, a dedicated Hono API on Bun, BullMQ background workers, Mastra AI with hybrid Postgres RAG, Stripe credit-ledger billing, Better Auth dynamic RBAC, and an isolated /admin console with pre-wired rules and hooks for AI coding agents."
+        "answer": "A TypeScript Turborepo monorepo for shipping multi-tenant B2B AI SaaS. It pairs Next.js 16, a dedicated Hono API on Bun, BullMQ background workers, Mastra AI with hybrid Postgres RAG, Stripe credit-ledger billing, Better Auth dynamic RBAC, and a standalone apps/admin backoffice with pre-wired rules and hooks for AI coding agents."
       },
       "comparison": {
         "question": "How is it different from ShipFast, supastarter, MakerKit, or Agentic Boilerplate?",

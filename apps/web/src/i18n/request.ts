@@ -1,8 +1,8 @@
+import { SESSION_COOKIE_NAMES } from "@workspace/web-core/security";
 import { cookies, headers } from "next/headers";
 import { hasLocale } from "next-intl";
 import { getRequestConfig } from "next-intl/server";
 import { getServerSession } from "@/lib/auth-server";
-import { SESSION_COOKIE_NAMES } from "@/lib/session-cookie";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, LOCALES } from "./locales";
 import { loadMessages } from "./messages";
 import { isAppLocale, matchAcceptLanguage, URL_LOCALE_HEADER } from "./routing";

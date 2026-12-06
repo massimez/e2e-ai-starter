@@ -1,5 +1,7 @@
 import path from "node:path";
 import bundleAnalyzer from "@next/bundle-analyzer";
+import { buildRemoteImagePatterns } from "@workspace/web-core/env";
+import { buildBaseSecurityHeaders } from "@workspace/web-core/security";
 import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import createNextIntlPlugin from "next-intl/plugin";
@@ -13,26 +15,14 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const isProduction = process.env.NODE_ENV === "production";
 const noIndex = { key: "X-Robots-Tag", value: "noindex, nofollow" };
 
-const extraRemotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] =
-	[];
-for (const candidate of [process.env.S3_PUBLIC_URL, process.env.S3_ENDPOINT]) {
-	if (candidate) {
-		try {
-			const parsed = new URL(candidate);
-			if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-				extraRemotePatterns.push({
-					hostname: parsed.hostname,
-					port: parsed.port || undefined,
-					protocol: parsed.protocol.slice(0, -1) as "http" | "https",
-				});
-			}
-		} catch {
-			// Ignore malformed optional image domain
-		}
-	}
-}
+const extraRemotePatterns = buildRemoteImagePatterns([
+	process.env.NEXT_PUBLIC_STORAGE_ORIGIN,
+]);
 
 const nextConfig: NextConfig = {
+	experimental: {
+		optimizePackageImports: ["@workspace/ui"],
+	},
 	output: "standalone",
 	outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
 	trailingSlash: false,
@@ -46,35 +36,7 @@ const nextConfig: NextConfig = {
 		],
 	},
 	async headers() {
-		const securityHeaders = [
-			{
-				key: "Permissions-Policy",
-				value: "camera=(), microphone=(), geolocation=()",
-			},
-			{
-				key: "Referrer-Policy",
-				value: "strict-origin-when-cross-origin",
-			},
-			{
-				key: "X-Content-Type-Options",
-				value: "nosniff",
-			},
-			{
-				key: "X-Frame-Options",
-				value: "DENY",
-			},
-			{
-				key: "X-XSS-Protection",
-				value: "0",
-			},
-		];
-
-		if (isProduction) {
-			securityHeaders.push({
-				key: "Strict-Transport-Security",
-				value: "max-age=31536000; includeSubDomains",
-			});
-		}
+		const securityHeaders = buildBaseSecurityHeaders(isProduction);
 
 		return [
 			{

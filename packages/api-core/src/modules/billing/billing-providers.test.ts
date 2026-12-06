@@ -25,6 +25,7 @@ import {
 } from "./service";
 
 const VALID_PROD_ENV: Record<string, string> = {
+	ADMIN_ORIGIN: "https://admin.example.com",
 	BETTER_AUTH_SECRET: "production_secret_with_at_least_32_characters_total",
 	BETTER_AUTH_URL: "https://api.example.com",
 	CORS_ORIGIN: "https://app.example.com",

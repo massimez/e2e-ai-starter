@@ -1,8 +1,8 @@
 import { APP_CONFIG } from "@workspace/shared/config";
+import { BrandMark } from "@workspace/ui/components/brand-mark";
 import { GitHubIcon } from "@workspace/ui/components/icons/brands";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { BrandMark } from "@/components/brand-mark";
 import { buildLocalizedPath } from "@/i18n/routing";
 
 const FOOTER_COLUMNS = [
@@ -25,8 +25,6 @@ const FOOTER_COLUMNS = [
 				href: "/settings/workspace/members",
 				labelKey: "footer.links.membersRbac",
 			},
-			{ href: "/admin", labelKey: "footer.links.adminConsole" },
-			{ href: "/admin/audit", labelKey: "footer.links.auditLog" },
 			{ href: "/onboarding", labelKey: "footer.links.onboarding" },
 		],
 	},

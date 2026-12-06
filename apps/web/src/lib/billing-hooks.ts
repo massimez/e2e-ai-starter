@@ -7,7 +7,7 @@ import {
 	type InferResponseType,
 	orgHeadersInit,
 	parseApiResponse,
-} from "./api-client";
+} from "@workspace/web-core/api-client";
 import { organizationKeys } from "./organization-role-hooks";
 
 export type BillingCatalogResponse = InferResponseType<
@@ -18,7 +18,6 @@ type BillingOrdersPageResponse = InferResponseType<
 	typeof client.api.billing.orders.$get,
 	200
 >["data"];
-type BillingOrderItem = BillingOrdersPageResponse["items"][number];
 export type BillingOrderDetailResponse = InferResponseType<
 	(typeof client.api.billing.orders)[":orderId"]["$get"],
 	200
@@ -28,20 +27,7 @@ type BillingCheckoutResponse = InferResponseType<
 	200
 >["data"];
 
-export const BILLING_ORDER_STATUS_META: Record<
-	BillingOrderItem["status"],
-	{
-		label: string;
-		variant: "destructive" | "outline" | "secondary" | "success" | "warning";
-	}
-> = {
-	canceled: { label: "Canceled", variant: "outline" },
-	disputed: { label: "Disputed", variant: "destructive" },
-	paid: { label: "Paid", variant: "success" },
-	partially_refunded: { label: "Partially refunded", variant: "warning" },
-	pending: { label: "Pending", variant: "secondary" },
-	refunded: { label: "Refunded", variant: "warning" },
-};
+export { BILLING_ORDER_STATUS_META } from "@workspace/web-core/billing";
 
 export function formatPerCreditRate(
 	amountMinor: number,

@@ -1,19 +1,21 @@
 import "./globals.css";
 import { APP_CONFIG } from "@workspace/shared/config";
 import { Toaster } from "@workspace/ui/components/sonner";
+import {
+	getThemePalette,
+	THEME_PALETTE_COOKIE,
+} from "@workspace/ui/lib/theme-palettes";
+import { ThemeProvider } from "@workspace/web-core/providers";
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
-import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { publicWebEnv } from "@/env";
 import { getLocaleDirection } from "@/i18n/locales";
-import { getThemePalette, THEME_PALETTE_COOKIE } from "@/lib/theme-palettes";
 import { AuthProvider } from "@/providers/auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
-import { ThemeProvider } from "@/providers/theme-provider";
 
 const schibstedGrotesk = Schibsted_Grotesk({
 	display: "swap",
@@ -82,7 +84,6 @@ export default async function RootLayout({
 					<QueryProvider>
 						<NextIntlClientProvider messages={{ Shell }}>
 							<AuthProvider locale={locale} nonce={nonce}>
-								<ImpersonationBanner />
 								{children}
 								<Toaster
 									dir={dir}

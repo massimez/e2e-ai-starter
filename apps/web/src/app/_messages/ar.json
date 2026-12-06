@@ -38,6 +38,7 @@
     "headingMain": "مبنية بالكامل.",
     "tablistLabel": "مزايا مساحة العمل المدمجة",
     "liveRoutesNote": "مسارات حيّة مربوطة في هذا المستودع. انقر على شريط العنوان لفتح <code>{href}</code>.",
+    "standaloneAppNote": "يُقدَّم كتطبيق مستقل ومعزول في <code>{href}</code> بنطاق وملفات تعريف ارتباط منفصلة.",
     "tabs": {
       "ai": {
         "label": "دردشة AI وبحث RAG هجين",
@@ -59,7 +60,7 @@
       },
       "admin": {
         "label": "إدارة المنصة",
-        "bullet1": "لوحة /admin معزولة محمية عبر user.role وليس member.role أبدًا",
+        "bullet1": "تطبيق إدارة مستقل apps/admin محمي عبر user.role ونطاق ADMIN_ORIGIN مخصّص",
         "bullet2": "مشغّل PostgreSQL audit_log_immutability_trigger مع تصدير CSV وJSON",
         "bullet3": "التحكم بالمستخدمين والمؤسسات وأرصدة مساحات العمل وسلامة النظام"
       },
@@ -118,7 +119,7 @@
     "items": {
       "whatIs": {
         "question": "ما هو {appName}؟",
-        "answer": "مستودع موحّد بلغة TypeScript وTurborepo لإطلاق منصات SaaS B2B متعددة المستأجرين بالذكاء الاصطناعي. يجمع بين Next.js 16، وواجهة Hono API مخصّصة على Bun، وعمال BullMQ في الخلفية، وMastra AI مع بحث RAG هجين على Postgres، وفوترة أرصدة بدفتر أستاذ عبر Stripe، وصلاحيات RBAC ديناميكية مع Better Auth، ولوحة /admin معزولة مزوّدة بقواعد وخطافات جاهزة لوكلاء البرمجة."
+        "answer": "مستودع موحّد بلغة TypeScript وTurborepo لإطلاق منصات SaaS B2B متعددة المستأجرين بالذكاء الاصطناعي. يجمع بين Next.js 16، وواجهة Hono API مخصّصة على Bun، وعمال BullMQ في الخلفية، وMastra AI مع بحث RAG هجين على Postgres، وفوترة أرصدة بدفتر أستاذ عبر Stripe، وصلاحيات RBAC ديناميكية مع Better Auth، وتطبيق إدارة مستقل apps/admin مزوّدة بقواعد وخطافات جاهزة لوكلاء البرمجة."
       },
       "comparison": {
         "question": "كيف يختلف عن ShipFast وsupastarter وMakerKit وAgentic Boilerplate؟",

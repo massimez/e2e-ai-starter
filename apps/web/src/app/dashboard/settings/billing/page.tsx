@@ -9,13 +9,12 @@ import {
 	SettingsSectionHeader,
 } from "@workspace/ui/components/settings-shell";
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import { ApiError } from "@workspace/web-core/api-client";
 import { Coins, Receipt, RefreshCw } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api-client";
-import { getSessionImpersonatedBy } from "@/lib/auth-client";
 import {
 	isSafeCheckoutUrl,
 	useBillingCatalog,
@@ -421,9 +420,8 @@ function useWorkspaceBillingQueries({
 		return () => window.removeEventListener("pageshow", handlePageShow);
 	}, []);
 
-	const impersonated = Boolean(getSessionImpersonatedBy(session));
 	const canReadBilling = hasPermission("billing:read");
-	const canManageBilling = !impersonated && hasPermission("billing:manage");
+	const canManageBilling = hasPermission("billing:manage");
 	const canReadWallet = Boolean(
 		session?.user.id && (hasPermission("ai:read") || canReadBilling)
 	);
@@ -444,7 +442,6 @@ function useWorkspaceBillingQueries({
 		catalogQuery,
 		checkingOutPackId,
 		checkoutMutation,
-		impersonated,
 		ordersQuery,
 		page,
 		pendingOpByKeyRef,
@@ -651,15 +648,6 @@ function WorkspaceBillingContent() {
 					}
 					orderId={returnedOrderId}
 				/>
-			) : null}
-
-			{billing.impersonated ? (
-				<div
-					className="border-border/70 bg-muted/40 rounded-xl border px-4 py-3 text-xs"
-					role="status"
-				>
-					{t("impersonatedNotice")}
-				</div>
 			) : null}
 
 			<WorkspaceBillingSections billing={billing} />

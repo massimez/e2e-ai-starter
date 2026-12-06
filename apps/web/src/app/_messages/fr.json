@@ -38,6 +38,7 @@
     "headingMain": "Déjà construit.",
     "tablistLabel": "Fonctionnalités intégrées de l’espace de travail",
     "liveRoutesNote": "Routes actives câblées dans ce monorepo. Cliquez sur la barre d’adresse pour ouvrir <code>{href}</code>.",
+    "standaloneAppNote": "Servi en tant qu’application autonome isolée dans <code>{href}</code> avec son propre domaine et ses propres cookies.",
     "tabs": {
       "ai": {
         "label": "Chat IA et RAG hybride",
@@ -59,7 +60,7 @@
       },
       "admin": {
         "label": "Administration plateforme",
-        "bullet1": "Console /admin isolée protégée par user.role, jamais member.role",
+        "bullet1": "Back-office autonome apps/admin protégé par user.role et ADMIN_ORIGIN dédié",
         "bullet2": "Trigger PostgreSQL audit_log_immutability_trigger avec export CSV/JSON",
         "bullet3": "Contrôles utilisateurs, organisations, crédits et santé du système"
       },
@@ -118,7 +119,7 @@
     "items": {
       "whatIs": {
         "question": "Qu’est-ce que {appName} ?",
-        "answer": "Un monorepo TypeScript Turborepo pour livrer des SaaS IA B2B multi-locataires. Il associe Next.js 16, une API Hono dédiée sur Bun, des workers BullMQ en arrière-plan, Mastra AI avec un RAG hybride Postgres, une facturation par grand livre de crédits Stripe, un RBAC dynamique Better Auth et une console /admin isolée avec des règles et hooks préconfigurés pour les agents de code IA."
+        "answer": "Un monorepo TypeScript Turborepo pour livrer des SaaS IA B2B multi-locataires. Il associe Next.js 16, une API Hono dédiée sur Bun, des workers BullMQ en arrière-plan, Mastra AI avec un RAG hybride Postgres, une facturation par grand livre de crédits Stripe, un RBAC dynamique Better Auth et un back-office autonome apps/admin avec des règles et hooks préconfigurés pour les agents de code IA."
       },
       "comparison": {
         "question": "Quelle différence avec ShipFast, supastarter, MakerKit ou Agentic Boilerplate ?",

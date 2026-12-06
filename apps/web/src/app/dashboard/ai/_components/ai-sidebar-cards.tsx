@@ -14,6 +14,11 @@ import {
 } from "@workspace/ui/components/card";
 import { DeleteConfirmationDialog } from "@workspace/ui/components/delete-confirmation-dialog";
 import {
+	client,
+	orgHeadersInit,
+	parseApiResponse,
+} from "@workspace/web-core/api-client";
+import {
 	ChevronLeft,
 	ChevronRight,
 	Loader2,
@@ -29,7 +34,6 @@ import {
 	type BriefRequest,
 	type BriefRequestOutcome,
 } from "@/lib/ai-request-recovery";
-import { client, orgHeadersInit, parseApiResponse } from "@/lib/api-client";
 import type { WorkspaceWallet } from "@/lib/organization-hooks";
 import { renderSafeMarkdown } from "./markdown-renderer";
 

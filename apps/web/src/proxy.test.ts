@@ -201,7 +201,6 @@ test.each([
 	"/ar",
 	"/dashboard",
 	"/dashboard/ai",
-	"/admin",
 	"/onboarding",
 	"/settings/account",
 	"/sw.js/foo",
@@ -217,8 +216,6 @@ test.each([
 });
 
 test.each([
-	"/admin",
-	"/admin/audit",
 	"/settings",
 	"/settings/account",
 	"/settings/account/profile",

@@ -7,9 +7,13 @@ import {
 	type KnowledgeIndexStatus,
 	STORAGE_CONFIG,
 } from "@workspace/shared/storage";
+import {
+	client,
+	orgHeadersInit,
+	parseApiResponse,
+} from "@workspace/web-core/api-client";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { client, orgHeadersInit, parseApiResponse } from "@/lib/api-client";
 import type {
 	StorageFolderItem,
 	StorageUploadItem,

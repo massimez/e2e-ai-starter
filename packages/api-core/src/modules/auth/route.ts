@@ -1,14 +1,13 @@
+import type { MiddlewareHandler } from "hono";
+import { env } from "../../env";
 import { auth } from "../../lib/auth/index";
-import { createErrorResponse, createRouter } from "../../lib/create-hono-app";
+import {
+	type AppEnv,
+	createErrorResponse,
+	createRouter,
+} from "../../lib/create-hono-app";
 import { extractClientIp } from "../../lib/ip";
-import { authMiddleware } from "../../middleware/auth";
-import { platformAdminMiddleware } from "../../middleware/platform-admin";
 import { rateLimiter } from "../../middleware/rate-limiter";
-
-const ALLOWED_BETTER_AUTH_ADMIN_PATHS = new Set([
-	"/impersonate-user",
-	"/stop-impersonating",
-]);
 
 const ALLOWED_IMPERSONATED_ORG_POST_PATHS = new Set([
 	"/has-permission",
@@ -26,19 +25,27 @@ function extractAuthSubpath(path: string, prefix: string): string | null {
 	return path.slice(idx + prefix.length);
 }
 
-async function readImpersonationTargetUserId(
-	req: Request
-): Promise<string | null> {
-	try {
-		const payload = (await req.clone().json()) as { userId?: unknown };
-		return typeof payload.userId === "string" &&
-			payload.userId.trim().length > 0
-			? payload.userId.trim()
-			: null;
-	} catch {
-		return null;
+function isAdminOnlyOrigin(origin: string | undefined): boolean {
+	if (!origin) {
+		return false;
 	}
+	return (
+		env.ADMIN_ORIGINS.includes(origin) && !env.CORS_ORIGINS.includes(origin)
+	);
 }
+
+const blockAdminOnlyOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
+	if (isAdminOnlyOrigin(c.req.header("Origin"))) {
+		return c.json(
+			createErrorResponse(
+				"ForbiddenError",
+				"This authentication endpoint is not enabled for the platform backoffice origin."
+			),
+			403
+		);
+	}
+	await next();
+};
 
 export const authRoutes = createRouter()
 	.use(
@@ -49,6 +56,23 @@ export const authRoutes = createRouter()
 		},
 		rateLimiter(60_000, 20)
 	)
+	// Passwordless email-OTP sign-in is disabled so password + TOTP 2FA cannot be bypassed.
+	.use("/sign-in/email-otp", (c) =>
+		Promise.resolve(
+			c.json(
+				createErrorResponse(
+					"ForbiddenError",
+					"Passwordless email OTP sign-in is disabled."
+				),
+				403
+			)
+		)
+	)
+	// Backoffice origin is password + 2FA only: block sign-up, OAuth, and org endpoints.
+	.use("/sign-up/*", blockAdminOnlyOrigin)
+	.use("/sign-in/social", blockAdminOnlyOrigin)
+	.use("/callback/*", blockAdminOnlyOrigin)
+	.use("/organization/*", blockAdminOnlyOrigin)
 	// Stricter rate limits for login/signup attempts (10 per minute)
 	.use("/sign-in/*", rateLimiter(60_000, 10))
 	.use("/sign-up/*", rateLimiter(60_000, 10))
@@ -67,60 +91,18 @@ export const authRoutes = createRouter()
 		},
 		rateLimiter(60_000, 10)
 	)
-	// Lock down Better Auth's built-in admin plugin routes: only impersonation lifecycle
-	// endpoints remain active here; all user/role/ban mutations must go through `/api/admin/*`.
-	.use("/admin/*", async (c, next) => {
-		const subPath = extractAuthSubpath(c.req.path, "/admin");
-		if (
-			c.req.method.toUpperCase() !== "POST" ||
-			!subPath ||
-			!ALLOWED_BETTER_AUTH_ADMIN_PATHS.has(subPath)
-		) {
-			return c.json(
+	// Lock down all Better Auth built-in admin plugin routes (including impersonation);
+	// all platform backoffice operations must go through `/api/admin/*`.
+	.use("/admin/*", (c) =>
+		Promise.resolve(
+			c.json(
 				createErrorResponse(
 					"ForbiddenError",
 					"Direct Better Auth admin endpoints are disabled. Use /api/admin/* instead."
 				),
 				403
-			);
-		}
-		await next();
-		c.header("Cache-Control", "no-store");
-	})
-	.use(
-		"/admin/impersonate-user",
-		authMiddleware,
-		platformAdminMiddleware,
-		rateLimiter(60_000, 10, {
-			identity: "user",
-			operation: "auth:admin:impersonate-user",
-		}),
-		async (c, next) => {
-			const targetUserId = await readImpersonationTargetUserId(c.req.raw);
-			c.set("auditMeta", {
-				action: "admin.user.impersonate_start",
-				details: targetUserId ? { targetUserId } : undefined,
-				entityId: targetUserId,
-				entityType: "user",
-				organizationId: null,
-			});
-			await next();
-		}
-	)
-	.use(
-		"/admin/stop-impersonating",
-		rateLimiter(60_000, 20, {
-			identity: "ip",
-			operation: "auth:admin:stop-impersonating",
-		}),
-		async (c, next) => {
-			c.set("auditMeta", {
-				action: "admin.user.impersonate_stop",
-				entityType: "user",
-				organizationId: null,
-			});
-			await next();
-		}
+			)
+		)
 	)
 	// Organization management / invitation abuse protection (20 per minute)
 	.use("/organization/*", rateLimiter(60_000, 20), async (c, next) => {

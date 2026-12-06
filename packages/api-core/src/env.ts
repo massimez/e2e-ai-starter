@@ -69,6 +69,7 @@ const optionalUrlSchema = optionalTrimmedStringSchema.refine(
 
 function validateProductionEnv(
 	data: {
+		ADMIN_ORIGIN: string;
 		BETTER_AUTH_SECRET: string;
 		BETTER_AUTH_URL: string;
 		BILLING_PUBLIC_APP_URL: string | undefined;
@@ -121,6 +122,18 @@ function validateProductionEnv(
 		});
 	}
 
+	const insecureAdminOrigins = parseCsvList(data.ADMIN_ORIGIN).filter(
+		(origin) => !isHttpsOrLocalUrl(origin)
+	);
+	if (insecureAdminOrigins.length > 0) {
+		ctx.addIssue({
+			code: "custom",
+			message:
+				"ADMIN_ORIGIN entries must use https:// in production (except localhost/127.0.0.1).",
+			path: ["ADMIN_ORIGIN"],
+		});
+	}
+
 	if (
 		data.BILLING_PUBLIC_APP_URL &&
 		!isHttpsOrLocalUrl(data.BILLING_PUBLIC_APP_URL)
@@ -143,6 +156,7 @@ function validateProductionEnv(
 	}
 
 	const requiredInProd: string[] = [
+		"ADMIN_ORIGIN",
 		"DATABASE_URL",
 		"BETTER_AUTH_URL",
 		"CORS_ORIGIN",
@@ -206,6 +220,22 @@ const coreApiEnvObjectSchema = z.object({
 		.string()
 		.refine(isValidHttpUrl, "BETTER_AUTH_URL must be a valid HTTP(S) URL")
 		.default("http://localhost:3001"),
+	ADMIN_ORIGIN: z
+		.string()
+		.default("http://localhost:3003")
+		.refine(
+			(value) => {
+				const origins = parseCsvList(value);
+				return (
+					origins.length > 0 &&
+					origins.every((origin) => isValidHttpUrl(origin))
+				);
+			},
+			{
+				message:
+					"ADMIN_ORIGIN must contain one or more comma-separated HTTP(S) origins",
+			}
+		),
 	CORS_ORIGIN: z
 		.string()
 		.default("http://localhost:3000")
@@ -352,11 +382,15 @@ export function parseCoreApiEnv(
 	}
 
 	const rawEnv = parsed.data;
+	const adminOrigins = parseCsvList(rawEnv.ADMIN_ORIGIN).map(
+		(origin) => new URL(origin).origin
+	);
 	const corsOrigins = parseCsvList(rawEnv.CORS_ORIGIN).map(
 		(origin) => new URL(origin).origin
 	);
 	return {
 		...rawEnv,
+		ADMIN_ORIGINS: adminOrigins,
 		BILLING_APP_ORIGIN: rawEnv.BILLING_PUBLIC_APP_URL
 			? new URL(rawEnv.BILLING_PUBLIC_APP_URL).origin
 			: (corsOrigins[0] ?? "http://localhost:3000"),

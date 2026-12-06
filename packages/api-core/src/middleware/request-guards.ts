@@ -18,17 +18,77 @@ export const requireNonImpersonatedSession = createMiddleware<AppEnv>(
 	}
 );
 
-export const requireTrustedOrigin = createMiddleware<AppEnv>(
-	async (c, next) => {
-		const origin = c.req.header("Origin");
-		if (origin !== undefined) {
-			if (!env.CORS_ORIGINS.includes(origin)) {
-				throw new ForbiddenError("Untrusted request origin");
-			}
-		} else if (c.req.header("Sec-Fetch-Site") === "cross-site") {
+export interface TrustedOriginOptions {
+	rejectSameSite?: boolean;
+	requireOriginWithCookie?: boolean;
+}
+
+function parseRefererOrigin(referer: string): string | null {
+	const parsed = URL.parse(referer);
+	if (
+		!parsed ||
+		(parsed.protocol !== "http:" && parsed.protocol !== "https:")
+	) {
+		return null;
+	}
+	return parsed.origin;
+}
+
+export function createTrustedOriginMiddleware(
+	getAllowedOrigins: () => readonly string[],
+	options: TrustedOriginOptions = {}
+) {
+	return createMiddleware<AppEnv>(async (c, next) => {
+		const secFetchSite = c.req.header("Sec-Fetch-Site");
+		if (secFetchSite === "cross-site") {
 			throw new ForbiddenError("Cross-site requests are not allowed");
 		}
+		if (
+			options.rejectSameSite &&
+			secFetchSite !== undefined &&
+			secFetchSite !== "same-origin" &&
+			secFetchSite !== "none"
+		) {
+			throw new ForbiddenError("Cross-origin requests are not allowed");
+		}
+
+		const allowedOrigins = getAllowedOrigins();
+		const origin = c.req.header("Origin");
+		if (origin !== undefined) {
+			if (!allowedOrigins.includes(origin)) {
+				throw new ForbiddenError("Untrusted request origin");
+			}
+			await next();
+			return;
+		}
+
+		const referer = c.req.header("Referer");
+		if (referer !== undefined) {
+			const refererOrigin = parseRefererOrigin(referer);
+			if (!(refererOrigin && allowedOrigins.includes(refererOrigin))) {
+				throw new ForbiddenError("Untrusted request origin");
+			}
+			await next();
+			return;
+		}
+
+		if (options.requireOriginWithCookie && c.req.header("Cookie")) {
+			throw new ForbiddenError("Missing request origin");
+		}
+
 		await next();
+	});
+}
+
+export const requireTrustedOrigin = createTrustedOriginMiddleware(
+	() => env.CORS_ORIGINS
+);
+
+export const requireTrustedAdminOrigin = createTrustedOriginMiddleware(
+	() => env.ADMIN_ORIGINS,
+	{
+		rejectSameSite: true,
+		requireOriginWithCookie: true,
 	}
 );
 

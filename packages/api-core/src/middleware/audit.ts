@@ -52,7 +52,6 @@ const UUID_OR_ID_SEGMENT_REGEX =
 
 const PRE_CAPTURE_SESSION_SUFFIXES = [
 	"/sign-out",
-	"/admin/stop-impersonating",
 	"/revoke-session",
 	"/revoke-sessions",
 	"/delete-user",

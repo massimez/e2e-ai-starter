@@ -4,7 +4,6 @@ import type { UIMessage } from "ai";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { getSessionImpersonatedBy } from "@/lib/auth-client";
 import { useCurrentOrganization } from "@/lib/organization-hooks";
 import { AiChatSessionPane } from "./ai-chat-pane";
 import {
@@ -32,7 +31,6 @@ function AiWorkspaceSidebar({
 	deleteThreadMutation,
 	handleSelectThread,
 	hasPermission,
-	impersonated,
 	invalidateWallet,
 	isRoleResolved,
 	isWalletError,
@@ -66,7 +64,6 @@ function AiWorkspaceSidebar({
 	>["deleteThreadMutation"];
 	handleSelectThread: (threadId: string) => void;
 	hasPermission: (permission: string) => boolean;
-	impersonated: boolean;
 	invalidateWallet: () => void;
 	isRoleResolved: boolean;
 	isWalletError: boolean;
@@ -97,7 +94,7 @@ function AiWorkspaceSidebar({
 		<div className="order-2 flex flex-col gap-4 lg:order-1">
 			{canReadWallet ? (
 				<WorkspaceWalletCard
-					canManageBilling={!impersonated && hasPermission("billing:manage")}
+					canManageBilling={hasPermission("billing:manage")}
 					isError={isWalletError}
 					wallet={wallet}
 				/>
@@ -128,7 +125,7 @@ function AiWorkspaceSidebar({
 			/>
 			<WorkspaceBriefCard
 				activeOrgId={activeOrgId}
-				canExecuteAi={!impersonated && (!isRoleResolved || canExecuteAi)}
+				canExecuteAi={!isRoleResolved || canExecuteAi}
 				creditCost={wallet?.prices.workspace_brief}
 				isConfigured={agentStatus.isConfigured}
 				key={workspaceKey}
@@ -148,7 +145,6 @@ function createWorkspaceChatRenderer({
 	canExecuteAi,
 	handleNewConversation,
 	hasPermission,
-	impersonated,
 	invalidateConversation,
 	invalidateThreadsList,
 	isRoleResolved,
@@ -166,7 +162,6 @@ function createWorkspaceChatRenderer({
 	canExecuteAi: boolean;
 	handleNewConversation: () => void;
 	hasPermission: (permission: string) => boolean;
-	impersonated: boolean;
 	invalidateConversation: () => void;
 	invalidateThreadsList: () => void;
 	isRoleResolved: boolean;
@@ -208,7 +203,6 @@ function createWorkspaceChatRenderer({
 				canReadStorage={hasPermission("storage:read")}
 				initialMessages={loadedMessages}
 				isConfigured={agentStatus.isConfigured}
-				isImpersonated={impersonated}
 				isRoleResolved={isRoleResolved}
 				isStatusPending={agentsQuery.isPending}
 				key={sessionKey}
@@ -300,7 +294,6 @@ export function AiWorkspaceClient() {
 		isPermissionsPending,
 		session,
 	} = useCurrentOrganization();
-	const impersonated = Boolean(getSessionImpersonatedBy(session));
 
 	const {
 		activeThreadId,
@@ -336,7 +329,7 @@ export function AiWorkspaceClient() {
 
 	const isRoleResolved =
 		!(orgLoading || isPermissionsPending) && currentUserRole !== null;
-	const canExecuteAi = !impersonated && hasPermission("ai:execute");
+	const canExecuteAi = hasPermission("ai:execute");
 	const agentStatus = resolveAgentStatus({
 		data: agentsQuery.data,
 		isError: agentsQuery.isError,
@@ -365,7 +358,6 @@ export function AiWorkspaceClient() {
 		canExecuteAi,
 		handleNewConversation,
 		hasPermission,
-		impersonated,
 		invalidateConversation,
 		invalidateThreadsList,
 		isRoleResolved,
@@ -397,7 +389,6 @@ export function AiWorkspaceClient() {
 					deleteThreadMutation={deleteThreadMutation}
 					handleSelectThread={handleSelectThread}
 					hasPermission={hasPermission}
-					impersonated={impersonated}
 					invalidateWallet={invalidateWallet}
 					isRoleResolved={isRoleResolved}
 					isWalletError={isWalletError}

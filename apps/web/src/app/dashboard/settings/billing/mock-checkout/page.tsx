@@ -19,7 +19,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, Suspense } from "react";
 import { toast } from "sonner";
-import { getSessionImpersonatedBy } from "@/lib/auth-client";
 import {
 	BILLING_ORDER_STATUS_META,
 	type BillingOrderDetailResponse,
@@ -112,7 +111,6 @@ function CheckoutNotice({
 
 function MockCheckoutOrderSection({
 	canManageBilling,
-	impersonated,
 	isCanceling,
 	isPaying,
 	isPending,
@@ -120,7 +118,6 @@ function MockCheckoutOrderSection({
 	order,
 }: {
 	canManageBilling: boolean;
-	impersonated: boolean;
 	isCanceling: boolean;
 	isPaying: boolean;
 	isPending: boolean;
@@ -180,9 +177,7 @@ function MockCheckoutOrderSection({
 
 				{canManageBilling ? null : (
 					<p className="text-muted-foreground text-xs" role="status">
-						{impersonated
-							? t("notices.impersonated")
-							: t("notices.noPurchasePermission")}
+						{t("notices.noPurchasePermission")}
 					</p>
 				)}
 
@@ -250,11 +245,9 @@ function MockCheckoutContent() {
 		hasPermission,
 		isLoading: orgLoading,
 		isPermissionsPending,
-		session,
 	} = useCurrentOrganization();
-	const impersonated = Boolean(getSessionImpersonatedBy(session));
 	const canReadBilling = hasPermission("billing:read");
-	const canManageBilling = !impersonated && hasPermission("billing:manage");
+	const canManageBilling = hasPermission("billing:manage");
 	const orderQuery = useBillingOrder(activeOrgId, orderId, {
 		enabled: canReadBilling,
 	});
@@ -317,7 +310,6 @@ function MockCheckoutContent() {
 		return (
 			<MockCheckoutOrderSection
 				canManageBilling={canManageBilling}
-				impersonated={impersonated}
 				isCanceling={isCanceling}
 				isPaying={isPaying}
 				isPending={mockAction.isPending || mockAction.isSuccess}

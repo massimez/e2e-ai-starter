@@ -2,14 +2,11 @@
 
 import { cn } from "@workspace/ui/lib/utils";
 import {
-	Activity,
 	AlertTriangle,
 	Bell,
 	Building,
-	Building2,
 	CreditCard,
 	LayoutGrid,
-	ScrollText,
 	ShieldCheck,
 	UserRound,
 	Users,
@@ -74,56 +71,14 @@ const accountNav = [
 	},
 ] as const;
 
-const adminNav = [
-	{
-		href: "/admin",
-		icon: LayoutGrid,
-		labelKey: "settingsNav.admin.overview",
-	},
-	{
-		href: "/admin/users",
-		icon: Users,
-		labelKey: "settingsNav.admin.users",
-	},
-	{
-		href: "/admin/organizations",
-		icon: Building2,
-		labelKey: "settingsNav.admin.organizations",
-	},
-	{
-		href: "/admin/billing",
-		icon: CreditCard,
-		labelKey: "settingsNav.admin.billing",
-	},
-	{
-		href: "/admin/audit",
-		icon: ScrollText,
-		labelKey: "settingsNav.admin.audit",
-	},
-	{
-		href: "/admin/system",
-		icon: Activity,
-		labelKey: "settingsNav.admin.system",
-	},
-] as const;
-
-const ROOT_SCOPE_HREFS = new Set([
-	"/admin",
-	"/settings/account",
-	"/settings/workspace",
-]);
+const ROOT_SCOPE_HREFS = new Set(["/settings/account", "/settings/workspace"]);
 
 const NAV_CONFIG = {
 	account: { items: accountNav, labelKey: "settingsNav.labels.account" },
-	admin: { items: adminNav, labelKey: "settingsNav.labels.admin" },
 	workspace: { items: workspaceNav, labelKey: "settingsNav.labels.workspace" },
 } as const;
 
-export function SettingsNav({
-	scope,
-}: {
-	scope: "workspace" | "account" | "admin";
-}) {
+export function SettingsNav({ scope }: { scope: "workspace" | "account" }) {
 	const t = useTranslations("Shell");
 	const { items: navItems, labelKey } = NAV_CONFIG[scope];
 	const pathname = usePathname();

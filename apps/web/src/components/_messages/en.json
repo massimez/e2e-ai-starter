@@ -21,8 +21,6 @@
       "privateStorage": "Private storage",
       "creditBilling": "Credit billing",
       "membersRbac": "Members & RBAC",
-      "adminConsole": "Admin console",
-      "auditLog": "Audit log",
       "onboarding": "Onboarding",
       "aiSetup": "AI setup",
       "faq": "FAQ",
@@ -38,7 +36,6 @@
     "aiAssistant": "AI Assistant",
     "workspaceSettings": "Workspace Settings",
     "accountSettings": "Account Settings",
-    "platformBackoffice": "Platform Backoffice",
     "signOut": "Sign out",
     "signOutError": "Failed to sign out"
   },
@@ -58,13 +55,6 @@
       "amber-minimal": "Amber Minimal"
     }
   },
-  "impersonation": {
-    "banner": "Impersonating <name>{userName}</name> <email>({userEmail})</email>. All actions are recorded in the audit log.",
-    "stop": "Stop Impersonating",
-    "restoring": "Restoring…",
-    "stopError": "Failed to stop impersonation",
-    "stoppedSuccess": "Returned to your platform administrator session"
-  },
   "copy": {
     "defaultLabel": "Copy command",
     "copiedLabel": "Copied to clipboard",
@@ -82,7 +72,6 @@
   "settingsNav": {
     "labels": {
       "account": "Account settings",
-      "admin": "Platform backoffice navigation",
       "workspace": "Workspace settings"
     },
     "workspace": {
@@ -98,14 +87,6 @@
       "overview": "Overview",
       "profile": "Profile",
       "security": "Security"
-    },
-    "admin": {
-      "overview": "Overview",
-      "users": "Users",
-      "organizations": "Organizations",
-      "billing": "Billing",
-      "audit": "Audit Logs",
-      "system": "System"
     }
   },
   "heroWorkspaceCta": {

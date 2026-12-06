@@ -1,5 +1,9 @@
 import { formatBytes, STORAGE_CONFIG } from "@workspace/shared/storage";
-import { client, orgHeadersInit, parseApiResponse } from "./api-client";
+import {
+	client,
+	orgHeadersInit,
+	parseApiResponse,
+} from "@workspace/web-core/api-client";
 
 const IMAGE_UPLOAD_TYPES = STORAGE_CONFIG.ALLOWED_CONTENT_TYPES.filter((type) =>
 	type.startsWith("image/")

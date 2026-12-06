@@ -221,7 +221,6 @@
     "title": "Billing & Credits",
     "description": "Purchase one-time credit packs and review payment receipts.",
     "noPermission": "You do not have permission to view workspace billing. Ask a workspace owner or administrator for access.",
-    "impersonatedNotice": "Purchases are disabled during impersonation sessions.",
     "badges": {
       "mockMode": "Mock mode"
     },
@@ -318,7 +317,6 @@
       "total": "Total"
     },
     "notices": {
-      "impersonated": "Mock checkout actions are disabled during impersonation.",
       "noPurchasePermission": "You do not have permission to complete workspace purchases."
     },
     "actions": {

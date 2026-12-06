@@ -96,7 +96,6 @@
     "roleAssistant": "Assistant de l’espace de travail",
     "statusThinking": "Réflexion…",
     "statusGenerating": "Génération de la réponse…",
-    "impersonationDisabled": "Le chat IA et les modifications de l’espace de travail sont désactivés pendant les sessions d’usurpation d’identité.",
     "readOnlyAccess": "Votre rôle actuel dans l’espace de travail offre un accès IA en lecture seule. Demandez à un administrateur un rôle de membre ou supérieur pour envoyer des requêtes.",
     "emptyTitle": "Interrogez votre espace de travail actif",
     "emptyDescription": "Les conversations restent cloisonnées à votre espace de travail actif et peuvent rechercher dans les fichiers enregistrés, les documents RAG, les membres et les messages précédents.",

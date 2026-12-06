@@ -16,9 +16,9 @@ import {
 	useState,
 } from "react";
 import { toast } from "sonner";
-import { publicWebEnv } from "@/env";
 import type { AppLocale } from "@/i18n/locales";
 import { authClient, useSession } from "@/lib/auth-client";
+import { publicWebEnv } from "@/public-env";
 
 const AuthModalProvider = dynamic(
 	() =>

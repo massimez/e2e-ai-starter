@@ -1,7 +1,7 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
-import { publicWebEnv } from "@/env";
+import { publicWebEnv } from "@/public-env";
 import { LOCALE_COOKIE, localeSchema } from "./locales";
 
 function isSecureRequest(requestHeaders: Headers): boolean {

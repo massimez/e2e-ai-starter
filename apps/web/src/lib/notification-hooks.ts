@@ -5,10 +5,10 @@ import type {
 	NotificationCategory,
 	NotificationChannel,
 } from "@workspace/shared/queues";
+import { client, parseApiResponse } from "@workspace/web-core/api-client";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { publicWebEnv } from "@/env";
-import { client, parseApiResponse } from "./api-client";
+import { publicWebEnv } from "@/public-env";
 import { useSession } from "./auth-client";
 import {
 	getRegisteredBrowserPushEndpoint,
