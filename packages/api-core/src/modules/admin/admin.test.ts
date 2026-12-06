@@ -350,6 +350,18 @@ describe("admin backoffice router & Better Auth admin lockdown", () => {
 		expect(webGetRes.status).toBe(403);
 		expect(webGetRes.headers.get("access-control-allow-origin")).toBeNull();
 
+		const webGetRefererRes = await app.request("/api/admin/system", {
+			headers: { Referer: "http://localhost:3000/dashboard" },
+			method: "GET",
+		});
+		expect(webGetRefererRes.status).toBe(403);
+
+		const sameSiteGetRes = await app.request("/api/admin/system", {
+			headers: { "Sec-Fetch-Site": "same-site" },
+			method: "GET",
+		});
+		expect(sameSiteGetRes.status).toBe(403);
+
 		const webOriginRes = await app.request(
 			"/api/admin/system/storage-cleanup",
 			{

@@ -59,6 +59,24 @@ const captchaPlugin = createAuthCaptchaPlugin({
 	secretKey: env.TURNSTILE_SECRET_KEY,
 });
 
+const disableBetterAuthAdminRoutesPlugin: BetterAuthPlugin = {
+	hooks: {
+		before: [
+			{
+				handler: createAuthMiddleware(() => {
+					throw new APIError("FORBIDDEN", {
+						message:
+							"Direct Better Auth admin endpoints are disabled. Use /api/admin/* instead.",
+					});
+				}),
+				matcher: (ctx) =>
+					ctx.path === "/admin" || Boolean(ctx.path?.startsWith("/admin/")),
+			},
+		],
+	},
+	id: "disable-better-auth-admin-routes",
+};
+
 const disableEmailOtpSignInPlugin: BetterAuthPlugin = {
 	hooks: {
 		before: [
@@ -335,6 +353,7 @@ export const auth = betterAuth({
 				});
 			},
 		}),
+		disableBetterAuthAdminRoutesPlugin,
 		disableEmailOtpSignInPlugin,
 		...(captchaPlugin ? [captchaPlugin] : []),
 	],

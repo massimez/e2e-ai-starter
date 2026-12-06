@@ -117,6 +117,14 @@ describe("API environment validation", () => {
 		expect(() =>
 			parseApiEnv({
 				...VALID_PROD_ENV,
+				ADMIN_ORIGIN: "https://App.Example.com/",
+				CORS_ORIGIN: "https://app.example.com",
+			})
+		).toThrow("Invalid API environment variables");
+
+		expect(() =>
+			parseApiEnv({
+				...VALID_PROD_ENV,
 				DATABASE_SSL: "false",
 			})
 		).toThrow("Invalid API environment variables");

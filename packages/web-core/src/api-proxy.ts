@@ -17,6 +17,7 @@ const STRIPPED_REQUEST_HEADERS = new Set([
 	"accept-encoding",
 	"content-length",
 	"host",
+	"x-resolved-client-ip",
 ]);
 
 const STRIPPED_RESPONSE_HEADERS = new Set([
@@ -25,6 +26,64 @@ const STRIPPED_RESPONSE_HEADERS = new Set([
 	"content-length",
 	"set-cookie",
 ]);
+
+function isStrippedResponseHeader(lowerKey: string): boolean {
+	return (
+		STRIPPED_RESPONSE_HEADERS.has(lowerKey) ||
+		lowerKey.startsWith("access-control-")
+	);
+}
+
+function parseHttpOrigin(rawUrl: string): string | null {
+	const parsed = URL.parse(rawUrl);
+	if (
+		!parsed ||
+		(parsed.protocol !== "http:" && parsed.protocol !== "https:")
+	) {
+		return null;
+	}
+	return parsed.origin;
+}
+
+function isAllowedSameOriginRequest(
+	request: NextRequest,
+	incomingUrl: URL,
+	extraAllowedOrigins: readonly string[] = []
+): boolean {
+	if (request.method.toUpperCase() === "OPTIONS") {
+		return false;
+	}
+
+	const secFetchSite = request.headers.get("sec-fetch-site");
+	if (
+		secFetchSite !== null &&
+		secFetchSite !== "same-origin" &&
+		secFetchSite !== "none"
+	) {
+		return false;
+	}
+
+	const allowed = new Set<string>([incomingUrl.origin]);
+	for (const candidate of extraAllowedOrigins) {
+		const origin = parseHttpOrigin(candidate);
+		if (origin) {
+			allowed.add(origin);
+		}
+	}
+
+	const originHeader = request.headers.get("origin");
+	if (originHeader !== null) {
+		return allowed.has(originHeader);
+	}
+
+	const refererHeader = request.headers.get("referer");
+	if (refererHeader !== null) {
+		const refererOrigin = parseHttpOrigin(refererHeader);
+		return Boolean(refererOrigin && allowed.has(refererOrigin));
+	}
+
+	return true;
+}
 
 const TRAILING_COLON_PATTERN = /:$/u;
 const TRAILING_SLASHES_PATTERN = /\/+$/u;
@@ -146,7 +205,7 @@ function buildDownstreamHeaders(upstreamHeaders: Headers): Headers {
 	const headers = new Headers();
 	for (const [key, value] of upstreamHeaders) {
 		const lowerKey = key.toLowerCase();
-		if (STRIPPED_RESPONSE_HEADERS.has(lowerKey)) {
+		if (isStrippedResponseHeader(lowerKey)) {
 			continue;
 		}
 		headers.append(key, value);
@@ -171,8 +230,10 @@ function buildDownstreamHeaders(upstreamHeaders: Headers): Headers {
 }
 
 export interface ApiProxyHandlerOptions {
+	allowedOrigins?: readonly string[];
 	allowedPrefixes?: readonly string[];
 	blockedPrefixes?: readonly string[];
+	enforceSameOrigin?: boolean;
 	getUpstreamUrl?: () => string;
 }
 
@@ -181,6 +242,22 @@ export function createApiProxyHandler(options: ApiProxyHandlerOptions = {}) {
 
 	async function proxyApiRequest(request: NextRequest): Promise<Response> {
 		const incomingUrl = new URL(request.url);
+		if (
+			options.enforceSameOrigin &&
+			!isAllowedSameOriginRequest(request, incomingUrl, options.allowedOrigins)
+		) {
+			return Response.json(
+				{
+					error: {
+						message: "Cross-origin requests are not allowed",
+						name: "ForbiddenError",
+					},
+					success: false,
+				},
+				{ status: 403 }
+			);
+		}
+
 		const canonical = canonicalizeProxyPath(incomingUrl.pathname);
 		if (!(canonical && isAllowedProxyPath(canonical.canonicalPath, options))) {
 			return Response.json(

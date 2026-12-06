@@ -23,7 +23,7 @@ export function ActiveSessionsSection({
 			labels={ADMIN_SESSION_LABELS}
 			locale="en"
 			onReauthRequired={() => {
-				router.replace("/sign-in?callbackUrl=%2Fsecurity");
+				router.replace("/sign-in?reauth=1&callbackUrl=%2Fsecurity");
 			}}
 			toast={toast}
 			useSession={useSession}

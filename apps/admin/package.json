@@ -2,7 +2,7 @@
   "name": "@workspace/admin",
   "version": "0.1.0",
   "private": true,
-  "description": "Standalone Platform Back office application",
+  "description": "Standalone Platform Backoffice application",
   "scripts": {
     "build": "next build",
     "check-types": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",

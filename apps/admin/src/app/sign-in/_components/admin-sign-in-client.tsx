@@ -12,7 +12,7 @@ import { publicAdminEnv } from "@/public-env";
 
 const ADMIN_AUTH_TRANSLATIONS = {
 	notifications: {
-		signed_in: "Signed in to Platform Backoffice.",
+		signed_in: "Signed in. Verifying administrator access...",
 	},
 	signIn: {
 		email_or:

@@ -18,6 +18,7 @@ export default async function AdminSignInPage({
 	searchParams: Promise<{
 		callbackUrl?: string | string[];
 		error?: string | string[];
+		reauth?: string | string[];
 	}>;
 }) {
 	const [session, requestHeaders, resolvedParams] = await Promise.all([
@@ -41,7 +42,10 @@ export default async function AdminSignInPage({
 			? sanitizedCallback
 			: "/";
 
-	if (isActivePlatformAdmin(session)) {
+	const isReauth = resolvedParams.reauth === "1";
+	const isAdminSession = isActivePlatformAdmin(session);
+
+	if (isAdminSession && !isReauth) {
 		redirect(callbackUrl);
 	}
 
@@ -65,7 +69,7 @@ export default async function AdminSignInPage({
 				id="main-content"
 				tabIndex={-1}
 			>
-				{session?.user ? (
+				{session?.user && !isAdminSession ? (
 					<AdminAccessDeniedCard
 						email={session.user.email}
 						isBanned={isBanned}

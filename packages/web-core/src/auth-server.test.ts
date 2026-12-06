@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
 	hasActiveBan,
 	isActivePlatformAdmin,
 	type ServerSession,
 } from "./auth-server";
+import { getInternalApiUrl } from "./env";
 
 function createSession(
 	overrides: {
@@ -86,5 +87,19 @@ describe("@workspace/web-core auth-server guards", () => {
 			)
 		).toBe(true);
 		expect(isActivePlatformAdmin(createSession())).toBe(true);
+	});
+
+	const originalInternalApiUrl = process.env.INTERNAL_API_URL;
+	afterEach(() => {
+		if (originalInternalApiUrl === undefined) {
+			delete process.env.INTERNAL_API_URL;
+		} else {
+			process.env.INTERNAL_API_URL = originalInternalApiUrl;
+		}
+	});
+
+	test("getInternalApiUrl strips trailing slashes so internal auth fetches never double-slash", () => {
+		process.env.INTERNAL_API_URL = "http://api:3001///";
+		expect(getInternalApiUrl()).toBe("http://api:3001");
 	});
 });

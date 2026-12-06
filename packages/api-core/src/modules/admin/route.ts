@@ -17,10 +17,21 @@ import { adminUsersRoutes } from "./users/route";
 
 const JSON_MUTATION_METHODS = new Set(["POST", "PUT", "PATCH"]);
 
+function parseHttpOrigin(rawUrl: string): string | null {
+	const parsed = URL.parse(rawUrl);
+	if (
+		!parsed ||
+		(parsed.protocol !== "http:" && parsed.protocol !== "https:")
+	) {
+		return null;
+	}
+	return parsed.origin;
+}
+
 /**
  * Platform Backoffice router mounted at `/api/admin`.
  * Enforces authentication, `platformAdminMiddleware` (`user.role === "admin"`),
- * trusted `ADMIN_ORIGINS` (including `Origin` / `Sec-Fetch-Site` checks on reads),
+ * trusted `ADMIN_ORIGINS` (including `Origin` / `Referer` / `Sec-Fetch-Site` checks on reads),
  * JSON content-type on `POST`/`PUT`/`PATCH` mutations, per-user rate limiting,
  * and `Cache-Control: no-store` once at the boundary.
  */
@@ -37,6 +48,13 @@ export const adminRoutes = createRouter()
 			const origin = c.req.header("Origin");
 			if (origin !== undefined && !env.ADMIN_ORIGINS.includes(origin)) {
 				throw new ForbiddenError("Untrusted request origin");
+			}
+			const referer = c.req.header("Referer");
+			if (origin === undefined && referer !== undefined) {
+				const refererOrigin = parseHttpOrigin(referer);
+				if (!(refererOrigin && env.ADMIN_ORIGINS.includes(refererOrigin))) {
+					throw new ForbiddenError("Untrusted request origin");
+				}
 			}
 			const secFetchSite = c.req.header("Sec-Fetch-Site");
 			if (

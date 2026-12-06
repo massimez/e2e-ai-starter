@@ -181,4 +181,96 @@ describe("@workspace/web-core runtime API proxy", () => {
 		expect(body.error.name).toBe("BadGatewayError");
 		expect(body.error.message).toBe("Upstream API service is unavailable");
 	});
+
+	test("strips upstream Access-Control-* response headers and spoofed x-resolved-client-ip", async () => {
+		const capturedHeaders: Headers[] = [];
+		spyOn(globalThis, "fetch").mockImplementation(((_input, init) => {
+			capturedHeaders.push(new Headers(init?.headers));
+			return Promise.resolve(
+				new Response(JSON.stringify({ ok: true }), {
+					headers: {
+						"access-control-allow-credentials": "true",
+						"access-control-allow-origin": "https://app.example.com",
+						"access-control-expose-headers": "x-request-id",
+						"content-type": "application/json",
+					},
+					status: 200,
+				})
+			);
+		}) as typeof fetch);
+
+		const { GET } = createApiProxyHandler();
+		const res = await GET(
+			new NextRequest("http://localhost:3003/api/auth/get-session", {
+				headers: {
+					"x-resolved-client-ip": "1.2.3.4",
+				},
+			})
+		);
+
+		expect(res.status).toBe(200);
+		expect(capturedHeaders[0]?.get("x-resolved-client-ip")).toBeNull();
+		expect(res.headers.get("access-control-allow-origin")).toBeNull();
+		expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+		expect(res.headers.get("access-control-expose-headers")).toBeNull();
+	});
+
+	test("enforces same-origin requests when enforceSameOrigin is enabled", async () => {
+		const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+			new Response(JSON.stringify({ ok: true }), { status: 200 })
+		);
+
+		const strictProxy = createApiProxyHandler({
+			allowedOrigins: ["https://admin.example.com"],
+			enforceSameOrigin: true,
+		});
+
+		const blocked = await Promise.all([
+			strictProxy.OPTIONS(
+				new NextRequest("http://localhost:3003/api/auth/get-session", {
+					headers: { Origin: "https://app.example.com" },
+					method: "OPTIONS",
+				})
+			),
+			strictProxy.GET(
+				new NextRequest("http://localhost:3003/api/auth/get-session", {
+					headers: {
+						Origin: "https://app.example.com",
+						"Sec-Fetch-Site": "same-site",
+					},
+				})
+			),
+			strictProxy.POST(
+				new NextRequest("http://localhost:3003/api/auth/sign-out", {
+					headers: {
+						Referer: "https://app.example.com/dashboard",
+					},
+					method: "POST",
+				})
+			),
+			strictProxy.GET(
+				new NextRequest("http://localhost:3003/api/auth/list-sessions", {
+					headers: {
+						"Sec-Fetch-Site": "cross-site",
+					},
+				})
+			),
+		]);
+		for (const res of blocked) {
+			expect(res.status).toBe(403);
+		}
+		expect(fetchSpy).not.toHaveBeenCalled();
+
+		const allowedBehindTlsProxy = await strictProxy.POST(
+			new NextRequest("http://0.0.0.0:3003/api/auth/sign-out", {
+				headers: {
+					Origin: "https://admin.example.com",
+					"Sec-Fetch-Site": "same-origin",
+				},
+				method: "POST",
+			})
+		);
+		expect(allowedBehindTlsProxy.status).toBe(200);
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+	});
 });

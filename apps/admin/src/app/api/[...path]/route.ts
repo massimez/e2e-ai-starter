@@ -1,5 +1,6 @@
 import { createApiProxyHandler } from "@workspace/web-core/api-proxy";
 import { getInternalApiUrl } from "@workspace/web-core/env";
+import { publicAdminEnv } from "@/public-env";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,6 +12,7 @@ const ADMIN_ALLOWED_PROXY_PREFIXES = [
 	"/api/auth/sign-out",
 	"/api/auth/two-factor",
 	"/api/auth/forget-password/email-otp",
+	"/api/auth/email-otp/request-password-reset",
 	"/api/auth/email-otp/reset-password",
 	"/api/auth/email-otp/verify-email",
 	"/api/auth/email-otp/send-verification-otp",
@@ -23,6 +25,8 @@ const ADMIN_ALLOWED_PROXY_PREFIXES = [
 
 export const { DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT } =
 	createApiProxyHandler({
+		allowedOrigins: [publicAdminEnv.appUrl],
 		allowedPrefixes: ADMIN_ALLOWED_PROXY_PREFIXES,
+		enforceSameOrigin: true,
 		getUpstreamUrl: getInternalApiUrl,
 	});

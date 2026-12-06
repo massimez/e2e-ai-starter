@@ -25,6 +25,20 @@ function extractAuthSubpath(path: string, prefix: string): string | null {
 	return path.slice(idx + prefix.length);
 }
 
+function parseRefererOrigin(referer: string | undefined): string | undefined {
+	if (!referer) {
+		return undefined;
+	}
+	const parsed = URL.parse(referer);
+	if (
+		!parsed ||
+		(parsed.protocol !== "http:" && parsed.protocol !== "https:")
+	) {
+		return undefined;
+	}
+	return parsed.origin;
+}
+
 function isAdminOnlyOrigin(origin: string | undefined): boolean {
 	if (!origin) {
 		return false;
@@ -35,7 +49,9 @@ function isAdminOnlyOrigin(origin: string | undefined): boolean {
 }
 
 const blockAdminOnlyOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
-	if (isAdminOnlyOrigin(c.req.header("Origin"))) {
+	const requestOrigin =
+		c.req.header("Origin") ?? parseRefererOrigin(c.req.header("Referer"));
+	if (isAdminOnlyOrigin(requestOrigin)) {
 		return c.json(
 			createErrorResponse(
 				"ForbiddenError",

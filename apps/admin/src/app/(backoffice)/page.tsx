@@ -141,12 +141,26 @@ function MetricsGrid({
 }
 
 function RecentEventsTable({
+	error,
 	events,
+	isError,
 	isPending,
 }: {
+	error: unknown;
 	events: AdminOverviewResponse["recentEvents"];
+	isError: boolean;
 	isPending: boolean;
 }) {
+	if (isError) {
+		return (
+			<p className="text-destructive p-6 text-center text-sm" role="alert">
+				{error instanceof Error
+					? error.message
+					: "Failed to load recent audit events."}
+			</p>
+		);
+	}
+
 	if (isPending) {
 		return (
 			<div className="space-y-2 p-4">
@@ -322,7 +336,9 @@ export default function AdminOverviewPage() {
 				/>
 
 				<RecentEventsTable
+					error={overviewQuery.error}
 					events={overviewQuery.data?.recentEvents ?? []}
+					isError={overviewQuery.isError}
 					isPending={overviewQuery.isPending}
 				/>
 			</SettingsSection>

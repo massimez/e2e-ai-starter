@@ -32,12 +32,14 @@ export function resolvePublicAppOrigin(
 	return fallback;
 }
 
+const TRAILING_SLASHES_PATTERN = /\/+$/u;
+
 export function getInternalApiUrl(): string {
-	return (
+	const raw =
 		process.env.INTERNAL_API_URL ||
 		process.env.NEXT_PUBLIC_API_URL ||
-		"http://localhost:3001"
-	);
+		"http://localhost:3001";
+	return raw.replace(TRAILING_SLASHES_PATTERN, "");
 }
 
 export function buildRemoteImagePatterns(

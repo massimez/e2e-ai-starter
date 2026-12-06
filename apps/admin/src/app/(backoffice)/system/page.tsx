@@ -138,6 +138,103 @@ function DependenciesGrid({
 	);
 }
 
+function BackgroundQueuesTable({
+	data,
+	error,
+	isError,
+	isPending,
+}: {
+	data: AdminSystemStatusResponse | undefined;
+	error: unknown;
+	isError: boolean;
+	isPending: boolean;
+}) {
+	if (isError) {
+		return (
+			<div className="text-destructive p-4 text-sm" role="alert">
+				{error instanceof Error
+					? error.message
+					: "Failed to load background queue status."}
+			</div>
+		);
+	}
+
+	if (isPending || !data) {
+		return (
+			<div className="space-y-2 p-4">
+				<Skeleton className="h-10 w-full" />
+				<Skeleton className="h-10 w-full" />
+				<Skeleton className="h-10 w-full" />
+			</div>
+		);
+	}
+
+	return (
+		<div className="overflow-x-auto">
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Queue</TableHead>
+						<TableHead>Mode</TableHead>
+						<TableHead>Waiting</TableHead>
+						<TableHead>Active</TableHead>
+						<TableHead>Delayed</TableHead>
+						<TableHead>Failed</TableHead>
+						<TableHead>Completed</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{data.queues.map((queue) => (
+						<TableRow key={queue.name}>
+							<TableCell className="font-mono text-xs font-medium">
+								{queue.name}
+							</TableCell>
+							<TableCell>
+								<Badge variant={getQueueModeVariant(queue)}>
+									{queue.error ? "error" : queue.mode}
+								</Badge>
+							</TableCell>
+							{queue.counts ? (
+								<>
+									<TableCell className="font-mono text-xs">
+										{queue.counts.waiting}
+									</TableCell>
+									<TableCell className="font-mono text-xs">
+										{queue.counts.active}
+									</TableCell>
+									<TableCell className="font-mono text-xs">
+										{queue.counts.delayed}
+									</TableCell>
+									<TableCell className="font-mono text-xs">
+										<Badge
+											variant={
+												queue.counts.failed > 0 ? "destructive" : "outline"
+											}
+										>
+											{queue.counts.failed}
+										</Badge>
+									</TableCell>
+									<TableCell className="font-mono text-xs">
+										{queue.counts.completed}
+									</TableCell>
+								</>
+							) : (
+								<TableCell
+									className="text-muted-foreground text-xs"
+									colSpan={5}
+								>
+									{queue.error ??
+										"Inline mode active — Redis queue stats unavailable."}
+								</TableCell>
+							)}
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
+		</div>
+	);
+}
+
 export default function AdminSystemPage() {
 	const systemQuery = useAdminSystemStatus();
 	const triggerRetention = useTriggerRetentionSweep();
@@ -284,78 +381,12 @@ export default function AdminSystemPage() {
 					title="Background Queues"
 				/>
 
-				{systemQuery.isPending || !data ? (
-					<div className="space-y-2 p-4">
-						<Skeleton className="h-10 w-full" />
-						<Skeleton className="h-10 w-full" />
-						<Skeleton className="h-10 w-full" />
-					</div>
-				) : (
-					<div className="overflow-x-auto">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Queue</TableHead>
-									<TableHead>Mode</TableHead>
-									<TableHead>Waiting</TableHead>
-									<TableHead>Active</TableHead>
-									<TableHead>Delayed</TableHead>
-									<TableHead>Failed</TableHead>
-									<TableHead>Completed</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{data.queues.map((queue) => (
-									<TableRow key={queue.name}>
-										<TableCell className="font-mono text-xs font-medium">
-											{queue.name}
-										</TableCell>
-										<TableCell>
-											<Badge variant={getQueueModeVariant(queue)}>
-												{queue.error ? "error" : queue.mode}
-											</Badge>
-										</TableCell>
-										{queue.counts ? (
-											<>
-												<TableCell className="font-mono text-xs">
-													{queue.counts.waiting}
-												</TableCell>
-												<TableCell className="font-mono text-xs">
-													{queue.counts.active}
-												</TableCell>
-												<TableCell className="font-mono text-xs">
-													{queue.counts.delayed}
-												</TableCell>
-												<TableCell className="font-mono text-xs">
-													<Badge
-														variant={
-															queue.counts.failed > 0
-																? "destructive"
-																: "outline"
-														}
-													>
-														{queue.counts.failed}
-													</Badge>
-												</TableCell>
-												<TableCell className="font-mono text-xs">
-													{queue.counts.completed}
-												</TableCell>
-											</>
-										) : (
-											<TableCell
-												className="text-muted-foreground text-xs"
-												colSpan={5}
-											>
-												{queue.error ??
-													"Inline mode active — Redis queue stats unavailable."}
-											</TableCell>
-										)}
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					</div>
-				)}
+				<BackgroundQueuesTable
+					data={data}
+					error={systemQuery.error}
+					isError={systemQuery.isError}
+					isPending={systemQuery.isPending}
+				/>
 			</SettingsSection>
 		</SettingsPage>
 	);

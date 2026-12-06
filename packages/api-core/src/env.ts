@@ -356,10 +356,39 @@ function validateCoreBillingEnv(
 	}
 }
 
+function validateDistinctOrigins(
+	data: { ADMIN_ORIGIN: string; CORS_ORIGIN: string },
+	ctx: z.RefinementCtx
+): void {
+	const corsOrigins = new Set<string>();
+	for (const candidate of parseCsvList(data.CORS_ORIGIN)) {
+		const parsed = URL.parse(candidate);
+		if (parsed) {
+			corsOrigins.add(parsed.origin);
+		}
+	}
+
+	const overlapping = parseCsvList(data.ADMIN_ORIGIN)
+		.map((candidate) => URL.parse(candidate)?.origin)
+		.filter((origin): origin is string =>
+			Boolean(origin && corsOrigins.has(origin))
+		);
+
+	if (overlapping.length > 0) {
+		ctx.addIssue({
+			code: "custom",
+			message:
+				"ADMIN_ORIGIN must be distinct from CORS_ORIGIN so backoffice cookies and origin checks stay isolated.",
+			path: ["ADMIN_ORIGIN"],
+		});
+	}
+}
+
 export function createCoreApiEnvSchema(
 	rawInput: Record<string, string | undefined>
 ) {
 	return coreApiEnvObjectSchema.superRefine((data, ctx) => {
+		validateDistinctOrigins(data, ctx);
 		validateCoreOAuthEnv(data, ctx);
 		validateCoreBillingEnv(data, ctx);
 		if (data.NODE_ENV === "production") {
