@@ -1,0 +1,48 @@
+# Multi-stage Dockerfile for Next.js Standalone Platform Backoffice
+FROM oven/bun:1.4.4-alpine AS base
+WORKDIR /app
+
+FROM base AS pruner
+COPY . .
+RUN bun x turbo prune @workspace/admin --docker
+
+FROM base AS builder
+COPY --from=pruner /app/out/json/ ./
+COPY --from=pruner /app/bunfig.toml ./
+RUN bun install --frozen-lockfile --ignore-scripts
+COPY --from=pruner /app/out/full/ ./
+COPY --from=pruner /app/tsconfig.json ./tsconfig.json
+
+ARG INTERNAL_API_URL=http://api:3001
+ARG NEXT_PUBLIC_API_URL=
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_STORAGE_ORIGIN=
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=
+
+ENV INTERNAL_API_URL=${INTERNAL_API_URL}
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+ENV NEXT_PUBLIC_STORAGE_ORIGIN=${NEXT_PUBLIC_STORAGE_ORIGIN}
+ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY=${NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+
+RUN bun x turbo build --filter=@workspace/admin
+
+FROM base AS runner
+ARG INTERNAL_API_URL=http://api:3001
+ENV INTERNAL_API_URL=${INTERNAL_API_URL}
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3003
+ENV HOSTNAME=0.0.0.0
+WORKDIR /app
+
+COPY --from=builder --chown=bun:bun /app/apps/admin/.next/standalone ./
+COPY --from=builder --chown=bun:bun /app/apps/admin/.next/static ./apps/admin/.next/static
+
+USER bun
+EXPOSE 3003
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+	CMD bun -e "fetch('http://127.0.0.1:' + (process.env.PORT || '3003') + '/api/health/live').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+CMD ["bun", "run", "apps/admin/server.js"]

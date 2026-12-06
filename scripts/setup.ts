@@ -12,11 +12,14 @@ const BRAND_CONFIG_PATH = resolve(
 );
 const PACKAGE_JSON_PATH = resolve(ROOT_DIR, "package.json");
 const ICON_SVG_PATH = resolve(ROOT_DIR, "apps/web/src/app/icon.svg");
+const ADMIN_ICON_SVG_PATH = resolve(ROOT_DIR, "apps/admin/src/app/icon.svg");
 const SERVICE_WORKER_PATH = resolve(ROOT_DIR, "apps/web/public/sw.js");
 const ENV_EXAMPLE_PATH = resolve(ROOT_DIR, ".env.example");
 const ENV_PATH = resolve(ROOT_DIR, ".env");
 const WEB_ENV_EXAMPLE_PATH = resolve(ROOT_DIR, "apps/web/.env.example");
 const WEB_ENV_PATH = resolve(ROOT_DIR, "apps/web/.env");
+const ADMIN_ENV_EXAMPLE_PATH = resolve(ROOT_DIR, "apps/admin/.env.example");
+const ADMIN_ENV_PATH = resolve(ROOT_DIR, "apps/admin/.env");
 
 const LEADING_LOWER_LETTER_REGEX = /^[a-z]/u;
 const VALID_SLUG_REGEX = /^[a-z][a-z0-9-]{1,39}$/u;
@@ -253,38 +256,87 @@ async function resolveInteractiveInput(
 	}
 }
 
+function logEnvStatus(
+	written: boolean,
+	targetPath: string,
+	sourceDescription: string
+): void {
+	console.log(
+		written
+			? `Generated ${targetPath} ${sourceDescription}.`
+			: `Kept existing ${targetPath} (pass --force-env to regenerate).`
+	);
+}
+
+async function writeTemplateEnvFiles(params: {
+	adminEnvExampleRaw: string;
+	nextEnv: string;
+	shouldWriteAdminEnv: boolean;
+	shouldWriteEnv: boolean;
+	shouldWriteWebEnv: boolean;
+	webEnvExampleRaw: string;
+}): Promise<void> {
+	if (params.shouldWriteEnv) {
+		await writeFile(ENV_PATH, params.nextEnv, "utf8");
+	}
+	if (params.shouldWriteWebEnv) {
+		await writeFile(WEB_ENV_PATH, params.webEnvExampleRaw, "utf8");
+	}
+	if (params.shouldWriteAdminEnv) {
+		await writeFile(ADMIN_ENV_PATH, params.adminEnvExampleRaw, "utf8");
+	}
+	logEnvStatus(
+		params.shouldWriteEnv,
+		".env",
+		"with fresh BETTER_AUTH_SECRET and project defaults"
+	);
+	logEnvStatus(
+		params.shouldWriteWebEnv,
+		"apps/web/.env",
+		"from apps/web/.env.example"
+	);
+	logEnvStatus(
+		params.shouldWriteAdminEnv,
+		"apps/admin/.env",
+		"from apps/admin/.env.example"
+	);
+}
+
 async function main(): Promise<void> {
 	const options = parseCliArgs(process.argv.slice(2));
 	const defaultName = toProjectSlug(basename(ROOT_DIR), "my-app");
 	const { name, slug } = await resolveInteractiveInput(options, defaultName);
 	const targets = deriveTemplateTargets({ name, slug });
 
-	const packageJsonRaw = await readFile(PACKAGE_JSON_PATH, "utf8");
-	const packageJson = JSON.parse(packageJsonRaw) as Record<string, unknown>;
+	const packageJson = JSON.parse(
+		await readFile(PACKAGE_JSON_PATH, "utf8")
+	) as Record<string, unknown>;
 	packageJson.name = targets.slug;
 	const nextPackageJson = `${JSON.stringify(packageJson, null, 2)}\n`;
 
-	const iconSvgRaw = await readFile(ICON_SVG_PATH, "utf8");
 	const escapedSvgTitle = targets.name
 		.replaceAll("&", "&amp;")
 		.replaceAll("<", "&lt;")
 		.replaceAll(">", "&gt;");
-	const nextIconSvg = iconSvgRaw.replace(
+	const nextIconSvg = (await readFile(ICON_SVG_PATH, "utf8")).replace(
 		SVG_TITLE_REGEX,
 		() => `<title>${escapedSvgTitle}</title>`
 	);
-	const serviceWorkerRaw = await readFile(SERVICE_WORKER_PATH, "utf8");
 	const nextServiceWorker = renderServiceWorkerSource(
-		serviceWorkerRaw,
+		await readFile(SERVICE_WORKER_PATH, "utf8"),
 		targets
 	);
-
 	const nextBrandConfig = buildBrandConfigSource(targets);
-	const envExampleRaw = await readFile(ENV_EXAMPLE_PATH, "utf8");
+	const [envExampleRaw, webEnvExampleRaw, adminEnvExampleRaw] =
+		await Promise.all([
+			readFile(ENV_EXAMPLE_PATH, "utf8"),
+			readFile(WEB_ENV_EXAMPLE_PATH, "utf8"),
+			readFile(ADMIN_ENV_EXAMPLE_PATH, "utf8"),
+		]);
 	const nextEnv = renderTemplateEnv(envExampleRaw, targets);
-	const webEnvExampleRaw = await readFile(WEB_ENV_EXAMPLE_PATH, "utf8");
 	const shouldWriteEnv = options.forceEnv || !existsSync(ENV_PATH);
 	const shouldWriteWebEnv = options.forceEnv || !existsSync(WEB_ENV_PATH);
+	const shouldWriteAdminEnv = options.forceEnv || !existsSync(ADMIN_ENV_PATH);
 
 	if (options.dryRun) {
 		console.log("Dry run summary:");
@@ -292,6 +344,7 @@ async function main(): Promise<void> {
 			JSON.stringify(
 				{
 					...targets,
+					writeAdminEnv: shouldWriteAdminEnv,
 					writeEnv: shouldWriteEnv,
 					writeWebEnv: shouldWriteWebEnv,
 				},
@@ -305,26 +358,20 @@ async function main(): Promise<void> {
 	await writeFile(PACKAGE_JSON_PATH, nextPackageJson, "utf8");
 	await writeFile(BRAND_CONFIG_PATH, nextBrandConfig, "utf8");
 	await writeFile(ICON_SVG_PATH, nextIconSvg, "utf8");
+	if (existsSync(ADMIN_ICON_SVG_PATH)) {
+		await writeFile(ADMIN_ICON_SVG_PATH, nextIconSvg, "utf8");
+	}
 	await writeFile(SERVICE_WORKER_PATH, nextServiceWorker, "utf8");
 
-	if (shouldWriteEnv) {
-		await writeFile(ENV_PATH, nextEnv, "utf8");
-	}
-	if (shouldWriteWebEnv) {
-		await writeFile(WEB_ENV_PATH, webEnvExampleRaw, "utf8");
-	}
-
 	console.log(`Configured template for "${targets.name}" (${targets.slug}).`);
-	console.log(
-		shouldWriteEnv
-			? "Generated .env with fresh BETTER_AUTH_SECRET and project defaults."
-			: "Kept existing .env (pass --force-env to regenerate from .env.example)."
-	);
-	console.log(
-		shouldWriteWebEnv
-			? "Generated apps/web/.env from apps/web/.env.example."
-			: "Kept existing apps/web/.env (pass --force-env to regenerate from apps/web/.env.example)."
-	);
+	await writeTemplateEnvFiles({
+		adminEnvExampleRaw,
+		nextEnv,
+		shouldWriteAdminEnv,
+		shouldWriteEnv,
+		shouldWriteWebEnv,
+		webEnvExampleRaw,
+	});
 	console.log(
 		"Next: bun install && docker compose --project-directory . -f docker/docker-compose.yml up -d && bun run db:migrate && bun run dev"
 	);
