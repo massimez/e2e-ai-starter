@@ -1,11 +1,5 @@
 "use client";
 
-import {
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
@@ -15,7 +9,13 @@ import {
 	AuthSubmitButton,
 	EMAIL_PATTERN,
 } from "./auth-form-primitives";
-import type defaultTranslations from "./translations.json";
+import type { AuthTranslations } from "./auth-modal-types";
+import {
+	AuthDescription,
+	AuthFooter,
+	AuthHeader,
+	AuthTitle,
+} from "./auth-surface";
 
 export const ForgetPassword = ({
 	captchaSlot,
@@ -26,7 +26,7 @@ export const ForgetPassword = ({
 	captchaSlot?: ReactNode;
 	sentResetCode: (email: string) => Promise<void>;
 	openSignIn: () => void;
-	translations: typeof defaultTranslations.en.forgetPassword;
+	translations: AuthTranslations["forgetPassword"];
 }) => {
 	const emailId = useId();
 	const feedback = useAuthFeedback();
@@ -56,14 +56,14 @@ export const ForgetPassword = ({
 
 	return (
 		<div className="flex flex-col gap-6">
-			<DialogHeader className="space-y-2 text-center">
-				<DialogTitle className="text-2xl font-semibold">
+			<AuthHeader className="space-y-2 text-center">
+				<AuthTitle className="text-2xl font-semibold">
 					{translations.title}
-				</DialogTitle>
-				<DialogDescription className="sr-only">
+				</AuthTitle>
+				<AuthDescription className="sr-only">
 					{translations.submit}
-				</DialogDescription>
-			</DialogHeader>
+				</AuthDescription>
+			</AuthHeader>
 
 			<form className="space-y-4" noValidate onSubmit={handleSubmit}>
 				<div className="space-y-2">
@@ -98,7 +98,7 @@ export const ForgetPassword = ({
 				<AuthSubmitButton label={translations.submit} loading={loading} />
 			</form>
 
-			<DialogFooter className="flex justify-center sm:justify-center">
+			<AuthFooter className="flex justify-center sm:justify-center">
 				<div className="text-center text-sm">
 					{translations.remember_password}{" "}
 					<button
@@ -109,7 +109,7 @@ export const ForgetPassword = ({
 						{translations.sign_in}
 					</button>
 				</div>
-			</DialogFooter>
+			</AuthFooter>
 		</div>
 	);
 };

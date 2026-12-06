@@ -1,11 +1,5 @@
 "use client";
 
-import {
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
@@ -17,7 +11,13 @@ import {
 	PasswordField,
 	SocialAuthDivider,
 } from "./auth-form-primitives";
-import type defaultTranslations from "./translations.json";
+import type { AuthTranslations } from "./auth-modal-types";
+import {
+	AuthDescription,
+	AuthFooter,
+	AuthHeader,
+	AuthTitle,
+} from "./auth-surface";
 
 export const SignIn = ({
 	captchaSlot,
@@ -30,9 +30,9 @@ export const SignIn = ({
 	captchaSlot?: ReactNode;
 	onLoginClick: (email: string, password: string) => Promise<void>;
 	onSocialLoginClick?: (name: string) => Promise<void>;
-	onSignUpClick: () => Promise<void>;
+	onSignUpClick?: () => Promise<void>;
 	onForgetPasswordClick: () => Promise<void>;
-	translations: typeof defaultTranslations.en.signIn;
+	translations: AuthTranslations["signIn"];
 }) => {
 	const emailId = useId();
 	const feedback = useAuthFeedback();
@@ -96,14 +96,14 @@ export const SignIn = ({
 
 	return (
 		<div className="flex flex-col gap-6">
-			<DialogHeader className="space-y-2">
-				<DialogTitle className="text-center text-2xl font-semibold">
+			<AuthHeader className="space-y-2">
+				<AuthTitle className="text-center text-2xl font-semibold">
 					{translations.title}
-				</DialogTitle>
-				<DialogDescription className="sr-only">
+				</AuthTitle>
+				<AuthDescription className="sr-only">
 					{translations.email_or}
-				</DialogDescription>
-			</DialogHeader>
+				</AuthDescription>
+			</AuthHeader>
 
 			<SocialAuthDivider
 				dividerLabel={translations.email_or}
@@ -170,20 +170,22 @@ export const SignIn = ({
 				<AuthSubmitButton label={translations.submit} loading={loading} />
 			</form>
 
-			<DialogFooter className="flex justify-center sm:justify-center">
-				<div className="text-center text-sm">
-					{translations.no_account}{" "}
-					<button
-						className="font-medium underline hover:no-underline"
-						onClick={() => {
-							void onSignUpClick();
-						}}
-						type="button"
-					>
-						{translations.register}
-					</button>
-				</div>
-			</DialogFooter>
+			{onSignUpClick ? (
+				<AuthFooter className="flex justify-center sm:justify-center">
+					<div className="text-center text-sm">
+						{translations.no_account}{" "}
+						<button
+							className="font-medium underline hover:no-underline"
+							onClick={() => {
+								void onSignUpClick();
+							}}
+							type="button"
+						>
+							{translations.register}
+						</button>
+					</div>
+				</AuthFooter>
+			) : null}
 		</div>
 	);
 };

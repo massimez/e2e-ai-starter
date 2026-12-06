@@ -38,12 +38,16 @@ export function AuthSubmitButton({
 }) {
 	return (
 		<Button
+			aria-busy={loading || undefined}
 			className="h-12 w-full text-base font-medium"
 			disabled={loading || disabled}
 			type="submit"
 		>
 			{loading ? (
-				<Loader2 className="animate-spin" size={20} />
+				<>
+					<Loader2 aria-hidden="true" className="animate-spin" size={20} />
+					<span className="sr-only">{label}</span>
+				</>
 			) : (
 				<span>{label}</span>
 			)}
@@ -75,7 +79,7 @@ export function SocialAuthDivider({
 					type="button"
 					variant="outline"
 				>
-					<GoogleIcon />
+					<GoogleIcon aria-hidden="true" />
 					{googleLabel}
 				</Button>
 			</div>

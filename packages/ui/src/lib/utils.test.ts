@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import translations from "../src/components/auth/translations.json";
-import {
-	extractErrorMessage,
-	sanitizeInternalRedirect,
-} from "../src/lib/utils";
+import arTranslations from "../components/auth/translations/ar.json";
+import enTranslations from "../components/auth/translations/en.json";
+import frTranslations from "../components/auth/translations/fr.json";
+import { extractErrorMessage, sanitizeInternalRedirect } from "./utils";
 
 function collectLeafKeys(obj: Record<string, unknown>, prefix = ""): string[] {
 	const keys: string[] = [];
@@ -68,10 +67,10 @@ describe("@workspace/ui error extraction and auth translations", () => {
 		).toBe("Custom fallback");
 	});
 
-	test("translations.json keeps key parity across en, fr, and ar locales", () => {
-		const enKeys = collectLeafKeys(translations.en);
-		const frKeys = collectLeafKeys(translations.fr);
-		const arKeys = collectLeafKeys(translations.ar);
+	test("auth translation locale files keep key parity across en, fr, and ar", () => {
+		const enKeys = collectLeafKeys(enTranslations);
+		const frKeys = collectLeafKeys(frTranslations);
+		const arKeys = collectLeafKeys(arTranslations);
 
 		expect(frKeys).toEqual(enKeys);
 		expect(arKeys).toEqual(enKeys);

@@ -1,16 +1,17 @@
 "use client";
 
-import { type RefObject, useState } from "react";
+import { type RefObject, useCallback, useState } from "react";
 import { resolveSameOriginUrl } from "../../lib/utils";
 import {
 	type AuthErrorLike,
 	type AuthModalClient,
+	type AuthTranslations,
 	formatAuthError,
+	isSupportedAuthLocale,
 	type ViewType,
 } from "./auth-modal-types";
 import type { OtpVerificationProps } from "./otp-verification";
 import type { ResetPasswordOtpProps } from "./reset-password-otp";
-import defaultTranslations from "./translations.json";
 import type {
 	TurnstileHandle,
 	TurnstileTranslations,
@@ -41,7 +42,7 @@ interface UseAuthModalActionsParams {
 		error: (message: string) => void;
 		info: (message: string) => void;
 	};
-	translations: typeof defaultTranslations.en;
+	translations: AuthTranslations;
 	turnstileRef: RefObject<TurnstileHandle | null>;
 	turnstileSiteKey?: string;
 	view: ViewType;
@@ -60,7 +61,7 @@ function createPasswordResetHandler({
 	tryAcquireCaptchaOptions,
 }: {
 	authClient: AuthModalClient;
-	feedback: typeof defaultTranslations.en.feedback;
+	feedback: AuthTranslations["feedback"];
 	getAuthErrorMessage: (error: AuthErrorLike, fallback: string) => string;
 	onPasswordResetSuccess: (() => void) | undefined;
 	resetCaptcha: () => void;
@@ -73,7 +74,7 @@ function createPasswordResetHandler({
 		error: (message: string) => void;
 		info: (message: string) => void;
 	};
-	translations: typeof defaultTranslations.en;
+	translations: AuthTranslations;
 	tryAcquireCaptchaOptions: (
 		forceRefresh?: boolean
 	) => Promise<{ headers?: Record<string, string> } | null>;
@@ -156,7 +157,7 @@ function createPasswordSignInHandler({
 	tryAcquireCaptchaOptions,
 }: {
 	authClient: AuthModalClient;
-	feedback: typeof defaultTranslations.en.feedback;
+	feedback: AuthTranslations["feedback"];
 	getAuthErrorMessage: (error: AuthErrorLike, fallback: string) => string;
 	handleVerification: ({
 		email,
@@ -177,7 +178,7 @@ function createPasswordSignInHandler({
 		error: (message: string) => void;
 		info: (message: string) => void;
 	};
-	translations: typeof defaultTranslations.en;
+	translations: AuthTranslations;
 	tryAcquireCaptchaOptions: (
 		forceRefresh?: boolean
 	) => Promise<{ headers?: Record<string, string> } | null>;
@@ -254,7 +255,7 @@ function createEmailVerificationHandler({
 	tryAcquireCaptchaOptions,
 }: {
 	authClient: AuthModalClient;
-	feedback: typeof defaultTranslations.en.feedback;
+	feedback: AuthTranslations["feedback"];
 	getAuthErrorMessage: (error: AuthErrorLike, fallback: string) => string;
 	locale: string | undefined;
 	resetCaptcha: () => void;
@@ -271,7 +272,7 @@ function createEmailVerificationHandler({
 		error: (message: string) => void;
 		info: (message: string) => void;
 	};
-	translations: typeof defaultTranslations.en;
+	translations: AuthTranslations;
 	tryAcquireCaptchaOptions: (
 		forceRefresh?: boolean
 	) => Promise<{ headers?: Record<string, string> } | null>;
@@ -377,7 +378,7 @@ function createTwoFactorChallengeStarter({
 	translations,
 }: {
 	authClient: AuthModalClient;
-	feedback: typeof defaultTranslations.en.feedback;
+	feedback: AuthTranslations["feedback"];
 	getAuthErrorMessage: (error: AuthErrorLike, fallback: string) => string;
 	setTwoFactorProps: React.Dispatch<
 		React.SetStateAction<TwoFactorChallengeProps | null>
@@ -388,7 +389,7 @@ function createTwoFactorChallengeStarter({
 		error: (message: string) => void;
 		info: (message: string) => void;
 	};
-	translations: typeof defaultTranslations.en;
+	translations: AuthTranslations;
 }) {
 	return (onSuccess?: () => Promise<void> | void) => {
 		const twoFactorClient = authClient.twoFactor;
@@ -498,7 +499,7 @@ function createCaptchaActions({
 }
 
 interface AuthActionContext {
-	feedback: typeof defaultTranslations.en.feedback;
+	feedback: AuthTranslations["feedback"];
 	getAuthErrorMessage: (error: AuthErrorLike, fallback: string) => string;
 	resetCaptcha: () => void;
 	tryAcquireCaptchaOptions: ReturnType<
@@ -572,9 +573,7 @@ function createSignUpAndSocialActions(
 				firstName: trimmedFirst,
 				lastName: trimmedLast,
 				name: `${trimmedFirst} ${trimmedLast}`,
-				...(locale && Object.hasOwn(defaultTranslations, locale)
-					? { locale }
-					: {}),
+				...(isSupportedAuthLocale(locale) ? { locale } : {}),
 			},
 			{
 				...captchaOptions,
@@ -662,11 +661,11 @@ export function useAuthModalActions(options: UseAuthModalActionsParams) {
 		setResetPasswordProps,
 	});
 
-	const clearPendingFlows = () => {
+	const clearPendingFlows = useCallback(() => {
 		setOtpProps(null);
 		setResetPasswordProps(null);
 		setTwoFactorProps(null);
-	};
+	}, []);
 
 	return {
 		clearPendingFlows,

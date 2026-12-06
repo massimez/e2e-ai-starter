@@ -1,11 +1,6 @@
 "use client";
 
 import { Button } from "@workspace/ui/components/button";
-import {
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@workspace/ui/components/dialog";
 import OTPInput from "@workspace/ui/components/inputs/otp";
 import {
 	type ReactNode,
@@ -16,14 +11,15 @@ import {
 	useState,
 } from "react";
 import { useAuthFeedback } from "./auth-feedback";
-import type defaultTranslations from "./translations.json";
+import type { AuthTranslations } from "./auth-modal-types";
+import { AuthDescription, AuthHeader, AuthTitle } from "./auth-surface";
 
 export interface OtpVerificationSubmitResult {
 	error?: string;
 }
 
 export type OtpVerificationTranslations =
-	typeof defaultTranslations.en.otpVerification & {
+	AuthTranslations["otpVerification"] & {
 		attempts_remaining_few?: string;
 		attempts_remaining_many?: string;
 		attempts_remaining_two?: string;
@@ -60,6 +56,25 @@ export interface OtpVerificationProps {
 	resendTimeoutDuration?: number;
 	title?: string;
 	translations: OtpVerificationTranslations;
+}
+
+const pluralRulesCache = new Map<string, Intl.PluralRules>();
+
+function getPluralCategory(
+	locale: string | undefined,
+	value: number
+): Intl.LDMLPluralRule {
+	const key = locale || "en";
+	let rules = pluralRulesCache.get(key);
+	if (!rules) {
+		try {
+			rules = new Intl.PluralRules(key);
+		} catch {
+			rules = new Intl.PluralRules("en");
+		}
+		pluralRulesCache.set(key, rules);
+	}
+	return rules.select(value);
 }
 
 function getOtpResendControls({
@@ -103,12 +118,7 @@ function getOtpResendControls({
 		if (maxResendAttempts && resendAttempts > 0) {
 			const remaining = maxResendAttempts - resendAttempts;
 			if (remaining > 0) {
-				let category: Intl.LDMLPluralRule;
-				try {
-					category = new Intl.PluralRules(locale || "en").select(remaining);
-				} catch {
-					category = new Intl.PluralRules("en").select(remaining);
-				}
+				const category = getPluralCategory(locale, remaining);
 				const pluralTemplates: Partial<Record<Intl.LDMLPluralRule, string>> = {
 					few: translations.attempts_remaining_few,
 					many: translations.attempts_remaining_many,
@@ -183,7 +193,7 @@ function useOtpSubmission({
 				) {
 					setErrorMessage(completeResult.error);
 					setOtp("");
-					requestAnimationFrame(() => focusFirstOtpInput());
+					focusFirstOtpInput();
 					return;
 				}
 				if (!invokeComplete || onComplete !== onSubmit) {
@@ -191,14 +201,14 @@ function useOtpSubmission({
 					if (submitResult && "error" in submitResult && submitResult.error) {
 						setErrorMessage(submitResult.error);
 						setOtp("");
-						requestAnimationFrame(() => focusFirstOtpInput());
+						focusFirstOtpInput();
 					}
 				}
 			} catch {
 				console.error("OTP verification request failed");
 				setErrorMessage(feedback.verification_failed);
 				setOtp("");
-				requestAnimationFrame(() => focusFirstOtpInput());
+				focusFirstOtpInput();
 			} finally {
 				setInternalLoading(false);
 			}
@@ -237,6 +247,33 @@ function useOtpSubmission({
 	return { handleOtpChange, handleSubmit };
 }
 
+function useOtpFocusScheduler(
+	containerRef: React.RefObject<HTMLDivElement | null>
+) {
+	const focusRafRef = useRef<number | null>(null);
+	const scheduleFocusFirstOtpInput = useCallback(() => {
+		if (focusRafRef.current !== null) {
+			cancelAnimationFrame(focusRafRef.current);
+		}
+		focusRafRef.current = requestAnimationFrame(() => {
+			focusRafRef.current = null;
+			const firstInput = containerRef.current?.querySelector("input");
+			firstInput?.focus();
+		});
+	}, [containerRef]);
+
+	useEffect(
+		() => () => {
+			if (focusRafRef.current !== null) {
+				cancelAnimationFrame(focusRafRef.current);
+			}
+		},
+		[]
+	);
+
+	return scheduleFocusFirstOtpInput;
+}
+
 export const OtpVerification = ({
 	captchaSlot,
 	title,
@@ -261,20 +298,15 @@ export const OtpVerification = ({
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [timeLeft, setTimeLeft] = useState(0);
 	const [resendAttempts, setResendAttempts] = useState(0);
-	const [isTimeoutActive, setIsTimeoutActive] = useState(false);
 	const [internalLoading, setInternalLoading] = useState(false);
 
 	const activeLoading = isLoading || internalLoading;
-
-	const focusFirstOtpInput = useCallback(() => {
-		const firstInput = otpContainerRef.current?.querySelector("input");
-		firstInput?.focus();
-	}, []);
+	const isTimeoutActive = timeLeft > 0;
+	const scheduleFocusFirstOtpInput = useOtpFocusScheduler(otpContainerRef);
 
 	// Timer effect
 	useEffect(() => {
 		if (timeLeft <= 0) {
-			setIsTimeoutActive(false);
 			return;
 		}
 
@@ -297,7 +329,7 @@ export const OtpVerification = ({
 		autoSubmit,
 		errorMessage,
 		feedback,
-		focusFirstOtpInput,
+		focusFirstOtpInput: scheduleFocusFirstOtpInput,
 		length,
 		onComplete,
 		onSubmit,
@@ -324,13 +356,12 @@ export const OtpVerification = ({
 
 		// Start timeout and increment attempts only after confirmed resend
 		setTimeLeft(resendTimeoutDuration);
-		setIsTimeoutActive(true);
 		setResendAttempts((prev) => prev + 1);
 
 		// Clear current OTP and error
 		setErrorMessage(null);
 		setOtp("");
-		requestAnimationFrame(() => focusFirstOtpInput());
+		scheduleFocusFirstOtpInput();
 	};
 
 	// Determine if resend button should be disabled
@@ -345,24 +376,25 @@ export const OtpVerification = ({
 			timeLeft,
 			translations,
 		});
+	const resendHelperText = getResendHelperText();
 
 	const resolvedTitle = title ?? translations.title;
 	const resolvedDescription = description ?? "";
 
 	return (
 		<div className="flex flex-col gap-6">
-			<DialogHeader className="space-y-2">
-				<DialogTitle className="text-2xl font-semibold">
+			<AuthHeader className="space-y-2">
+				<AuthTitle className="text-2xl font-semibold">
 					{resolvedTitle}
-				</DialogTitle>
-				<DialogDescription
+				</AuthTitle>
+				<AuthDescription
 					className={
 						resolvedDescription ? "text-muted-foreground text-sm" : "sr-only"
 					}
 				>
 					{resolvedDescription || resolvedTitle}
-				</DialogDescription>
-			</DialogHeader>
+				</AuthDescription>
+			</AuthHeader>
 			<form className="space-y-6" onSubmit={handleSubmit}>
 				<div className="flex justify-center" ref={otpContainerRef}>
 					<OTPInput
@@ -413,9 +445,9 @@ export const OtpVerification = ({
 						</Button>
 
 						{/* Helper text for resend attempts */}
-						{getResendHelperText() ? (
+						{resendHelperText ? (
 							<p className="text-muted-foreground text-center text-xs">
-								{getResendHelperText()}
+								{resendHelperText}
 							</p>
 						) : null}
 

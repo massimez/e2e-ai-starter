@@ -1,17 +1,17 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Button } from "../button";
 import { Checkbox } from "../checkbox";
-import { DialogDescription, DialogHeader, DialogTitle } from "../dialog";
 import { Input } from "../input";
 import { Label } from "../label";
 import { useAuthFeedback } from "./auth-feedback";
+import type { AuthTranslations } from "./auth-modal-types";
+import { AuthDescription, AuthHeader, AuthTitle } from "./auth-surface";
 import {
 	OtpVerification,
 	type OtpVerificationSubmitResult,
 } from "./otp-verification";
-import type defaultTranslations from "./translations.json";
 
 export interface TwoFactorChallengeProps {
 	onVerifyBackupCode?: (
@@ -22,8 +22,8 @@ export interface TwoFactorChallengeProps {
 		code: string,
 		trustDevice: boolean
 	) => Promise<OtpVerificationSubmitResult | undefined>;
-	otpTranslations: typeof defaultTranslations.en.otpVerification;
-	translations: typeof defaultTranslations.en.twoFactor;
+	otpTranslations: AuthTranslations["otpVerification"];
+	translations: AuthTranslations["twoFactor"];
 }
 
 export function TwoFactorChallenge({
@@ -41,6 +41,11 @@ export function TwoFactorChallenge({
 	const feedback = useAuthFeedback();
 	const backupInputId = useId();
 	const backupErrorId = useId();
+
+	const handleTotpSubmit = useCallback(
+		(code: string) => onVerifyTotp(code, trustDevice),
+		[onVerifyTotp, trustDevice]
+	);
 
 	const handleBackupSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -65,14 +70,14 @@ export function TwoFactorChallenge({
 	if (mode === "backup" && onVerifyBackupCode) {
 		return (
 			<div className="flex flex-col gap-6">
-				<DialogHeader className="space-y-2">
-					<DialogTitle className="text-2xl font-semibold">
+				<AuthHeader className="space-y-2">
+					<AuthTitle className="text-2xl font-semibold">
 						{translations.backup_title}
-					</DialogTitle>
-					<DialogDescription className="text-muted-foreground text-sm">
+					</AuthTitle>
+					<AuthDescription className="text-muted-foreground text-sm">
 						{translations.backup_description}
-					</DialogDescription>
-				</DialogHeader>
+					</AuthDescription>
+				</AuthHeader>
 
 				<form className="space-y-4" onSubmit={handleBackupSubmit}>
 					<div className="space-y-2">
@@ -146,7 +151,7 @@ export function TwoFactorChallenge({
 			<OtpVerification
 				description={translations.description}
 				length={6}
-				onSubmit={(code) => onVerifyTotp(code, trustDevice)}
+				onSubmit={handleTotpSubmit}
 				title={translations.title}
 				translations={otpTranslations}
 			/>

@@ -1,4 +1,5 @@
-import defaultTranslations from "./translations.json";
+import type { AuthHeadingLevel } from "./auth-surface";
+import enTranslations from "./translations/en.json";
 import type { TurnstileTranslations } from "./turnstile-widget";
 
 export type ViewType =
@@ -96,23 +97,91 @@ export interface AuthModalClient {
 	};
 }
 
-type AuthTranslations = typeof defaultTranslations.en;
+export type AuthTranslations = typeof enTranslations;
 type AuthFeedback = AuthTranslations["feedback"];
-type AuthTranslationOverride = Omit<AuthTranslations, "feedback"> & {
-	feedback?: Partial<AuthFeedback>;
+export type AuthTranslationOverride = {
+	[K in keyof AuthTranslations]?: Partial<AuthTranslations[K]>;
 };
 
-export interface AuthModalProviderProps {
+const SUPPORTED_AUTH_LOCALES = new Set(["en", "fr", "ar"]);
+const loadedTranslationsCache = new Map<string, AuthTranslations>([
+	["en", enTranslations],
+]);
+
+export function isSupportedAuthLocale(
+	locale: string | undefined
+): locale is "ar" | "en" | "fr" {
+	return Boolean(locale && SUPPORTED_AUTH_LOCALES.has(locale));
+}
+
+export function mergeAuthTranslations(
+	base: AuthTranslations,
+	override: AuthTranslationOverride | undefined
+): AuthTranslations {
+	if (!override) {
+		return base;
+	}
+	return {
+		captcha: { ...base.captcha, ...override.captcha },
+		feedback: { ...base.feedback, ...override.feedback },
+		forgetPassword: { ...base.forgetPassword, ...override.forgetPassword },
+		notifications: { ...base.notifications, ...override.notifications },
+		otpVerification: {
+			...base.otpVerification,
+			...override.otpVerification,
+		},
+		resetPasswordOtp: {
+			...base.resetPasswordOtp,
+			...override.resetPasswordOtp,
+		},
+		signIn: { ...base.signIn, ...override.signIn },
+		signUp: { ...base.signUp, ...override.signUp },
+		twoFactor: { ...base.twoFactor, ...override.twoFactor },
+	};
+}
+
+export function getCachedLocaleTranslations(
+	locale: string | undefined,
+	override: AuthTranslationOverride | undefined
+): AuthTranslations {
+	const base =
+		(locale && loadedTranslationsCache.get(locale)) || enTranslations;
+	return mergeAuthTranslations(base, override);
+}
+
+export async function loadLocaleTranslations(
+	locale: string | undefined,
+	override?: AuthTranslationOverride
+): Promise<AuthTranslations> {
+	if (!locale || locale === "en" || !isSupportedAuthLocale(locale)) {
+		return mergeAuthTranslations(enTranslations, override);
+	}
+	const cached = loadedTranslationsCache.get(locale);
+	if (cached) {
+		return mergeAuthTranslations(cached, override);
+	}
+	let loaded: AuthTranslations;
+	if (locale === "fr") {
+		loaded = (await import("./translations/fr.json")).default;
+	} else {
+		loaded = (await import("./translations/ar.json")).default;
+	}
+	loadedTranslationsCache.set(locale, loaded);
+	return mergeAuthTranslations(loaded, override);
+}
+
+export interface AuthFlowProps {
+	active?: boolean;
+	allowSignUp?: boolean;
 	authClient: AuthModalClient;
 	cspNonce?: string;
 	defaultView?: ViewType;
 	googleAuthEnabled?: boolean;
+	headingLevel?: AuthHeadingLevel;
 	locale?: string;
-	onOpenChange: (open: boolean) => void;
 	onPasswordResetSuccess?: () => void;
 	onSignInSuccess?: () => Promise<void> | void;
 	onSignUpSuccess?: () => Promise<void> | void;
-	open: boolean;
 	redirectTo?: string;
 	socialRedirectTo?: string;
 	toast: {
@@ -124,17 +193,17 @@ export interface AuthModalProviderProps {
 	turnstileSiteKey?: string;
 }
 
-export function getLocaleTranslations(
-	locale: string | undefined,
-	override: AuthTranslationOverride | undefined
-): AuthTranslations {
-	const selected =
-		locale && Object.hasOwn(defaultTranslations, locale)
-			? defaultTranslations[locale as keyof typeof defaultTranslations]
-			: defaultTranslations.en;
-	return override
-		? { ...override, feedback: { ...selected.feedback, ...override.feedback } }
-		: selected;
+export interface AuthModalProviderProps
+	extends Omit<AuthFlowProps, "active" | "headingLevel"> {
+	onOpenChange: (open: boolean) => void;
+	open: boolean;
+}
+
+export function resolveInitialView(
+	defaultView: ViewType,
+	allowSignUp: boolean
+): ViewType {
+	return !allowSignUp && defaultView === "signUp" ? "signIn" : defaultView;
 }
 
 export function formatAuthError(

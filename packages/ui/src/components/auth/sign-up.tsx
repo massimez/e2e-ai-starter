@@ -1,11 +1,5 @@
 "use client";
 
-import {
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
@@ -17,7 +11,13 @@ import {
 	PasswordField,
 	SocialAuthDivider,
 } from "./auth-form-primitives";
-import type defaultTranslations from "./translations.json";
+import type { AuthTranslations } from "./auth-modal-types";
+import {
+	AuthDescription,
+	AuthFooter,
+	AuthHeader,
+	AuthTitle,
+} from "./auth-surface";
 
 function SignUpFields({
 	captchaSlot,
@@ -197,7 +197,7 @@ export const SignUp = ({
 	}) => Promise<void>;
 	onClickSignIn: () => void;
 	onSocialLoginClick?: (name: string) => Promise<void>;
-	translations: typeof defaultTranslations.en.signUp;
+	translations: AuthTranslations["signUp"];
 }) => {
 	const firstNameId = useId();
 	const lastNameId = useId();
@@ -289,14 +289,14 @@ export const SignUp = ({
 
 	return (
 		<div className="flex flex-col gap-6">
-			<DialogHeader className="space-y-2 text-center">
-				<DialogTitle className="text-center text-2xl font-semibold">
+			<AuthHeader className="space-y-2 text-center">
+				<AuthTitle className="text-center text-2xl font-semibold">
 					{translations.title}
-				</DialogTitle>
-				<DialogDescription className="sr-only">
+				</AuthTitle>
+				<AuthDescription className="sr-only">
 					{translations.email_or}
-				</DialogDescription>
-			</DialogHeader>
+				</AuthDescription>
+			</AuthHeader>
 
 			<SocialAuthDivider
 				dividerLabel={translations.email_or}
@@ -333,7 +333,7 @@ export const SignUp = ({
 				translations={translations}
 			/>
 
-			<DialogFooter className="flex justify-center sm:justify-center">
+			<AuthFooter className="flex justify-center sm:justify-center">
 				<div className="text-center text-sm">
 					{translations.has_account}{" "}
 					<button
@@ -344,7 +344,7 @@ export const SignUp = ({
 						{translations.sign_in}
 					</button>
 				</div>
-			</DialogFooter>
+			</AuthFooter>
 		</div>
 	);
 };

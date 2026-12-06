@@ -10,5 +10,5 @@
       "@workspace/ui/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*", "test/**/*"]
+  "include": ["src/**/*"]
 }
