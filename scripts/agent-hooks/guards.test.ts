@@ -100,11 +100,58 @@ describe("post-edit-boundary-guard", () => {
 		).not.toBeNull();
 	});
 
-	test("blocks /api/ rewrites in apps/web/next.config.ts", () => {
-		const violation = checkPackageBoundaries(
+	test("blocks /api/ rewrites in apps/web and apps/admin next.config.ts", () => {
+		const webViolation = checkPackageBoundaries(
 			"apps/web/next.config.ts",
 			'export default { async rewrites() { return [{ source: "/api/:path*", destination: "http://localhost:3001/api/:path*" }]; } };'
 		);
-		expect(violation).not.toBeNull();
+		expect(webViolation).not.toBeNull();
+		expect(webViolation?.reason).toContain(
+			"apps/web/src/app/api/[...path]/route.ts"
+		);
+
+		const adminViolation = checkPackageBoundaries(
+			"apps/admin/next.config.ts",
+			'export default { async rewrites() { return [{ source: "/api/:path*", destination: "http://localhost:3001/api/:path*" }]; } };'
+		);
+		expect(adminViolation).not.toBeNull();
+		expect(adminViolation?.reason).toContain(
+			"apps/admin/src/app/api/[...path]/route.ts"
+		);
+	});
+
+	test("blocks @workspace/api-core imports outside apps/api and enforces @workspace/ui presentational rules", () => {
+		expect(
+			checkPackageBoundaries(
+				"apps/admin/src/lib/bad.ts",
+				'import { env } from "@workspace/api-core/env";\n'
+			)
+		).not.toBeNull();
+		expect(
+			checkPackageBoundaries(
+				"packages/web-core/src/bad.ts",
+				'import type { AppEnv } from "@workspace/api-core";\n'
+			)
+		).not.toBeNull();
+		expect(
+			checkPackageBoundaries(
+				"packages/shared/src/bad.ts",
+				'import { buildBaseSecurityHeaders } from "@workspace/web-core/security";\n'
+			)
+		).not.toBeNull();
+		expect(
+			checkPackageBoundaries(
+				"packages/ui/src/components/bad.tsx",
+				'import Link from "next/link";\n'
+			)
+		).not.toBeNull();
+		expect(
+			checkPackageBoundaries(
+				"packages/web-core/src/api-client.ts",
+				'import type { AppType } from "@workspace/api/hc";\n'
+			)
+		).toBeNull();
+		expect(isProtectedEnvPath("apps/admin/.env")).toBe(true);
+		expect(isProtectedEnvPath("apps/admin/.env.example")).toBe(false);
 	});
 });

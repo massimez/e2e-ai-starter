@@ -20,22 +20,42 @@ const IMPORT_STATEMENT_PATTERN =
 	/^\s*(?:import|export)\s+(?<typeOnly>type\s+)?[\s\S]*?\bfrom\s+["'](?<specifier>[^"']+)["']/gmu;
 const DYNAMIC_IMPORT_PATTERN =
 	/\bimport\(\s*["'](?<specifier>[^"']+)["']\s*\)/gu;
-const NEXT_CONFIG_PATTERN = /^apps\/web\/next\.config\.(?:js|mjs|ts|cjs)$/u;
+const NEXT_CONFIG_PATTERN =
+	/^apps\/(?<app>web|admin)\/next\.config\.(?:js|mjs|ts|cjs)$/u;
 const NEXT_API_REWRITE_PATTERN = /rewrites\s*\([\s\S]*?\/api\//u;
 
 const NON_API_WORKSPACE_PREFIXES: readonly string[] = [
+	"apps/admin/",
 	"apps/web/",
 	"apps/worker/",
 	"packages/ai-core/",
 	"packages/db/",
 	"packages/shared/",
 	"packages/ui/",
+	"packages/web-core/",
+];
+
+const TYPE_ONLY_HC_PREFIXES: readonly string[] = [
+	"apps/admin/",
+	"apps/web/",
+	"packages/web-core/",
 ];
 
 const FORBIDDEN_SHARED_IMPORTS: readonly string[] = [
 	"@workspace/db",
 	"@workspace/ai-core",
 	"@workspace/api",
+	"@workspace/api-core",
+	"@workspace/web-core",
+	"@workspace/ui",
+];
+
+const FORBIDDEN_UI_IMPORTS: readonly string[] = [
+	"next",
+	"hono/client",
+	"better-auth/react",
+	"@tanstack/react-query",
+	"@workspace/api/hc",
 ];
 
 function normalizeRepoPath(filePath: string, repoRoot: string): string {
@@ -79,6 +99,10 @@ function collectImports(source: string): ParsedImport[] {
 	return imports;
 }
 
+function matchesSpecifierPrefix(specifier: string, prefix: string): boolean {
+	return specifier === prefix || specifier.startsWith(`${prefix}/`);
+}
+
 function checkApiImportBoundary(
 	normalized: string,
 	imports: readonly ParsedImport[]
@@ -91,22 +115,25 @@ function checkApiImportBoundary(
 	}
 
 	for (const imp of imports) {
-		const isApiImport =
-			imp.specifier === "@workspace/api" ||
-			imp.specifier.startsWith("@workspace/api/");
-		if (!isApiImport) {
+		const isApiImport = matchesSpecifierPrefix(imp.specifier, "@workspace/api");
+		const isApiCoreImport = matchesSpecifierPrefix(
+			imp.specifier,
+			"@workspace/api-core"
+		);
+		if (!(isApiImport || isApiCoreImport)) {
 			continue;
 		}
 
 		const allowedTypeOnlyHc =
-			normalized.startsWith("apps/web/") &&
+			isApiImport &&
+			TYPE_ONLY_HC_PREFIXES.some((prefix) => normalized.startsWith(prefix)) &&
 			imp.specifier === "@workspace/api/hc" &&
 			imp.isTypeOnly;
 
 		if (!allowedTypeOnlyHc) {
 			return {
 				file: normalized,
-				reason: `Package boundary violation: \`${normalized}\` imports \`${imp.specifier}\`. Only \`import type\` from \`@workspace/api/hc\` is allowed in \`apps/web\`. Move shared contracts to \`@workspace/shared/*\`.`,
+				reason: `Package boundary violation: \`${normalized}\` imports \`${imp.specifier}\`. Only \`import type\` from \`@workspace/api/hc\` is allowed in \`apps/web\`, \`apps/admin\`, and \`packages/web-core\`. Move shared contracts to \`@workspace/shared/*\`.`,
 			};
 		}
 	}
@@ -124,12 +151,35 @@ function checkSharedLeafBoundary(
 
 	for (const imp of imports) {
 		const isForbidden = FORBIDDEN_SHARED_IMPORTS.some((prefix) =>
-			imp.specifier.startsWith(prefix)
+			matchesSpecifierPrefix(imp.specifier, prefix)
 		);
 		if (isForbidden) {
 			return {
 				file: normalized,
 				reason: `Leaf package violation: \`packages/shared\` must not import \`${imp.specifier}\`.`,
+			};
+		}
+	}
+
+	return null;
+}
+
+function checkUiPresentationalBoundary(
+	normalized: string,
+	imports: readonly ParsedImport[]
+): BoundaryViolation | null {
+	if (!normalized.startsWith("packages/ui/")) {
+		return null;
+	}
+
+	for (const imp of imports) {
+		const isForbidden = FORBIDDEN_UI_IMPORTS.some((prefix) =>
+			matchesSpecifierPrefix(imp.specifier, prefix)
+		);
+		if (isForbidden) {
+			return {
+				file: normalized,
+				reason: `UI package boundary violation: \`packages/ui\` must remain presentational and must not import \`${imp.specifier}\`. Move Next.js, Auth, or API plumbing to \`@workspace/web-core\`.`,
 			};
 		}
 	}
@@ -154,14 +204,17 @@ export function checkPackageBoundaries(
 		return sharedViolation;
 	}
 
-	if (
-		NEXT_CONFIG_PATTERN.test(normalized) &&
-		NEXT_API_REWRITE_PATTERN.test(source)
-	) {
+	const uiViolation = checkUiPresentationalBoundary(normalized, imports);
+	if (uiViolation) {
+		return uiViolation;
+	}
+
+	const nextConfigMatch = NEXT_CONFIG_PATTERN.exec(normalized);
+	if (nextConfigMatch && NEXT_API_REWRITE_PATTERN.test(source)) {
+		const appName = nextConfigMatch.groups?.app ?? "web";
 		return {
 			file: normalized,
-			reason:
-				"Next.js proxy boundary violation: do not proxy `/api/*` via `next.config` `rewrites()`. Use `apps/web/src/app/api/[...path]/route.ts` (see `docs/DECISIONS.md` D1).",
+			reason: `Next.js proxy boundary violation: do not proxy \`/api/*\` via \`next.config\` \`rewrites()\`. Use \`apps/${appName}/src/app/api/[...path]/route.ts\` (see \`docs/starter/DECISIONS.md\` D1).`,
 		};
 	}
 
