@@ -2,6 +2,7 @@
 
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
+import { ContentLoader } from "@workspace/ui/components/content-loader";
 import {
 	SettingsSection,
 	SettingsSectionContent,
@@ -96,10 +97,7 @@ export function PushSettingsSection() {
 			/>
 			<SettingsSectionContent className="space-y-4">
 				{pushSupport === "checking" ? (
-					<div className="text-muted-foreground flex items-center gap-2 text-sm">
-						<Loader2 className="h-4 w-4 animate-spin" />
-						{t("checking")}
-					</div>
+					<ContentLoader label={t("checking")} />
 				) : null}
 
 				{pushSupport === "unsupported" ? (

@@ -11,6 +11,7 @@ import {
 	ApiError,
 	client,
 	type InferResponseType,
+	parseApiData,
 	parseApiResponse,
 } from "@workspace/web-core/api-client";
 import type { BillingOrderStatus } from "@workspace/web-core/billing";
@@ -175,9 +176,9 @@ const EMPTY_JSON_POST_OPTIONS = {
 } as const;
 
 export function useAdminOverview() {
-	return useQuery<AdminOverviewResponse>({
+	return useQuery({
 		queryFn: async ({ signal }) =>
-			await parseApiResponse<AdminOverviewResponse>(
+			parseApiData(
 				await client.api.admin.overview.$get(undefined, { init: { signal } })
 			),
 		queryKey: adminKeys.overview,

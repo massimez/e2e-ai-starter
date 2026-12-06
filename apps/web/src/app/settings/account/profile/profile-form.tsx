@@ -6,6 +6,8 @@ import {
 	AvatarImage,
 } from "@workspace/ui/components/avatar";
 import { Button } from "@workspace/ui/components/button";
+import { ContentLoader } from "@workspace/ui/components/content-loader";
+import { ErrorState } from "@workspace/ui/components/error-state";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import {
@@ -115,19 +117,21 @@ export function ProfileForm() {
 	if (data?.user) {
 		content = <ProfileEditor key={data.user.id} user={data.user} />;
 	} else if (isPending) {
-		content = (
-			<p className="text-muted-foreground text-sm" role="status">
-				{t("loading")}
-			</p>
-		);
+		content = <ContentLoader label={t("loading")} />;
 	} else {
 		content = (
-			<div className="space-y-2">
-				<p role="alert">{t("loadError")}</p>
-				<Button onClick={() => void refetch()} variant="outline">
-					{tCommon("tryAgain")}
-				</Button>
-			</div>
+			<ErrorState
+				action={
+					<Button
+						onClick={() => void refetch()}
+						type="button"
+						variant="outline"
+					>
+						{tCommon("tryAgain")}
+					</Button>
+				}
+				message={t("loadError")}
+			/>
 		);
 	}
 	return (

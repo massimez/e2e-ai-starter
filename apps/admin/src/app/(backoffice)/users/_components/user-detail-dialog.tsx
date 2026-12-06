@@ -3,15 +3,16 @@
 import { isPlatformAdminRole } from "@workspace/shared/permissions";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@workspace/ui/components/dialog";
+import { ErrorState } from "@workspace/ui/components/error-state";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "@workspace/ui/components/sheet";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { formatDateTime } from "@workspace/web-core/format";
@@ -25,7 +26,7 @@ import {
 	UserCheck,
 } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { runAdminAction } from "@/app/(backoffice)/_components/admin-table-frame";
 import {
@@ -477,6 +478,7 @@ export function UserDetailDialog({
 }) {
 	const currentSession = useSession();
 	const detailQuery = useAdminUserDetail(userId);
+	const returnFocusTo = useRef<HTMLElement | null>(null);
 	const user = detailQuery.data?.user;
 	const isSelf = Boolean(user && currentSession.data?.user.id === user.id);
 	const descriptionText = user ? `${user.email} · ${user.id}` : (userId ?? "");
@@ -484,11 +486,19 @@ export function UserDetailDialog({
 	let body: React.ReactNode;
 	if (detailQuery.isError) {
 		body = (
-			<p className="text-destructive text-sm" role="alert">
-				{detailQuery.error instanceof Error
-					? detailQuery.error.message
-					: "Failed to load user details."}
-			</p>
+			<ErrorState
+				action={
+					<Button
+						disabled={detailQuery.isFetching}
+						onClick={() => void detailQuery.refetch()}
+						type="button"
+						variant="outline"
+					>
+						Try again
+					</Button>
+				}
+				message={detailQuery.error.message}
+			/>
 		);
 	} else if (detailQuery.isPending || !detailQuery.data) {
 		body = (
@@ -509,7 +519,7 @@ export function UserDetailDialog({
 	}
 
 	return (
-		<Dialog
+		<Sheet
 			onOpenChange={(open) => {
 				if (!open) {
 					onClose();
@@ -517,15 +527,26 @@ export function UserDetailDialog({
 			}}
 			open={userId !== null}
 		>
-			<DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
-				<DialogHeader>
-					<DialogTitle>{user?.name || "User Details"}</DialogTitle>
-					<DialogDescription className="font-mono text-xs">
+			<SheetContent
+				onCloseAutoFocus={(event) => {
+					if (returnFocusTo.current?.isConnected) {
+						event.preventDefault();
+						returnFocusTo.current.focus();
+					}
+				}}
+				onOpenAutoFocus={() => {
+					const active = document.activeElement;
+					returnFocusTo.current = active instanceof HTMLElement ? active : null;
+				}}
+			>
+				<SheetHeader className="pe-10">
+					<SheetTitle>{user?.name || "User Details"}</SheetTitle>
+					<SheetDescription className="font-mono text-xs">
 						{descriptionText}
-					</DialogDescription>
-				</DialogHeader>
+					</SheetDescription>
+				</SheetHeader>
 				{body}
-			</DialogContent>
-		</Dialog>
+			</SheetContent>
+		</Sheet>
 	);
 }

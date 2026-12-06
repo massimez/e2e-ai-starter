@@ -177,7 +177,10 @@ export interface PushNotificationsOptions {
 	showToasts?: boolean;
 }
 
-function usePushRegistration(userId: string | undefined) {
+function usePushRegistration(
+	userId: string | undefined,
+	isSessionPending: boolean
+) {
 	const [pushSupport, setPushSupport] = useState<PushSupportState>("checking");
 	const [permission, setPermission] =
 		useState<NotificationPermission>("default");
@@ -189,6 +192,10 @@ function usePushRegistration(userId: string | undefined) {
 		registration?.userId === userId ? (registration?.endpoint ?? null) : null;
 
 	useEffect(() => {
+		if (isSessionPending) {
+			return;
+		}
+
 		let cancelled = false;
 		const refreshPushStatus = async () => {
 			const supportsPush =
@@ -225,11 +232,11 @@ function usePushRegistration(userId: string | undefined) {
 		return () => {
 			cancelled = true;
 		};
-	}, [userId]);
+	}, [isSessionPending, userId]);
 	return {
 		activeEndpoint,
 		permission,
-		pushSupport,
+		pushSupport: isSessionPending ? ("checking" as const) : pushSupport,
 		setPermission,
 		setRegistration,
 	};
@@ -300,14 +307,15 @@ async function enableBrowserPush({
 
 export function usePushNotifications(options: PushNotificationsOptions = {}) {
 	const { messages, showToasts = true } = options;
-	const userId = useSession().data?.user.id;
+	const { data, isPending } = useSession();
+	const userId = data?.user.id;
 	const {
 		activeEndpoint,
 		permission,
 		pushSupport,
 		setPermission,
 		setRegistration,
-	} = usePushRegistration(userId);
+	} = usePushRegistration(userId, isPending);
 	const [isPushBusy, setIsPushBusy] = useState(false);
 
 	const runPushAction = async (

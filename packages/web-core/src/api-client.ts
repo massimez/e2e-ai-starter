@@ -197,3 +197,13 @@ export function orgHeadersInit(organizationId?: string) {
 }
 
 export type { InferRequestType, InferResponseType } from "hono/client";
+
+type SuccessData<T> = T extends { data: infer Data; success: true }
+	? Data
+	: never;
+
+export function parseApiData<
+	R extends Pick<Response, "json" | "ok" | "status">,
+>(response: R): Promise<SuccessData<Awaited<ReturnType<R["json"]>>>> {
+	return parseApiResponse(response);
+}

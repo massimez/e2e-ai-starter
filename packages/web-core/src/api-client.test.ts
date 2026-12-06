@@ -1,14 +1,30 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { AppType } from "@workspace/api/hc";
 import { hc } from "hono/client";
 import {
 	ApiError,
 	fetchWithTimeout,
 	orgHeadersInit,
+	parseApiData,
 	parseApiResponse,
 } from "./api-client";
 
 describe("@workspace/web-core api client helpers", () => {
+	test("parseApiData infers the success payload from a typed response", async () => {
+		type Envelope =
+			| { data: { unreadCount: number }; success: true }
+			| { error: { message: string }; success: false };
+		const result = await parseApiData({
+			json: (): Promise<Envelope> =>
+				Promise.resolve({ data: { unreadCount: 3 }, success: true }),
+			ok: true,
+			status: 200,
+		});
+
+		expectTypeOf(result).toEqualTypeOf<{ unreadCount: number }>();
+		expect(result).toEqual({ unreadCount: 3 });
+	});
+
 	test("parseApiResponse unwraps success envelope data", async () => {
 		const response = new Response(
 			JSON.stringify({ data: { unreadCount: 3 }, success: true }),
