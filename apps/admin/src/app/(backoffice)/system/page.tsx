@@ -72,34 +72,11 @@ function getQueueModeVariant(
 }
 
 function DependenciesGrid({
-	data,
-	error,
-	isError,
-	isPending,
-	onRetry,
+	dependencies,
 }: {
-	data: AdminSystemStatusResponse | undefined;
-	error: unknown;
-	isError: boolean;
-	isPending: boolean;
-	onRetry: () => void;
+	dependencies: AdminSystemStatusResponse["dependencies"] | undefined;
 }) {
-	if (isError) {
-		return (
-			<div className="space-y-2 p-6">
-				<p className="text-destructive text-sm" role="alert">
-					{error instanceof Error
-						? error.message
-						: "Failed to load system status."}
-				</p>
-				<Button onClick={onRetry} size="sm" type="button" variant="outline">
-					Try again
-				</Button>
-			</div>
-		);
-	}
-
-	if (isPending || !data) {
+	if (!dependencies) {
 		return (
 			<div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3">
 				<Skeleton className="h-24 w-full rounded-lg" />
@@ -111,7 +88,7 @@ function DependenciesGrid({
 
 	return (
 		<div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3">
-			{data.dependencies.map((dep) => (
+			{dependencies.map((dep) => (
 				<div
 					className="border-border bg-card space-y-2 rounded-lg border p-4"
 					key={dep.name}
@@ -139,27 +116,11 @@ function DependenciesGrid({
 }
 
 function BackgroundQueuesTable({
-	data,
-	error,
-	isError,
-	isPending,
+	queues,
 }: {
-	data: AdminSystemStatusResponse | undefined;
-	error: unknown;
-	isError: boolean;
-	isPending: boolean;
+	queues: AdminSystemStatusResponse["queues"] | undefined;
 }) {
-	if (isError) {
-		return (
-			<div className="text-destructive p-4 text-sm" role="alert">
-				{error instanceof Error
-					? error.message
-					: "Failed to load background queue status."}
-			</div>
-		);
-	}
-
-	if (isPending || !data) {
+	if (!queues) {
 		return (
 			<div className="space-y-2 p-4">
 				<Skeleton className="h-10 w-full" />
@@ -184,7 +145,7 @@ function BackgroundQueuesTable({
 					</TableRow>
 				</TableHeader>
 				<TableBody>
-					{data.queues.map((queue) => (
+					{queues.map((queue) => (
 						<TableRow key={queue.name}>
 							<TableCell className="font-mono text-xs font-medium">
 								{queue.name}
@@ -239,7 +200,8 @@ export default function AdminSystemPage() {
 	const systemQuery = useAdminSystemStatus();
 	const triggerRetention = useTriggerRetentionSweep();
 	const triggerStorageCleanup = useTriggerStorageCleanup();
-	const { data } = systemQuery;
+	const { data, error, isError, isFetching } = systemQuery;
+	const showResults = !isError || Boolean(data);
 
 	const handleRunRetention = () =>
 		runAdminAction(() => triggerRetention.mutateAsync(), {
@@ -266,7 +228,7 @@ export default function AdminSystemPage() {
 				<SettingsSectionHeader
 					action={
 						<Button
-							disabled={systemQuery.isFetching}
+							disabled={isFetching}
 							onClick={() => void systemQuery.refetch()}
 							size="sm"
 							type="button"
@@ -274,26 +236,28 @@ export default function AdminSystemPage() {
 						>
 							<RefreshCw
 								aria-hidden="true"
-								className={`mr-1.5 size-3.5 ${systemQuery.isFetching ? "animate-spin" : ""}`}
+								className={`mr-1.5 size-3.5 ${isFetching ? "animate-spin" : ""}`}
 							/>
-							Refresh
+							{isError ? "Try again" : "Refresh"}
 						</Button>
 					}
 					description={
 						data
 							? `Environment: ${data.environment} · Queue driver: ${data.queueDriver} · Uptime: ${formatUptime(data.uptimeSeconds)} · Checked ${formatDateTime(data.checkedAt)}`
-							: "Checking live API runtime dependencies..."
+							: undefined
 					}
 					title="Dependencies & Runtime"
 				/>
 
-				<DependenciesGrid
-					data={data}
-					error={systemQuery.error}
-					isError={systemQuery.isError}
-					isPending={systemQuery.isPending}
-					onRetry={() => void systemQuery.refetch()}
-				/>
+				{isError ? (
+					<p className="text-destructive px-4 pb-4 text-sm" role="alert">
+						{error.message}
+						{data ? " Showing the last successful check." : null}
+					</p>
+				) : null}
+				{showResults ? (
+					<DependenciesGrid dependencies={data?.dependencies} />
+				) : null}
 			</SettingsSection>
 
 			<SettingsSection>
@@ -381,12 +345,7 @@ export default function AdminSystemPage() {
 					title="Background Queues"
 				/>
 
-				<BackgroundQueuesTable
-					data={data}
-					error={systemQuery.error}
-					isError={systemQuery.isError}
-					isPending={systemQuery.isPending}
-				/>
+				{showResults ? <BackgroundQueuesTable queues={data?.queues} /> : null}
 			</SettingsSection>
 		</SettingsPage>
 	);

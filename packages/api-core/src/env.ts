@@ -357,28 +357,25 @@ function validateCoreBillingEnv(
 }
 
 function validateDistinctOrigins(
-	data: { ADMIN_ORIGIN: string; CORS_ORIGIN: string },
+	data: { ADMIN_ORIGIN: string; CORS_ORIGIN: string; NODE_ENV: string },
 	ctx: z.RefinementCtx
 ): void {
-	const corsOrigins = new Set<string>();
-	for (const candidate of parseCsvList(data.CORS_ORIGIN)) {
-		const parsed = URL.parse(candidate);
-		if (parsed) {
-			corsOrigins.add(parsed.origin);
-		}
-	}
+	const key = data.NODE_ENV === "production" ? "hostname" : "origin";
+	const webValues = new Set(
+		parseCsvList(data.CORS_ORIGIN).map((value) => URL.parse(value)?.[key])
+	);
+	const overlaps = parseCsvList(data.ADMIN_ORIGIN).some((value) => {
+		const adminValue = URL.parse(value)?.[key];
+		return adminValue !== undefined && webValues.has(adminValue);
+	});
 
-	const overlapping = parseCsvList(data.ADMIN_ORIGIN)
-		.map((candidate) => URL.parse(candidate)?.origin)
-		.filter((origin): origin is string =>
-			Boolean(origin && corsOrigins.has(origin))
-		);
-
-	if (overlapping.length > 0) {
+	if (overlaps) {
 		ctx.addIssue({
 			code: "custom",
 			message:
-				"ADMIN_ORIGIN must be distinct from CORS_ORIGIN so backoffice cookies and origin checks stay isolated.",
+				key === "hostname"
+					? "ADMIN_ORIGIN must use a hostname distinct from CORS_ORIGIN in production to isolate backoffice cookies."
+					: "ADMIN_ORIGIN must be distinct from CORS_ORIGIN.",
 			path: ["ADMIN_ORIGIN"],
 		});
 	}

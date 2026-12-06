@@ -85,6 +85,16 @@ describe("API environment validation", () => {
 		expect(parsed.TURNSTILE_ALLOWED_HOSTNAMES_LIST).toEqual([]);
 	});
 
+	test("rejects production backoffice and web origins on the same hostname across ports", () => {
+		expect(() =>
+			parseApiEnv({
+				...VALID_PROD_ENV,
+				ADMIN_ORIGIN: "https://App.Example.com:8443/",
+				CORS_ORIGIN: "https://app.example.com",
+			})
+		).toThrow("Invalid API environment variables");
+	});
+
 	test("rejects insecure HTTP origins, non-SSL remote DB, and short/default ENCRYPTION_SECRET in production", () => {
 		expect(() =>
 			parseApiEnv({

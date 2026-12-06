@@ -4,6 +4,7 @@ import type { AppEnv } from "../lib/create-hono-app";
 import { AppError, AuthError, ForbiddenError } from "../lib/errors";
 
 const JSON_MEDIA_TYPE = /^application\/(?:[\w.-]+\+)?json$/iu;
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export const requireNonImpersonatedSession = createMiddleware<AppEnv>(
 	async (c, next) => {
@@ -20,7 +21,7 @@ export const requireNonImpersonatedSession = createMiddleware<AppEnv>(
 
 export interface TrustedOriginOptions {
 	rejectSameSite?: boolean;
-	requireOriginWithCookie?: boolean;
+	requireOriginWithCookie?: boolean | "mutations";
 }
 
 function parseRefererOrigin(referer: string): string | null {
@@ -54,25 +55,23 @@ export function createTrustedOriginMiddleware(
 
 		const allowedOrigins = getAllowedOrigins();
 		const origin = c.req.header("Origin");
-		if (origin !== undefined) {
-			if (!allowedOrigins.includes(origin)) {
-				throw new ForbiddenError("Untrusted request origin");
-			}
-			await next();
-			return;
-		}
-
 		const referer = c.req.header("Referer");
-		if (referer !== undefined) {
-			const refererOrigin = parseRefererOrigin(referer);
-			if (!(refererOrigin && allowedOrigins.includes(refererOrigin))) {
+		const requestOrigin =
+			origin ??
+			(referer === undefined ? undefined : parseRefererOrigin(referer));
+		if (requestOrigin !== undefined) {
+			if (requestOrigin === null || !allowedOrigins.includes(requestOrigin)) {
 				throw new ForbiddenError("Untrusted request origin");
 			}
 			await next();
 			return;
 		}
 
-		if (options.requireOriginWithCookie && c.req.header("Cookie")) {
+		const requireOrigin =
+			options.requireOriginWithCookie === true ||
+			(options.requireOriginWithCookie === "mutations" &&
+				!READ_METHODS.has(c.req.method.toUpperCase()));
+		if (requireOrigin && c.req.header("Cookie")) {
 			throw new ForbiddenError("Missing request origin");
 		}
 
@@ -88,7 +87,7 @@ export const requireTrustedAdminOrigin = createTrustedOriginMiddleware(
 	() => env.ADMIN_ORIGINS,
 	{
 		rejectSameSite: true,
-		requireOriginWithCookie: true,
+		requireOriginWithCookie: "mutations",
 	}
 );
 

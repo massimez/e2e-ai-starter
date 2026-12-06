@@ -234,12 +234,9 @@ export interface ApiProxyHandlerOptions {
 	allowedPrefixes?: readonly string[];
 	blockedPrefixes?: readonly string[];
 	enforceSameOrigin?: boolean;
-	getUpstreamUrl?: () => string;
 }
 
 export function createApiProxyHandler(options: ApiProxyHandlerOptions = {}) {
-	const getUpstreamUrl = options.getUpstreamUrl ?? getInternalApiUrl;
-
 	async function proxyApiRequest(request: NextRequest): Promise<Response> {
 		const incomingUrl = new URL(request.url);
 		if (
@@ -272,8 +269,7 @@ export function createApiProxyHandler(options: ApiProxyHandlerOptions = {}) {
 			);
 		}
 
-		const upstreamBase = getUpstreamUrl().replace(TRAILING_SLASHES_PATTERN, "");
-		const targetUrl = `${upstreamBase}${canonical.encodedPath}${incomingUrl.search}`;
+		const targetUrl = `${getInternalApiUrl()}${canonical.encodedPath}${incomingUrl.search}`;
 
 		const init: DuplexRequestInit = {
 			headers: buildUpstreamHeaders(request, incomingUrl),

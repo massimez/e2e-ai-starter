@@ -1,5 +1,4 @@
 import { createApiProxyHandler } from "@workspace/web-core/api-proxy";
-import { getInternalApiUrl } from "@workspace/web-core/env";
 import { publicAdminEnv } from "@/public-env";
 
 export const dynamic = "force-dynamic";
@@ -28,5 +27,4 @@ export const { DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT } =
 		allowedOrigins: [publicAdminEnv.appUrl],
 		allowedPrefixes: ADMIN_ALLOWED_PROXY_PREFIXES,
 		enforceSameOrigin: true,
-		getUpstreamUrl: getInternalApiUrl,
 	});

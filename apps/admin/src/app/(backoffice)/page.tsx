@@ -73,32 +73,11 @@ function MetricCard({
 }
 
 function MetricsGrid({
-	error,
-	isError,
-	isPending,
 	metrics,
 }: {
-	error: unknown;
-	isError: boolean;
-	isPending: boolean;
 	metrics: AdminOverviewResponse["metrics"] | undefined;
 }) {
-	if (isError) {
-		return (
-			<div
-				className="border-destructive/40 bg-destructive/5 rounded-xl border p-4 text-sm"
-				role="alert"
-			>
-				<p className="text-destructive">
-					{error instanceof Error
-						? error.message
-						: "Failed to load platform metrics."}
-				</p>
-			</div>
-		);
-	}
-
-	if (isPending || !metrics) {
+	if (!metrics) {
 		return (
 			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
 				<Skeleton className="h-28 w-full rounded-xl" />
@@ -141,27 +120,11 @@ function MetricsGrid({
 }
 
 function RecentEventsTable({
-	error,
 	events,
-	isError,
-	isPending,
 }: {
-	error: unknown;
-	events: AdminOverviewResponse["recentEvents"];
-	isError: boolean;
-	isPending: boolean;
+	events: AdminOverviewResponse["recentEvents"] | undefined;
 }) {
-	if (isError) {
-		return (
-			<p className="text-destructive p-6 text-center text-sm" role="alert">
-				{error instanceof Error
-					? error.message
-					: "Failed to load recent audit events."}
-			</p>
-		);
-	}
-
-	if (isPending) {
+	if (!events) {
 		return (
 			<div className="space-y-2 p-4">
 				<Skeleton className="h-9 w-full" />
@@ -247,6 +210,8 @@ function RecentEventsTable({
 
 export default function AdminOverviewPage() {
 	const overviewQuery = useAdminOverview();
+	const { data, error, isError, isFetching } = overviewQuery;
+	const showResults = !isError || Boolean(data);
 
 	return (
 		<SettingsPage
@@ -257,7 +222,7 @@ export default function AdminOverviewPage() {
 				<div className="flex items-center justify-between gap-2">
 					<h2 className="text-sm font-semibold">Live Platform Snapshot</h2>
 					<Button
-						disabled={overviewQuery.isFetching}
+						disabled={isFetching}
 						onClick={() => void overviewQuery.refetch()}
 						size="sm"
 						type="button"
@@ -265,18 +230,21 @@ export default function AdminOverviewPage() {
 					>
 						<RefreshCw
 							aria-hidden="true"
-							className={`mr-1.5 size-3.5 ${overviewQuery.isFetching ? "animate-spin" : ""}`}
+							className={`mr-1.5 size-3.5 ${isFetching ? "animate-spin" : ""}`}
 						/>
-						Refresh
+						{isError ? "Try again" : "Refresh"}
 					</Button>
 				</div>
 
-				<MetricsGrid
-					error={overviewQuery.error}
-					isError={overviewQuery.isError}
-					isPending={overviewQuery.isPending}
-					metrics={overviewQuery.data?.metrics}
-				/>
+				{isError ? (
+					<p className="text-destructive text-sm" role="alert">
+						{error.message}
+						{data
+							? ` Showing the snapshot from ${formatDateTime(data.generatedAt)}.`
+							: null}
+					</p>
+				) : null}
+				{showResults ? <MetricsGrid metrics={data?.metrics} /> : null}
 			</section>
 
 			<section aria-label="Backoffice sections">
@@ -335,12 +303,7 @@ export default function AdminOverviewPage() {
 					title="Recent Activity"
 				/>
 
-				<RecentEventsTable
-					error={overviewQuery.error}
-					events={overviewQuery.data?.recentEvents ?? []}
-					isError={overviewQuery.isError}
-					isPending={overviewQuery.isPending}
-				/>
+				{showResults ? <RecentEventsTable events={data?.recentEvents} /> : null}
 			</SettingsSection>
 		</SettingsPage>
 	);

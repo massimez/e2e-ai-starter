@@ -23,7 +23,7 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 - Documented the `upstream` clone/sync workflow and Drizzle migration reconciliation steps in `README.md`.
 
 ### Upgrade Notes
-- **Environment variables (API & Admin):** Configure `ADMIN_ORIGIN` in the API environment (defaults to `http://localhost:3003` in dev; required HTTPS origin in production) so `/api/admin/*` accepts requests from `apps/admin` and rejects `apps/web`'s origin. Copy `apps/admin/.env.example` to `apps/admin/.env` (or run `bun run setup`) and build/deploy `docker/Dockerfile.admin` on its own host/VPN.
+- **Environment variables (API & Admin):** Configure `ADMIN_ORIGIN` in the API environment. It defaults to `http://localhost:3003` in development and requires an HTTPS origin with a hostname distinct from every `CORS_ORIGIN` hostname in production. Cookies are shared across ports on the same hostname. Copy `apps/admin/.env.example` to `apps/admin/.env` (or run `bun run setup`) and build/deploy `docker/Dockerfile.admin` on its own host/VPN.
 - **Environment variables (Web):** Set `NEXT_PUBLIC_STORAGE_ORIGIN` to the browser-facing origin used for remote storage images when building the web app. This setting now supplies the storage image allowlist.
 - **Docker:** From the repository root, start local services with `docker compose --project-directory . -f docker/docker-compose.yml up -d` to reuse existing Compose volumes. In image builds, point `-f` to `docker/Dockerfile.<service>` and keep the repository root as the build context.
 - **Environment variables:** The API now requires a hostname in `REDIS_URL`. Use `redis://localhost:6379` for a local Redis server.
