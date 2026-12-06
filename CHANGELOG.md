@@ -7,9 +7,15 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 ## [Unreleased]
 
 ### Added
+- Standalone Next.js 16 Platform Backoffice app in `apps/admin` (`@workspace/admin`, dev port `3003`, `docker/Dockerfile.admin`, `bun run dev:admin`) with isolated host-only cookies, dedicated `/sign-in` (email/password + 2FA + forgot-password OTP), and operator `/security` self-service page.
+- Shared Next.js frontend core package in `packages/web-core` (`@workspace/web-core`) housing the typed Hono RPC client, Better Auth client/server helpers, prefix-filtered runtime `/api/[...path]` proxy factory, CSP/security header builders, providers, formatters, session-device parser, billing status metadata, and shared shell components (`AppHeader`, `DashboardTile`, `ThemeToggle`).
+- Dedicated `ADMIN_ORIGIN` backend environment variable (`packages/api-core/src/env.ts`) enforced by path-scoped CORS and `requireTrustedAdminOrigin` on `/api/admin/*`.
 - Guarded `POST /api/admin/system/storage-cleanup` endpoint and matching admin System page control for sweeping queued storage deletions. The background sweep processes up to 20 batches per interval and continues after failed batches. Manual runs process one batch. Each S3 delete has a 10-second deadline, and failed deletions are eligible for retry after five minutes.
 
 ### Changed
+- Removed `/admin` routes, admin hooks, admin navigation/footer links, and `/api/admin` proxy pass-through from `apps/web`.
+- Removed user impersonation from the UI (`ImpersonationBanner`, `UserDetailDialog`, workspace notices) and locked down all Better Auth `/api/auth/admin/*` endpoints with `403` in `packages/api-core/src/modules/auth/route.ts`.
+- Moved `BrandMark`, `palettes.css`, and `theme-palettes.ts` from `apps/web` into `packages/ui`.
 - Moved the Dockerfiles and Compose configuration into `docker/`.
 - Split project branding defaults into `packages/shared/src/brand.ts` (`BRAND_CONFIG`, re-exported as `APP_CONFIG` from `packages/shared/src/config.ts`) and updated `bun run setup` to write `brand.ts`.
 - Consolidated BullMQ worker registration, listeners, liveness checks, and graceful shutdown in `apps/worker/src/index.ts` around the `activeWorkers` registry.
@@ -17,6 +23,8 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 - Documented the `upstream` clone/sync workflow and Drizzle migration reconciliation steps in `README.md`.
 
 ### Upgrade Notes
+- **Environment variables (API & Admin):** Configure `ADMIN_ORIGIN` in the API environment (defaults to `http://localhost:3003` in dev; required HTTPS origin in production) so `/api/admin/*` accepts requests from `apps/admin` and rejects `apps/web`'s origin. Copy `apps/admin/.env.example` to `apps/admin/.env` (or run `bun run setup`) and build/deploy `docker/Dockerfile.admin` on its own host/VPN.
+- **Environment variables (Web):** Set `NEXT_PUBLIC_STORAGE_ORIGIN` to the browser-facing origin used for remote storage images when building the web app. This setting now supplies the storage image allowlist.
 - **Docker:** From the repository root, start local services with `docker compose --project-directory . -f docker/docker-compose.yml up -d` to reuse existing Compose volumes. In image builds, point `-f` to `docker/Dockerfile.<service>` and keep the repository root as the build context.
 - **Environment variables:** The API now requires a hostname in `REDIS_URL`. Use `redis://localhost:6379` for a local Redis server.
 - **Database migrations:** Apply `0014_enqueue_deleted_upload_objects.sql` before deploying the API. Preserve its upload deletion trigger when reconciling downstream migrations.
