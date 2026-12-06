@@ -53,8 +53,13 @@ jobs:
       - name: Run automated tests
         run: bun run test
 
-      - name: Build all workspaces
-        run: bun run build
+      - name: Build web, api, worker, and packages
+        run: bun x turbo build --filter=!@workspace/admin
+
+      - name: Build standalone admin backoffice
+        env:
+          NEXT_PUBLIC_APP_URL: http://localhost:3003
+        run: bun x turbo build --filter=@workspace/admin
 
   migrate:
     name: Verify Drizzle Migrations (pgvector)
