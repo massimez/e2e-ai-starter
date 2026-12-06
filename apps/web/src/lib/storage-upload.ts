@@ -1,13 +1,13 @@
-import { formatBytes, STORAGE_CONFIG } from "@workspace/shared/storage";
+import {
+	formatBytes,
+	IMAGE_UPLOAD_CONTENT_TYPES,
+	STORAGE_CONFIG,
+} from "@workspace/shared/storage";
 import {
 	client,
 	orgHeadersInit,
 	parseApiResponse,
 } from "@workspace/web-core/api-client";
-
-const IMAGE_UPLOAD_TYPES = STORAGE_CONFIG.ALLOWED_CONTENT_TYPES.filter((type) =>
-	type.startsWith("image/")
-);
 
 export interface ImageUploadValidationMessages {
 	invalidType?: string;
@@ -19,12 +19,14 @@ export interface StorageUploadMessages {
 	uploadFailed?: string;
 }
 
+export const WORKSPACE_LOGO_MAX_BYTES = STORAGE_CONFIG.BYTES_PER_MB * 5;
+
 export function validateImageUploadFile(
 	file: File,
-	maxBytes = STORAGE_CONFIG.BYTES_PER_MB * 5,
+	maxBytes = WORKSPACE_LOGO_MAX_BYTES,
 	messages?: ImageUploadValidationMessages
 ): string | null {
-	if (!(IMAGE_UPLOAD_TYPES as readonly string[]).includes(file.type)) {
+	if (!IMAGE_UPLOAD_CONTENT_TYPES.some((type) => type === file.type)) {
 		return (
 			messages?.invalidType ??
 			"Please upload a valid image file (PNG, JPG, WebP, or GIF)"
@@ -38,6 +40,20 @@ export function validateImageUploadFile(
 		);
 	}
 	return null;
+}
+
+export function resolveDisplayFileName({
+	fileKey,
+	metadata,
+}: {
+	fileKey: string;
+	metadata: Record<string, unknown> | null;
+}): string {
+	const originalName = metadata?.originalName;
+	if (typeof originalName === "string" && originalName.trim()) {
+		return originalName.trim();
+	}
+	return fileKey.split("/").at(-1) || fileKey;
 }
 
 export async function uploadFileToStorage(

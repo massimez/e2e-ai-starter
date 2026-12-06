@@ -37,6 +37,7 @@ import {
 	useState,
 } from "react";
 import { getLocaleDirection } from "@/i18n/locales";
+import { resolveDisplayFileName } from "@/lib/storage-upload";
 
 export interface StorageFolderItem {
 	createdAt: string;
@@ -67,14 +68,6 @@ export interface StorageUploadItem {
 }
 
 export const ROOT_FOLDER_SELECT_VALUE = "__root__";
-
-export function resolveDisplayFileName(item: StorageUploadItem): string {
-	const metaName = item.metadata?.originalName;
-	if (typeof metaName === "string" && metaName.trim().length > 0) {
-		return metaName.trim();
-	}
-	return item.fileKey.split("/").at(-1) || item.fileKey;
-}
 
 export function getFileTypePresentation(contentType: string | null): {
 	badgeClassName: string;

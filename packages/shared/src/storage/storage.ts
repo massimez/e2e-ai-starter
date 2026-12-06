@@ -28,6 +28,11 @@ export const STORAGE_CONFIG = {
 
 export type StorageConfig = typeof STORAGE_CONFIG;
 
+export const IMAGE_UPLOAD_CONTENT_TYPES =
+	STORAGE_CONFIG.ALLOWED_CONTENT_TYPES.filter((type) =>
+		type.startsWith("image/")
+	);
+
 export const KNOWLEDGE_INDEX_STATUSES = [
 	"extracting",
 	"queued",

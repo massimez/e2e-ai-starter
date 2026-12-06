@@ -7,6 +7,7 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 ## [Unreleased]
 
 ### Added
+- Workspace logo picker for reusing committed workspace images up to 5 MB. The storage list supports optional `kind=image` and `maxBytes` filters. No new environment variables or database migrations are required.
 - Standalone Next.js 16 Platform Backoffice app in `apps/admin` (`@workspace/admin`, dev port `3003`, `docker/Dockerfile.admin`, `bun run dev:admin`) with isolated host-only cookies, dedicated `/sign-in` (email/password + 2FA + forgot-password OTP), and operator `/security` self-service page.
 - Shared Next.js frontend core package in `packages/web-core` (`@workspace/web-core`) housing the typed Hono RPC client, Better Auth client/server helpers, prefix-filtered runtime `/api/[...path]` proxy factory, CSP/security header builders, providers, formatters, session-device parser, billing status metadata, and shared shell components (`AppHeader`, `DashboardTile`, `ThemeToggle`).
 - Dedicated `ADMIN_ORIGIN` backend environment variable (`packages/api-core/src/env.ts`) enforced by path-scoped CORS and `requireTrustedAdminOrigin` on `/api/admin/*`.

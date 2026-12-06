@@ -17,11 +17,11 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useCurrentOrganization } from "@/lib/organization-hooks";
+import { resolveDisplayFileName } from "@/lib/storage-upload";
 import { FilesExplorerCard } from "./files-explorer-card";
 import {
 	MoveFileFolderDialog,
 	RenameDialog,
-	resolveDisplayFileName,
 	type StorageFolderItem,
 	type StorageUploadItem,
 } from "./files-workspace-dialogs";

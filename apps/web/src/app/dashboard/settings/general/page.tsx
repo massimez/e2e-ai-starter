@@ -7,6 +7,7 @@ import {
 } from "@workspace/ui/components/avatar";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
+import { ContentLoader } from "@workspace/ui/components/content-loader";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import {
@@ -38,6 +39,7 @@ import {
 	uploadFileToStorage,
 	validateImageUploadFile,
 } from "@/lib/storage-upload";
+import { WorkspaceImagePicker } from "./workspace-image-picker";
 
 function getOrgFormValues(
 	source: {
@@ -149,7 +151,11 @@ function useOrgProfileForm(params: {
 			setWebsite(value);
 		},
 		resetDirty: () => setIsDirty(false),
-		setLogoUrl,
+		setLogoUrl: (value: string | null, organizationId: string) => {
+			if (lastSyncedOrgIdRef.current === organizationId) {
+				setLogoUrl(value);
+			}
+		},
 		setSlug,
 		slug,
 		website,
@@ -178,26 +184,27 @@ function validateProfileInput(
 
 function WorkspaceLogoSection({
 	canManageSettings,
-	fallbackInitials,
 	fileInputRef,
 	isSubmitting,
 	isUploadingLogo,
 	logoUrl,
+	mediaPicker,
 	name,
 	onLogoUpload,
 	onRemoveLogo,
 }: {
 	canManageSettings: boolean;
-	fallbackInitials: string;
 	fileInputRef: React.RefObject<HTMLInputElement | null>;
 	isSubmitting: boolean;
 	isUploadingLogo: boolean;
 	logoUrl: string | null;
+	mediaPicker?: React.ReactNode;
 	name: string;
 	onLogoUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
 	onRemoveLogo: () => Promise<void>;
 }) {
 	const t = useTranslations("WorkspaceSettings.general.logo");
+	const fallbackInitials = name ? name.charAt(0).toUpperCase() : "W";
 
 	return (
 		<SettingsSection>
@@ -262,6 +269,7 @@ function WorkspaceLogoSection({
 								)}
 							</Button>
 
+							{mediaPicker}
 							{logoUrl ? (
 								<Button
 									disabled={
@@ -460,7 +468,7 @@ function useWorkspaceLogoActions({
 	isUploadingLogo: boolean;
 	logoUrl: string | null;
 	setIsUploadingLogo: React.Dispatch<React.SetStateAction<boolean>>;
-	setLogoUrl: React.Dispatch<React.SetStateAction<string | null>>;
+	setLogoUrl: (value: string | null, organizationId: string) => void;
 	t: ReturnType<typeof useTranslations<"WorkspaceSettings.general">>;
 	updateOrganization: ReturnType<
 		typeof useOrganizationMutations
@@ -469,6 +477,12 @@ function useWorkspaceLogoActions({
 	const tUploadToasts = useTranslations(
 		"WorkspaceSettings.hookToasts.storageUpload"
 	);
+	const saveLogo = async (url: string, organizationId: string) => {
+		await updateOrganization({ logo: url, organizationId });
+		setLogoUrl(url, organizationId);
+		toast.success(t("toasts.logoUpdated"));
+	};
+
 	const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
 		if (!(file && activeOrgId)) {
@@ -498,13 +512,7 @@ function useWorkspaceLogoActions({
 				activeOrgId
 			);
 
-			await updateOrganization({
-				logo: newLogo,
-				organizationId: activeOrgId,
-			});
-			setLogoUrl(newLogo);
-
-			toast.success(t("toasts.logoUpdated"));
+			await saveLogo(newLogo, activeOrgId);
 		} catch (error) {
 			toast.error(
 				error instanceof Error ? error.message : t("toasts.logoUploadFailed")
@@ -523,27 +531,57 @@ function useWorkspaceLogoActions({
 		}
 		const previousLogo = logoUrl;
 		try {
-			setLogoUrl(null);
+			setLogoUrl(null, activeOrgId);
 			await updateOrganization({
 				logo: null,
 				organizationId: activeOrgId,
 			});
 			toast.success(t("toasts.logoRemoved"));
 		} catch (error) {
-			setLogoUrl(previousLogo);
+			setLogoUrl(previousLogo, activeOrgId);
 			toast.error(
 				error instanceof Error ? error.message : t("toasts.logoRemoveFailed")
 			);
 		}
 	};
-	return { handleLogoUpload, handleRemoveLogo };
+	return { handleLogoUpload, handleRemoveLogo, saveLogo };
+}
+
+function WorkspaceAccessBadge({
+	canManageSettings,
+}: {
+	canManageSettings: boolean;
+}) {
+	const t = useTranslations("WorkspaceSettings.general.badges");
+	return canManageSettings ? (
+		<Badge
+			className="gap-1 border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+			variant="outline"
+		>
+			<CheckCircle2 aria-hidden="true" className="size-3" />{" "}
+			{t("liveWorkspace")}
+		</Badge>
+	) : (
+		<Badge
+			className="gap-1 border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+			variant="outline"
+		>
+			<Lock aria-hidden="true" className="size-3" /> {t("readOnly")}
+		</Badge>
+	);
 }
 
 export default function GeneralSettingsPage() {
 	const t = useTranslations("WorkspaceSettings.general");
 	const tCommon = useTranslations("WorkspaceSettings.common");
-	const { fullOrg, activeOrg, activeOrgId, canManageSettings, isLoading } =
-		useCurrentOrganization();
+	const {
+		fullOrg,
+		activeOrg,
+		activeOrgId,
+		canManageSettings,
+		hasPermission,
+		isLoading,
+	} = useCurrentOrganization();
 	const { updateOrganization, isSubmitting } = useOrganizationMutations({
 		showToasts: false,
 	});
@@ -602,63 +640,51 @@ export default function GeneralSettingsPage() {
 		}
 	};
 
-	const { handleLogoUpload, handleRemoveLogo } = useWorkspaceLogoActions({
-		activeOrgId,
-		fileInputRef,
-		isUploadingLogo,
-		logoUrl,
-		setIsUploadingLogo,
-		setLogoUrl,
-		t,
-		updateOrganization,
-	});
+	const { handleLogoUpload, handleRemoveLogo, saveLogo } =
+		useWorkspaceLogoActions({
+			activeOrgId,
+			fileInputRef,
+			isUploadingLogo,
+			logoUrl,
+			setIsUploadingLogo,
+			setLogoUrl,
+			t,
+			updateOrganization,
+		});
 
 	if (isLoading && !activeOrg) {
-		return (
-			<div className="flex h-64 items-center justify-center">
-				<Loader2 className="text-primary h-8 w-8 animate-spin" />
-			</div>
-		);
+		return <ContentLoader label={tCommon("loading")} />;
 	}
-
-	const fallbackInitials = name ? name.charAt(0).toUpperCase() : "W";
 
 	return (
 		<SettingsPage
 			description={t("description")}
 			title={t("title")}
 			titleAccessory={
-				canManageSettings ? (
-					<Badge
-						className="gap-1 border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-						variant="outline"
-					>
-						<CheckCircle2 className="h-3 w-3" /> {t("badges.liveWorkspace")}
-					</Badge>
-				) : (
-					<Badge
-						className="gap-1 border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-						variant="outline"
-					>
-						<Lock className="h-3 w-3" /> {t("badges.readOnly")}
-					</Badge>
-				)
+				<WorkspaceAccessBadge canManageSettings={canManageSettings} />
 			}
 		>
-			{/* Logo & Visual Identity */}
 			<WorkspaceLogoSection
 				canManageSettings={canManageSettings}
-				fallbackInitials={fallbackInitials}
 				fileInputRef={fileInputRef}
 				isSubmitting={isSubmitting}
 				isUploadingLogo={isUploadingLogo}
 				logoUrl={logoUrl}
+				mediaPicker={
+					activeOrgId && canManageSettings && hasPermission("storage:read") ? (
+						<WorkspaceImagePicker
+							disabled={isSubmitting || isUploadingLogo}
+							key={activeOrgId}
+							onSelect={(url) => saveLogo(url, activeOrgId)}
+							organizationId={activeOrgId}
+						/>
+					) : null
+				}
 				name={name}
 				onLogoUpload={handleLogoUpload}
 				onRemoveLogo={handleRemoveLogo}
 			/>
 
-			{/* Core Organization Details */}
 			<WorkspaceProfileForm
 				canManageSettings={canManageSettings}
 				email={email}

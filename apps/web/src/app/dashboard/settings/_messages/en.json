@@ -71,7 +71,18 @@
       "uploading": "Uploading…",
       "uploadNew": "Upload New Logo",
       "remove": "Remove",
-      "hint": "Recommended format: PNG, JPG, WebP, or GIF. Transparent background looks best. Max 5MB."
+      "hint": "Recommended format: PNG, JPG, WebP, or GIF. Transparent background looks best. Max 5MB.",
+      "library": {
+        "trigger": "Choose from library",
+        "title": "Choose a workspace logo",
+        "description": "Select an image already uploaded to this workspace.",
+        "searchLabel": "Search images by name",
+        "search": "Search",
+        "empty": "No images found.",
+        "loadError": "Could not load workspace images.",
+        "saveError": "Could not update the workspace logo.",
+        "useAsLogo": "Use as logo"
+      }
     },
     "attributes": {
       "title": "Organization Attributes",

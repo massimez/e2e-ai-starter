@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { db } from "@workspace/db";
-import { STORAGE_CONFIG } from "@workspace/shared/storage";
+import {
+	IMAGE_UPLOAD_CONTENT_TYPES,
+	STORAGE_CONFIG,
+} from "@workspace/shared/storage";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { env } from "../../env";
 import { createApp } from "../../lib/create-hono-app";
 import { AppError } from "../../lib/errors";
@@ -13,6 +18,7 @@ import * as s3Module from "./s3";
 import {
 	commitUploadsSchema,
 	deleteUploadBodySchema,
+	listUploadsQuerySchema,
 	presignUploadSchema,
 	updateStorageFolderSchema,
 	updateUploadSchema,
@@ -154,6 +160,51 @@ describe("storage utilities and schemas", () => {
 describe("storage service controls and route guards", () => {
 	afterEach(() => {
 		mock.restore();
+	});
+
+	test("filters both image list and count by size, committed status, and workspace", async () => {
+		const select = {
+			from: () => select,
+			leftJoin: () => select,
+			limit: () => select,
+			offset: () => Promise.resolve([]),
+			orderBy: () => select,
+			where: mock((_predicate: SQL) => select),
+		};
+		spyOn(db, "select").mockReturnValue(select as never);
+
+		await drizzleStorageRepository.listUploads({
+			organizationId: "org_1",
+			query: listUploadsQuerySchema.parse({
+				kind: "image",
+				maxBytes: "5242880",
+				status: "committed",
+			}),
+		});
+
+		expect(listUploadsQuerySchema.safeParse({ kind: "document" }).success).toBe(
+			false
+		);
+		expect(listUploadsQuerySchema.safeParse({ maxBytes: "0" }).success).toBe(
+			false
+		);
+		expect(select.where).toHaveBeenCalledTimes(2);
+		const dialect = new PgDialect();
+		for (const [predicate] of select.where.mock.calls) {
+			const query = dialect.sqlToQuery(predicate);
+			expect(query.sql).toContain('"organization_id"');
+			expect(query.sql).toContain('"deleted_at" is null');
+			expect(query.sql).toContain('"content_type"');
+			expect(query.sql).toContain('"size" <=');
+			expect(query.params).toContain("org_1");
+			expect(query.params).toContain("committed");
+			expect(query.params).toContain(5_242_880);
+			expect(query.params).toEqual(
+				expect.arrayContaining(IMAGE_UPLOAD_CONTENT_TYPES)
+			);
+			expect(query.params).not.toContain("application/pdf");
+			expect(query.params).not.toContain("image/svg+xml");
+		}
 	});
 
 	test("accepts an asynchronous RAG indexing request", async () => {

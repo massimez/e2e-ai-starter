@@ -33,7 +33,14 @@ export const listUploadsQuerySchema = z.object({
 				z.string().uuid().safeParse(value).success,
 			"Invalid folderId"
 		),
+	kind: z.literal("image").optional(),
 	limit: z.coerce.number().int().min(1).max(100).default(50),
+	maxBytes: z.coerce
+		.number()
+		.int()
+		.positive()
+		.max(STORAGE_CONFIG.MAX_FILE_SIZE)
+		.optional(),
 	page: z.coerce.number().int().min(1).max(1000).default(1),
 	search: z.string().trim().min(1).max(255).optional(),
 	status: z.enum(["pending", "committed", "failed"]).optional(),

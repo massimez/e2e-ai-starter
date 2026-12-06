@@ -6,7 +6,10 @@ import {
 	storageObjectDeletions,
 	uploads,
 } from "@workspace/db/schema";
-import { STORAGE_CONFIG } from "@workspace/shared/storage";
+import {
+	IMAGE_UPLOAD_CONTENT_TYPES,
+	STORAGE_CONFIG,
+} from "@workspace/shared/storage";
 import {
 	and,
 	asc,
@@ -16,6 +19,7 @@ import {
 	gt,
 	inArray,
 	isNull,
+	lte,
 	or,
 	type SQL,
 	sql,
@@ -24,8 +28,10 @@ import { AppError, ConflictError, isPgErrorCode } from "../../lib/errors";
 import { withActiveOrg } from "../../lib/tenant";
 import type { ListUploadsQuery } from "./schema";
 
+const normalizedUploadContentType = sql`lower(btrim(split_part(${uploads.contentType}, ';', 1)))`;
+
 export const indexableUploadContentType = inArray(
-	sql`lower(btrim(split_part(${uploads.contentType}, ';', 1)))`,
+	normalizedUploadContentType,
 	STORAGE_CONFIG.RAG_INDEXABLE_CONTENT_TYPES
 );
 
@@ -549,6 +555,14 @@ async function listUploads(
 	const offset = (query.page - 1) * query.limit;
 
 	const extraConditions: SQL[] = [];
+	if (query.kind === "image") {
+		extraConditions.push(
+			inArray(normalizedUploadContentType, IMAGE_UPLOAD_CONTENT_TYPES)
+		);
+	}
+	if (query.maxBytes !== undefined) {
+		extraConditions.push(lte(uploads.size, query.maxBytes));
+	}
 	if (query.status) {
 		extraConditions.push(eq(uploads.status, query.status));
 	}
@@ -592,7 +606,7 @@ async function listUploads(
 				)
 			)
 			.where(whereClause)
-			.orderBy(desc(uploads.createdAt))
+			.orderBy(desc(uploads.createdAt), desc(uploads.id))
 			.limit(query.limit)
 			.offset(offset),
 		database.select({ total: count() }).from(uploads).where(whereClause),

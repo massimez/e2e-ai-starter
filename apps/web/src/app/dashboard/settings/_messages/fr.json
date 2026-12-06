@@ -71,7 +71,18 @@
       "uploading": "Téléversement…",
       "uploadNew": "Téléverser un nouveau logo",
       "remove": "Supprimer",
-      "hint": "Formats recommandés : PNG, JPG, WebP ou GIF. Un fond transparent offre un meilleur rendu. 5 Mo maximum."
+      "hint": "Formats recommandés : PNG, JPG, WebP ou GIF. Un fond transparent offre un meilleur rendu. 5 Mo maximum.",
+      "library": {
+        "trigger": "Choisir dans la bibliothèque",
+        "title": "Choisir le logo de l’espace de travail",
+        "description": "Sélectionnez une image déjà téléversée dans cet espace de travail.",
+        "searchLabel": "Rechercher des images par nom",
+        "search": "Rechercher",
+        "empty": "Aucune image trouvée.",
+        "loadError": "Impossible de charger les images de l’espace de travail.",
+        "saveError": "Impossible de mettre à jour le logo de l’espace de travail.",
+        "useAsLogo": "Utiliser comme logo"
+      }
     },
     "attributes": {
       "title": "Attributs de l’organisation",

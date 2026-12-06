@@ -41,9 +41,9 @@ import {
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type DragEvent, useState } from "react";
 import { getLocaleDirection } from "@/i18n/locales";
+import { resolveDisplayFileName } from "@/lib/storage-upload";
 import {
 	getFileTypePresentation,
-	resolveDisplayFileName,
 	type StorageFolderItem,
 	type StorageUploadItem,
 } from "./files-workspace-dialogs";
