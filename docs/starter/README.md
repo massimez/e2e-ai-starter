@@ -6,6 +6,7 @@ Keeping starter-kit docs under `docs/starter/` prevents merge conflicts when chi
 
 ## Contents
 
+- [API routing](./api-routing.md) — Router scopes, actor types, permission guards, and authorization tests.
 - [DECISIONS.md](./DECISIONS.md) — Core starter-kit architecture decisions (`D1`, `D2`, ...).
 - [TODO.md](./TODO.md) — Starter-kit roadmap and maintenance checklist.
 - [compliance/DATA-LIFECYCLE.md](./compliance/DATA-LIFECYCLE.md) — ISO/IEC 27001:2022 data asset inventory, encryption, and retention baseline.

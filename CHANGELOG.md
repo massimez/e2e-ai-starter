@@ -7,6 +7,7 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 ## [Unreleased]
 
 ### Added
+- [Scoped Hono routers](docs/starter/api-routing.md), typed session actors, and reusable tenant authorization tests. Permission guards now accept declared `OrgPermission` pairs. Downstream projects should declare custom resources in `packages/shared/src/security/permissions-custom.ts` and narrow string variables passed to guards. No environment changes or migrations are required.
 - Workspace logo picker for reusing committed workspace images up to 5 MB. The storage list supports optional `kind=image` and `maxBytes` filters. No new environment variables or database migrations are required.
 - Standalone Next.js 16 Platform Backoffice app in `apps/admin` (`@workspace/admin`, dev port `3003`, `docker/Dockerfile.admin`, `bun run dev:admin`) with isolated host-only cookies, dedicated `/sign-in` (email/password + 2FA + forgot-password OTP), and operator `/security` self-service page.
 - Shared Next.js frontend core package in `packages/web-core` (`@workspace/web-core`) housing the typed Hono RPC client, Better Auth client/server helpers, prefix-filtered runtime `/api/[...path]` proxy factory, CSP/security header builders, providers, formatters, session-device parser, billing status metadata, and shared shell components (`AppHeader`, `DashboardTile`, `ThemeToggle`).

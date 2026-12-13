@@ -5,7 +5,11 @@ export {
 } from "./audit";
 export { authMiddleware } from "./auth";
 export { httpLoggerMiddleware } from "./http-logger";
-export { hasOrgPermission } from "./org-permission";
+export {
+	hasAnyOrgPermission,
+	hasOrgPermission,
+	requireOrgOwner,
+} from "./org-permission";
 export { platformAdminMiddleware } from "./platform-admin";
 export {
 	rateLimiter,

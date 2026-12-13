@@ -6,8 +6,11 @@ import {
 	queryValidator,
 	requireUser,
 } from "../../lib/create-hono-app";
+import {
+	createPublicRouter,
+	createTenantRouter,
+} from "../../lib/scoped-routers";
 import { getActiveOrgContext } from "../../lib/tenant";
-import { authMiddleware } from "../../middleware/auth";
 import { hasOrgPermission } from "../../middleware/org-permission";
 import { rateLimiter } from "../../middleware/rate-limiter";
 import {
@@ -15,7 +18,6 @@ import {
 	requireNonImpersonatedSession,
 	requireTrustedOrigin,
 } from "../../middleware/request-guards";
-import { tenantBoundaryMiddleware } from "../../middleware/tenant-boundary";
 import { requireWalletOperationId } from "../wallet/schema";
 import {
 	billingOrderIdParamSchema,
@@ -101,11 +103,9 @@ const mockBillingRoutes = createRouter()
 			)
 	);
 
-const authenticatedBillingRoutes = createRouter()
+const tenantBillingRoutes = createTenantRouter()
 	.use(
 		"*",
-		authMiddleware,
-		tenantBoundaryMiddleware,
 		rateLimiter(60_000, 60, { identity: "actor", operation: "billing" }),
 		async (c, next) => {
 			c.header("Cache-Control", "no-store");
@@ -120,7 +120,7 @@ const authenticatedBillingRoutes = createRouter()
 		hasOrgPermission("billing:read"),
 		queryValidator(listBillingOrdersQuerySchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const query = c.req.valid("query");
 			return c.json(
 				createSuccessResponse(
@@ -134,7 +134,7 @@ const authenticatedBillingRoutes = createRouter()
 		hasOrgPermission("billing:read"),
 		paramValidator(billingOrderIdParamSchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const { orderId } = c.req.valid("param");
 			return c.json(
 				createSuccessResponse(
@@ -153,7 +153,7 @@ const authenticatedBillingRoutes = createRouter()
 		requireTrustedOrigin,
 		paramValidator(billingOrderIdParamSchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const { orderId } = c.req.valid("param");
 			c.set("auditMeta", {
 				action: "billing.order.sync",
@@ -180,7 +180,7 @@ const authenticatedBillingRoutes = createRouter()
 		requireJsonContentType,
 		jsonValidator(createCheckoutBodySchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const user = requireUser(c);
 			const body = c.req.valid("json");
 			const baseAuditMeta = {
@@ -221,7 +221,7 @@ const authenticatedBillingRoutes = createRouter()
 	)
 	.route("/mock", mockBillingRoutes);
 
-export const billingRoutes = createRouter()
+export const billingRoutes = createPublicRouter()
 	// Signed provider webhooks authenticate via provider-specific cryptographic signatures, not cookies.
 	.post(
 		"/webhooks/:provider",
@@ -241,4 +241,4 @@ export const billingRoutes = createRouter()
 			return c.json(createSuccessResponse(result));
 		}
 	)
-	.route("/", authenticatedBillingRoutes);
+	.route("/", tenantBillingRoutes);

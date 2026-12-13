@@ -3,10 +3,10 @@ import { withTimeout } from "@workspace/shared/queues";
 import { sql } from "drizzle-orm";
 import {
 	createErrorResponse,
-	createRouter,
 	createSuccessResponse,
 } from "../../lib/create-hono-app";
 import { redis } from "../../lib/redis/client";
+import { createPublicRouter } from "../../lib/scoped-routers";
 
 const READINESS_CHECK_TIMEOUT_MS = 3000;
 
@@ -19,7 +19,7 @@ function buildLivenessPayload() {
 	});
 }
 
-export const healthRoutes = createRouter()
+export const healthRoutes = createPublicRouter()
 	// Liveness probe (Kubernetes / ECS / Docker healthcheck)
 	.get("/", (c) => c.json(buildLivenessPayload()))
 	.get("/live", (c) => c.json(buildLivenessPayload()))

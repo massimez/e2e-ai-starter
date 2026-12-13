@@ -17,6 +17,7 @@ import {
 } from "@workspace/api-core";
 import { resetMemoryRateLimiter } from "@workspace/api-core/middleware";
 import { drizzleStorageRepository } from "@workspace/api-core/storage";
+import { describeTenantRoute } from "@workspace/api-core/testing";
 import { walletService } from "@workspace/api-core/wallet";
 import { db } from "@workspace/db";
 import { PERMISSION_MATRIX, roleAllows } from "@workspace/shared/permissions";
@@ -878,4 +879,10 @@ describe("formatAiStreamErrorMessage", () => {
 			"An error occurred while generating the AI response. Please try again."
 		);
 	});
+});
+
+describeTenantRoute({
+	path: "/api/ai/agents",
+	permission: "ai:read",
+	request: (path, headers) => app.request(path, { headers }),
 });

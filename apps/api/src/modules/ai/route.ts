@@ -1,19 +1,16 @@
 import {
-	createRouter,
 	createSuccessResponse,
-	getActiveOrgContext,
+	createTenantRouter,
 	jsonValidator,
 	paramValidator,
 	queryValidator,
 } from "@workspace/api-core";
 import {
-	authMiddleware,
 	hasOrgPermission,
 	rateLimiter,
 	requireJsonContentType,
 	requireNonImpersonatedSession,
 	requireTrustedOrigin,
-	tenantBoundaryMiddleware,
 } from "@workspace/api-core/middleware";
 import {
 	requireWalletOperationId,
@@ -28,13 +25,8 @@ import {
 } from "./schema";
 import { aiService } from "./service";
 
-export const aiRoutes = createRouter()
-	.use(
-		"*",
-		authMiddleware,
-		tenantBoundaryMiddleware,
-		rateLimiter(60_000, 120, { identity: "actor" })
-	)
+export const aiRoutes = createTenantRouter()
+	.use("*", rateLimiter(60_000, 120, { identity: "actor" }))
 	.get("/agents", hasOrgPermission("ai:read"), (c) => {
 		const agents = aiService.listAiAgents();
 		return c.json(createSuccessResponse(agents));
@@ -44,7 +36,7 @@ export const aiRoutes = createRouter()
 		hasOrgPermission("ai:execute"),
 		paramValidator(walletOperationParamSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const { operationId } = c.req.valid("param");
 			c.header("Cache-Control", "no-store");
 			return c.json(
@@ -67,7 +59,7 @@ export const aiRoutes = createRouter()
 		requireJsonContentType,
 		jsonValidator(aiChatRequestSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const input = c.req.valid("json");
 			return await aiService.createAiChatResponse({
 				abortSignal: c.req.raw.signal,
@@ -84,7 +76,7 @@ export const aiRoutes = createRouter()
 		hasOrgPermission("ai:read"),
 		queryValidator(listAiThreadsQuerySchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const query = c.req.valid("query");
 			const result = await aiService.listAiThreads({
 				limit: query.limit,
@@ -100,7 +92,7 @@ export const aiRoutes = createRouter()
 		hasOrgPermission("ai:read"),
 		paramValidator(aiThreadIdParamSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const result = await aiService.getAiThread({
 				headers: c.req.raw.headers,
@@ -119,7 +111,7 @@ export const aiRoutes = createRouter()
 		requireTrustedOrigin,
 		paramValidator(aiThreadIdParamSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const result = await aiService.deleteAiThread({
 				organizationId,
@@ -141,7 +133,7 @@ export const aiRoutes = createRouter()
 		requireJsonContentType,
 		jsonValidator(workspaceBriefRequestSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const input = c.req.valid("json");
 			const result = await aiService.runWorkspaceBrief({
 				headers: c.req.raw.headers,

@@ -31,6 +31,46 @@ export interface TenantBoundaryMiddlewareOptions {
 	) => void | Promise<void>;
 }
 
+function tenantMismatchResponse(c: Context<AppEnv>) {
+	return c.json(
+		createErrorResponse(
+			"ForbiddenError",
+			"Cross-tenant access denied: organizationId does not match active organization",
+			[
+				{
+					code: "CROSS_TENANT_ACCESS_DENIED",
+					message:
+						"Provided organizationId does not match the active organization session",
+					path: ["organizationId"],
+				},
+			]
+		),
+		403
+	);
+}
+
+function tenantPathCandidates(c: Context<AppEnv>) {
+	return [
+		{ source: "param" as const, value: c.req.param("orgId") },
+		{ source: "param" as const, value: c.req.param("organizationId") },
+	];
+}
+
+// Wildcard middleware runs before Hono exposes the endpoint's named parameters.
+export function checkTenantRouteParams(
+	c: Context<AppEnv>,
+	organizationId: string
+) {
+	const mismatch = extractMismatchedOrgFromRequest(
+		organizationId,
+		tenantPathCandidates(c)
+	);
+	if (mismatch) {
+		c.set("securityEvent", mismatch);
+		return tenantMismatchResponse(c);
+	}
+}
+
 /**
  * Middleware that guarantees explicit `organizationId`/`orgId` parameters and
  * `x-organization-id` headers match `session.activeOrganizationId`.
@@ -50,8 +90,7 @@ export function createTenantBoundaryMiddleware(
 		const mismatch = extractMismatchedOrgFromRequest(activeOrgId, [
 			{ source: "query", value: c.req.query("organizationId") },
 			{ source: "query", value: c.req.query("orgId") },
-			{ source: "param", value: c.req.param("orgId") },
-			{ source: "param", value: c.req.param("organizationId") },
+			...tenantPathCandidates(c),
 			{ source: "header", value: c.req.header("x-organization-id") },
 		]);
 
@@ -60,21 +99,7 @@ export function createTenantBoundaryMiddleware(
 				await options.onMismatch(c, mismatch);
 			}
 
-			return c.json(
-				createErrorResponse(
-					"ForbiddenError",
-					"Cross-tenant access denied: organizationId does not match active organization",
-					[
-						{
-							code: "CROSS_TENANT_ACCESS_DENIED",
-							message:
-								"Provided organizationId does not match the active organization session",
-							path: ["organizationId"],
-						},
-					]
-				),
-				403
-			);
+			return tenantMismatchResponse(c);
 		}
 
 		await next();

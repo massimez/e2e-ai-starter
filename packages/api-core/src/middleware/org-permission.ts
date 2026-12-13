@@ -1,59 +1,30 @@
 import { db } from "@workspace/db";
 import { member } from "@workspace/db/schema";
-import { parseMemberRoles } from "@workspace/shared/permissions";
+import {
+	type OrgPermission,
+	parseMemberRoles,
+} from "@workspace/shared/permissions";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { auth } from "../lib/auth/index";
 import { type AppEnv, createErrorResponse } from "../lib/create-hono-app";
+import { resolveTenantActor } from "./actor";
+import { checkTenantRouteParams } from "./tenant-boundary";
+
+function resolveGuardActor(c: Context<AppEnv>) {
+	const actor = resolveTenantActor(c);
+	if (!actor.ok) {
+		return actor;
+	}
+	const response = checkTenantRouteParams(c, actor.organizationId);
+	return response ? { ok: false as const, response } : actor;
+}
 
 interface ParsedPermission {
 	action: string;
-	permission: string;
+	permission: OrgPermission;
 	resource: string;
-}
-
-function extractOrgActorOrErrorResponse(
-	c: Context<AppEnv>
-):
-	| { ok: true; organizationId: string; userId: string }
-	| { ok: false; response: Response } {
-	const session = c.get("session");
-	const user = c.get("user");
-	const organizationId = session?.activeOrganizationId;
-	const userId = user?.id;
-
-	if (!organizationId) {
-		return {
-			ok: false,
-			response: c.json(
-				createErrorResponse(
-					"ValidationError",
-					"No active organization selected",
-					[
-						{
-							code: "MISSING_ORG_ID",
-							message: "Active organization required",
-							path: ["organizationId"],
-						},
-					]
-				),
-				400
-			),
-		};
-	}
-
-	if (!userId) {
-		return {
-			ok: false,
-			response: c.json(
-				createErrorResponse("Unauthorized", "Authentication required"),
-				401
-			),
-		};
-	}
-
-	return { ok: true, organizationId, userId };
 }
 
 async function checkSingleOrgPermission(
@@ -79,7 +50,7 @@ async function checkSingleOrgPermission(
 	if (!allowed) {
 		return false;
 	}
-	const currentCache = c.get("permissionCache") ?? new Set<string>();
+	const currentCache = c.get("permissionCache") ?? new Set<OrgPermission>();
 	currentCache.add(permission);
 	c.set("permissionCache", currentCache);
 	return true;
@@ -102,11 +73,13 @@ function checkAnySequentially(
 	);
 }
 
-export function hasOrgPermission(requiredPermission: string) {
+export function hasOrgPermission(requiredPermission: OrgPermission) {
 	return hasAnyOrgPermission([requiredPermission]);
 }
 
-export function hasAnyOrgPermission(requiredPermissions: readonly string[]) {
+export function hasAnyOrgPermission(
+	requiredPermissions: readonly OrgPermission[]
+) {
 	const parsed: ParsedPermission[] = [];
 	let hasInvalidFormat = false;
 	for (const permission of requiredPermissions) {
@@ -125,7 +98,7 @@ export function hasAnyOrgPermission(requiredPermissions: readonly string[]) {
 			: `You do not have permission (${requiredPermissions.join(" or ")})`;
 
 	return createMiddleware<AppEnv>(async (c, next) => {
-		const actor = extractOrgActorOrErrorResponse(c);
+		const actor = resolveGuardActor(c);
 		if (!actor.ok) {
 			return actor.response;
 		}
@@ -163,7 +136,7 @@ export function hasAnyOrgPermission(requiredPermissions: readonly string[]) {
 
 export function requireOrgOwner() {
 	return createMiddleware<AppEnv>(async (c, next) => {
-		const actor = extractOrgActorOrErrorResponse(c);
+		const actor = resolveGuardActor(c);
 		if (!actor.ok) {
 			return actor.response;
 		}

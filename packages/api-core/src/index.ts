@@ -63,6 +63,12 @@ export { extractClientIp, isTrustedProxyIp } from "./lib/ip";
 export { closeRedis, redis } from "./lib/redis/client";
 export { closeQueues, createQueue } from "./lib/redis/queue";
 export {
+	createAccountRouter,
+	createAdminRouter,
+	createPublicRouter,
+	createTenantRouter,
+} from "./lib/scoped-routers";
+export {
 	formatBytes,
 	generateStorageKey,
 	isAllowedContentType,
@@ -78,6 +84,7 @@ export {
 	withActiveOrg,
 	withOrg,
 } from "./lib/tenant";
+export type { AccountActor, TenantActor } from "./middleware/actor";
 export { drainAuditLogs } from "./middleware/audit";
 export { adminRoutes } from "./modules/admin/route";
 export { authRoutes } from "./modules/auth/route";

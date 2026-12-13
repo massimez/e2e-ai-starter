@@ -1,13 +1,11 @@
 import {
-	createRouter,
 	createSuccessResponse,
 	jsonValidator,
 	paramValidator,
-	requireUser,
 } from "../../lib/create-hono-app";
 import { NotFoundError } from "../../lib/errors";
-import { getActiveOrgContext } from "../../lib/tenant";
-import { authMiddleware } from "../../middleware/auth";
+import { createAccountRouter } from "../../lib/scoped-routers";
+import { tenantActorMiddleware } from "../../middleware/actor";
 import {
 	hasAnyOrgPermission,
 	hasOrgPermission,
@@ -35,34 +33,35 @@ import {
 	updateCurrentOrganization,
 } from "./service";
 
-export const organizationRoutes = createRouter()
-	// All routes in this module require an active authenticated user & tenant boundary check
+export const organizationRoutes = createAccountRouter()
+	// Account discovery must work before an organization is selected.
 	.use(
 		"*",
-		authMiddleware,
 		tenantBoundaryMiddleware,
 		rateLimiter(60_000, 120, { identity: "actor" })
 	)
 
 	// List user's organizations
 	.get("/", async (c) => {
-		const user = requireUser(c);
-		const orgs = await getUserOrganizations(user.id);
+		const { userId } = c.var.actor;
+		const orgs = await getUserOrganizations(userId);
 		return c.json(createSuccessResponse(orgs));
 	})
 
 	// Resolve persisted default organization (falling back to earliest membership if needed)
 	.get("/default", async (c) => {
-		const user = requireUser(c);
+		const { userId } = c.var.actor;
 		const defaultOrganizationId = await resolveSessionOrganizationOnConnect({
-			userId: user.id,
+			userId,
 		});
 		return c.json(createSuccessResponse({ defaultOrganizationId }));
 	})
 
+	.use("*", tenantActorMiddleware)
+
 	// Get current active organization details
 	.get("/current", hasOrgPermission("setting:read"), async (c) => {
-		const { organizationId } = getActiveOrgContext(c);
+		const { organizationId } = c.var.actor;
 		const org = await getOrganizationById(organizationId);
 		if (!org) {
 			throw new NotFoundError("Organization");
@@ -73,7 +72,7 @@ export const organizationRoutes = createRouter()
 		"/current/wallet",
 		hasAnyOrgPermission(["ai:read", "billing:read"]),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			c.header("Cache-Control", "no-store");
 			return c.json(
 				createSuccessResponse(await walletService.getWallet(organizationId))
@@ -90,7 +89,7 @@ export const organizationRoutes = createRouter()
 		hasOrgPermission("organization:update"),
 		jsonValidator(updateOrganizationSchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const input = c.req.valid("json");
 			const updated = await updateCurrentOrganization(organizationId, input);
 			return c.json(
@@ -108,7 +107,7 @@ export const organizationRoutes = createRouter()
 		requireOrgOwner(),
 		jsonValidator(transferOwnershipSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const input = c.req.valid("json");
 			const result = await transferOwnership({
 				currentOwnerUserId: userId,
@@ -129,7 +128,7 @@ export const organizationRoutes = createRouter()
 		hasOrgPermission("member:remove"),
 		paramValidator(memberIdParamSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const { memberId } = c.req.valid("param");
 			const result = await removeOrganizationMember({
 				actorUserId: userId,

@@ -1,15 +1,12 @@
 import {
-	createRouter,
 	createSuccessResponse,
 	jsonValidator,
 	paramValidator,
 	queryValidator,
 } from "../../lib/create-hono-app";
-import { getActiveOrgContext } from "../../lib/tenant";
-import { authMiddleware } from "../../middleware/auth";
+import { createTenantRouter } from "../../lib/scoped-routers";
 import { hasOrgPermission } from "../../middleware/org-permission";
 import { rateLimiter } from "../../middleware/rate-limiter";
-import { tenantBoundaryMiddleware } from "../../middleware/tenant-boundary";
 import {
 	commitUploadsSchema,
 	createStorageFolderSchema,
@@ -37,22 +34,16 @@ import {
 	updateUpload,
 } from "./service";
 
-export const storageRoutes = createRouter()
-	// All storage management routes require authenticated session, tenant check, and baseline rate limit
-	.use(
-		"*",
-		authMiddleware,
-		tenantBoundaryMiddleware,
-		rateLimiter(60_000, 120, { identity: "actor" })
-	)
+export const storageRoutes = createTenantRouter()
+	.use("*", rateLimiter(60_000, 120, { identity: "actor" }))
 
-	// 1. Generate presigned upload URL for direct client-to-storage upload
+	// Generate presigned upload URL for direct client-to-storage upload
 	.post(
 		"/presign",
 		hasOrgPermission("storage:create"),
 		jsonValidator(presignUploadSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const input = c.req.valid("json");
 			const result = await presignUpload({
 				input,
@@ -63,13 +54,13 @@ export const storageRoutes = createRouter()
 		}
 	)
 
-	// 2. Commit completed upload once verified in object storage
+	// Commit completed upload once verified in object storage
 	.post(
 		"/commit",
 		hasOrgPermission("storage:create"),
 		jsonValidator(commitUploadsSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const input = c.req.valid("json");
 			const result = await commitUploads({
 				input,
@@ -80,13 +71,13 @@ export const storageRoutes = createRouter()
 		}
 	)
 
-	// 3. List organization files / uploads (paginated envelope)
+	// List organization files / uploads (paginated envelope)
 	.get(
 		"/",
 		hasOrgPermission("storage:read"),
 		queryValidator(listUploadsQuerySchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const query = c.req.valid("query");
 			const data = await listUploads({
 				organizationId,
@@ -96,16 +87,16 @@ export const storageRoutes = createRouter()
 		}
 	)
 
-	// 4. Get organization storage usage metrics
+	// Get organization storage usage metrics
 	.get("/usage", hasOrgPermission("storage:read"), async (c) => {
-		const { organizationId } = getActiveOrgContext(c);
+		const { organizationId } = c.var.actor;
 		const usage = await getStorageUsage(organizationId);
 		return c.json(createSuccessResponse(usage));
 	})
 
-	// 4b. List, create, and delete workspace storage folders
+	// List, create, and delete workspace storage folders
 	.get("/folders", hasOrgPermission("storage:read"), async (c) => {
-		const { organizationId } = getActiveOrgContext(c);
+		const { organizationId } = c.var.actor;
 		const folders = await listStorageFolders(organizationId);
 		return c.json(createSuccessResponse(folders));
 	})
@@ -114,7 +105,7 @@ export const storageRoutes = createRouter()
 		hasOrgPermission("storage:create"),
 		jsonValidator(createStorageFolderSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const input = c.req.valid("json");
 			const folder = await createStorageFolder({
 				input,
@@ -130,7 +121,7 @@ export const storageRoutes = createRouter()
 		paramValidator(folderIdParamSchema),
 		jsonValidator(updateStorageFolderSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const input = c.req.valid("json");
 			const folder = await updateStorageFolder({
@@ -147,21 +138,21 @@ export const storageRoutes = createRouter()
 		hasOrgPermission("storage:delete"),
 		paramValidator(folderIdParamSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const result = await deleteStorageFolder({ id, organizationId, userId });
 			return c.json(createSuccessResponse(result));
 		}
 	)
 
-	// 4c. Rename file and/or move file to another folder (or root)
+	// Rename file and/or move file to another folder (or root)
 	.patch(
 		"/files/:id",
 		hasOrgPermission("storage:update"),
 		paramValidator(uploadIdParamSchema),
 		jsonValidator(updateUploadSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const input = c.req.valid("json");
 			const result = await updateUpload({ id, input, organizationId, userId });
@@ -169,7 +160,7 @@ export const storageRoutes = createRouter()
 		}
 	)
 
-	// 4e. Queue or retry RAG knowledge indexing for a committed PDF/Markdown/text/CSV/JSON upload
+	// Queue or retry RAG knowledge indexing for a committed PDF/Markdown/text/CSV/JSON upload
 	.post(
 		"/files/:id/reindex",
 		hasOrgPermission("storage:create"),
@@ -179,7 +170,7 @@ export const storageRoutes = createRouter()
 		}),
 		paramValidator(uploadIdParamSchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const result = await indexUploadKnowledge({
 				id,
@@ -189,26 +180,26 @@ export const storageRoutes = createRouter()
 		}
 	)
 
-	// 5. Generate short-lived presigned download URL for a private file
+	// Generate short-lived presigned download URL for a private file
 	.get(
 		"/files/:id/url",
 		hasOrgPermission("storage:read"),
 		paramValidator(uploadIdParamSchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const result = await getUploadSignedDownloadUrl({ id, organizationId });
 			return c.json(createSuccessResponse(result));
 		}
 	)
 
-	// 6. Stream private tenant file securely via authenticated endpoint
+	// Stream private tenant file securely via authenticated endpoint
 	.get(
 		"/files/:id",
 		hasOrgPermission("storage:read"),
 		paramValidator(uploadIdParamSchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const file = await getUploadFileStream({ id, organizationId });
 			return c.body(file.stream, 200, {
@@ -220,26 +211,26 @@ export const storageRoutes = createRouter()
 		}
 	)
 
-	// 7. Delete uploaded file by UUID
+	// Delete uploaded file by UUID
 	.delete(
 		"/files/:id",
 		hasOrgPermission("storage:delete"),
 		paramValidator(uploadIdParamSchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const { id } = c.req.valid("param");
 			const result = await deleteUpload({ id, organizationId, userId });
 			return c.json(createSuccessResponse(result));
 		}
 	)
 
-	// 8. Delete uploaded file by id or fileKey in JSON body
+	// Delete uploaded file by id or fileKey in JSON body
 	.delete(
 		"/",
 		hasOrgPermission("storage:delete"),
 		jsonValidator(deleteUploadBodySchema),
 		async (c) => {
-			const { organizationId, userId } = getActiveOrgContext(c);
+			const { organizationId, userId } = c.var.actor;
 			const input = c.req.valid("json");
 			const result = await deleteUpload({
 				fileKey: input.fileKey,

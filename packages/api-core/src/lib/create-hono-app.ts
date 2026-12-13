@@ -3,6 +3,7 @@ import {
 	logError,
 	sanitizeRequestPath,
 } from "@workspace/shared/logger";
+import type { OrgPermission } from "@workspace/shared/permissions";
 import { APIError } from "better-auth/api";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -32,7 +33,7 @@ export interface AppEnv {
 	};
 	Variables: {
 		auditMeta?: AuditMetaOverride;
-		permissionCache?: Set<string>;
+		permissionCache?: Set<OrgPermission>;
 		requestId?: string;
 		securityEvent?: unknown;
 		session?: Session["session"] | null;
@@ -149,7 +150,7 @@ export const queryValidator = <T extends z.ZodType>(schema: T) =>
 export const paramValidator = <T extends z.ZodType>(schema: T) =>
 	zodValidator("param", schema);
 
-export function requireUser(c: Context<AppEnv>): User {
+export function requireUser(c: Pick<Context<AppEnv>, "get">): User {
 	const user = c.get("user");
 	if (!user) {
 		throw new AuthError("User not found");

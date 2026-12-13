@@ -28,6 +28,13 @@ export const statements = {
 	...customStatements,
 } as const;
 
+type OrgStatements = typeof statements;
+
+/** Declared resource/action pairs, including downstream custom statements. */
+export type OrgPermission = {
+	[Resource in keyof OrgStatements]: `${Resource}:${OrgStatements[Resource][number]}`;
+}[keyof OrgStatements];
+
 export const ac = createAccessControl(statements);
 
 export const roles = {
