@@ -67,7 +67,7 @@ export async function drainAuditLogs(timeoutMs = 3000): Promise<void> {
 		Promise.allSettled(Array.from(pendingAuditWrites)),
 		timeoutMs,
 		"Audit log drain timed out"
-	).catch(() => undefined);
+	);
 }
 
 function shouldPreCaptureSession(method: string, path: string): boolean {

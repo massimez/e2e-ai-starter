@@ -1,3 +1,4 @@
+import { runShutdownSteps } from "@workspace/shared/lifecycle";
 import { logError } from "@workspace/shared/logger";
 import { parseRedisConnectionOptions } from "@workspace/shared/queues";
 import { type ConnectionOptions, Queue, type QueueOptions } from "bullmq";
@@ -50,5 +51,12 @@ export function createQueue<DataType = unknown, ResultType = unknown>(
 export async function closeQueues(): Promise<void> {
 	const queues = Array.from(registeredQueues);
 	registeredQueues.clear();
-	await Promise.allSettled(queues.map((queue) => queue.close()));
+	await runShutdownSteps(
+		Object.fromEntries(
+			queues.map((queue, index) => [
+				`${index}-${queue.name}`,
+				() => queue.close(),
+			])
+		)
+	);
 }

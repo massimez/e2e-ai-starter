@@ -1,5 +1,5 @@
 import { db } from "@workspace/db";
-import { withTimeout } from "@workspace/shared/queues";
+import { checkReadiness } from "@workspace/shared/lifecycle";
 import { sql } from "drizzle-orm";
 import {
 	createErrorResponse,
@@ -7,8 +7,6 @@ import {
 } from "../../lib/create-hono-app";
 import { redis } from "../../lib/redis/client";
 import { createPublicRouter } from "../../lib/scoped-routers";
-
-const READINESS_CHECK_TIMEOUT_MS = 3000;
 
 function buildLivenessPayload() {
 	return createSuccessResponse({
@@ -25,23 +23,10 @@ export const healthRoutes = createPublicRouter()
 	.get("/live", (c) => c.json(buildLivenessPayload()))
 	// Readiness probe (verifies database & Redis connectivity)
 	.get("/ready", async (c) => {
-		const [dbResult, redisResult] = await Promise.allSettled([
-			withTimeout(db.execute(sql`SELECT 1`), READINESS_CHECK_TIMEOUT_MS),
-			withTimeout(redis.ping(), READINESS_CHECK_TIMEOUT_MS),
-		]);
-
-		const checks: {
-			database: "healthy" | "unhealthy";
-			redis: "healthy" | "unhealthy";
-		} = {
-			database: dbResult.status === "fulfilled" ? "healthy" : "unhealthy",
-			redis:
-				redisResult.status === "fulfilled" && redisResult.value === "PONG"
-					? "healthy"
-					: "unhealthy",
-		};
-		const isHealthy =
-			checks.database === "healthy" && checks.redis === "healthy";
+		const { checks, isHealthy } = await checkReadiness(
+			() => db.execute(sql`SELECT 1`),
+			() => redis.ping()
+		);
 
 		const data = {
 			checks,

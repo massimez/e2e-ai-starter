@@ -1,9 +1,14 @@
 import { closeDb, db } from "@workspace/db";
-import { withTimeout } from "@workspace/shared/queues";
+import {
+	checkReadiness,
+	createServiceLifecycle,
+	registerShutdownSignals,
+} from "@workspace/shared/lifecycle";
+
 import { Queue, type Worker } from "bullmq";
 import { sql } from "drizzle-orm";
 import { env } from "./env";
-import { logError, logInfo, logWarning } from "./lib/logger";
+import { logError, logInfo, logWarning, workerLogger } from "./lib/logger";
 import {
 	closeWorkerHealthRedis,
 	createWorker,
@@ -11,6 +16,7 @@ import {
 	queuePrefix,
 	redisConnection,
 } from "./lib/redis";
+import { createWorkerShutdown } from "./lib/worker-shutdown";
 import {
 	type RegisteredCustomWorker,
 	registerCustomWorkers,
@@ -37,7 +43,6 @@ import {
 } from "./processors/retention";
 
 const SHUTDOWN_TIMEOUT_MS = 15_000;
-const READINESS_TIMEOUT_MS = 3000;
 
 logInfo("WorkerService", "Booting BullMQ workers", {
 	concurrency: env.WORKER_CONCURRENCY,
@@ -89,7 +94,7 @@ retentionQueue.on("error", (err) => {
 	logError("RetentionQueue", err, { event: "queue_error" });
 });
 
-function attachWorkerListeners(label: string, worker: Worker): void {
+function attachWorkerListeners(label: string, worker: Worker) {
 	worker.on("completed", (job) => {
 		logInfo(label, "Job completed", {
 			jobId: job.id,
@@ -114,12 +119,13 @@ function attachWorkerListeners(label: string, worker: Worker): void {
 	});
 }
 
-for (const { label, worker } of [
-	...Object.values(activeWorkers),
-	...customWorkers,
-]) {
-	attachWorkerListeners(label, worker);
-}
+const registeredWorkers = [...Object.values(activeWorkers), ...customWorkers];
+const workerCleanup = Object.fromEntries(
+	registeredWorkers.map(({ label, worker }, index) => {
+		attachWorkerListeners(label, worker);
+		return [`${index}-${label}`, createWorkerShutdown(worker)];
+	})
+);
 
 void retentionQueue
 	.upsertJobScheduler(
@@ -142,13 +148,8 @@ void retentionQueue
 	});
 
 logInfo("WorkerService", "Workers registered", {
-	queues: [
-		...Object.values(activeWorkers).map(({ worker }) => worker.name),
-		...customWorkers.map(({ worker }) => worker.name),
-	],
+	queues: registeredWorkers.map(({ worker }) => worker.name),
 });
-
-let isShuttingDown = false;
 
 function handleWorkerLivenessRequest(): Response {
 	const workers: Record<string, boolean> = {};
@@ -168,7 +169,7 @@ function handleWorkerLivenessRequest(): Response {
 		}
 	}
 	let status = "degraded";
-	if (isShuttingDown) {
+	if (!lifecycle.isReady()) {
 		status = "draining";
 	} else if (workersHealthy) {
 		status = "ok";
@@ -181,7 +182,7 @@ function handleWorkerLivenessRequest(): Response {
 			uptime: process.uptime(),
 			workers,
 		},
-		{ status: !isShuttingDown && workersHealthy ? 200 : 503 }
+		{ status: lifecycle.isReady() && workersHealthy ? 200 : 503 }
 	);
 }
 
@@ -196,41 +197,27 @@ const healthServer =
 					}
 
 					if (pathname === "/readyz") {
-						if (isShuttingDown) {
+						if (!lifecycle.isReady()) {
 							return Response.json(
 								{ service: "worker", status: "draining" },
 								{ status: 503 }
 							);
 						}
 
-						const [dbResult, redisResult] = await Promise.allSettled([
-							withTimeout(db.execute(sql`SELECT 1`), READINESS_TIMEOUT_MS),
-							withTimeout(pingWorkerRedis(), READINESS_TIMEOUT_MS),
-						]);
-
-						const checks: Record<
-							"database" | "redis",
-							"healthy" | "unhealthy"
-						> = {
-							database:
-								dbResult.status === "fulfilled" ? "healthy" : "unhealthy",
-							redis:
-								redisResult.status === "fulfilled" &&
-								redisResult.value === "PONG"
-									? "healthy"
-									: "unhealthy",
-						};
-						const isHealthy =
-							checks.database === "healthy" && checks.redis === "healthy";
+						const { checks, isHealthy } = await checkReadiness(
+							() => db.execute(sql`SELECT 1`),
+							pingWorkerRedis
+						);
+						const ready = lifecycle.isReady() && isHealthy;
 
 						return Response.json(
 							{
 								checks,
 								service: "worker",
-								status: isHealthy ? "ok" : "degraded",
+								status: ready ? "ok" : "degraded",
 								timestamp: new Date().toISOString(),
 							},
-							{ status: isHealthy ? 200 : 503 }
+							{ status: ready ? 200 : 503 }
 						);
 					}
 
@@ -247,58 +234,19 @@ if (healthServer) {
 	});
 }
 
-async function shutdown(signal: string): Promise<void> {
-	if (isShuttingDown) {
-		logWarning("WorkerService", "Shutdown already in progress", { signal });
-		return;
-	}
-
-	isShuttingDown = true;
-	logInfo("WorkerService", "Draining active worker jobs", { signal });
-
-	const forceExitTimer = setTimeout(() => {
-		logError(
-			"WorkerService",
-			new Error("Worker shutdown exceeded timeout; forcing exit"),
-			{ timeoutMs: SHUTDOWN_TIMEOUT_MS }
-		);
-		process.exit(1);
-	}, SHUTDOWN_TIMEOUT_MS);
-
-	if (typeof forceExitTimer.unref === "function") {
-		forceExitTimer.unref();
-	}
-
-	let exitCode = 0;
-	try {
-		await healthServer?.stop(true);
-		const workerResults = await Promise.allSettled([
-			...Object.values(activeWorkers).map(({ worker }) => worker.close()),
-			retentionQueue.close(),
-			...customWorkers.map(({ worker }) => worker.close()),
-		]);
-		for (const result of workerResults) {
-			if (result.status === "rejected") {
-				exitCode = 1;
-				logError("WorkerService", result.reason, { phase: "shutdown-worker" });
-			}
-		}
-		if (exitCode === 0) {
-			logInfo("WorkerService", "All workers shut down cleanly");
-		}
-	} catch (error) {
-		exitCode = 1;
-		logError("WorkerService", error, { phase: "shutdown" });
-	} finally {
-		await Promise.allSettled([closeWorkerHealthRedis(), closeDb()]);
-		clearTimeout(forceExitTimer);
-		process.exit(exitCode);
-	}
+async function closeHealthServer(): Promise<void> {
+	await healthServer?.stop(true);
 }
 
-process.on("SIGINT", () => {
-	void shutdown("SIGINT");
+const lifecycle = createServiceLifecycle({
+	service: "WorkerService",
+	logger: workerLogger,
+	timeoutMs: SHUTDOWN_TIMEOUT_MS,
+	steps: [
+		workerCleanup,
+		{ health: closeHealthServer, retentionQueue: () => retentionQueue.close() },
+		{ redis: closeWorkerHealthRedis, database: closeDb },
+	],
 });
-process.on("SIGTERM", () => {
-	void shutdown("SIGTERM");
-});
+registerShutdownSignals(lifecycle);
+lifecycle.markReady();

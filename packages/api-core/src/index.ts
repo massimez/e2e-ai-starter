@@ -1,3 +1,4 @@
+import { runShutdownSteps } from "@workspace/shared/lifecycle";
 import { closeRedis } from "./lib/redis/client";
 import { closeQueues } from "./lib/redis/queue";
 import { drainAuditLogs } from "./middleware/audit";
@@ -105,6 +106,8 @@ export { storageRoutes } from "./modules/storage/route";
 export async function closeCoreApiResources(
 	auditDrainTimeoutMs = 3000
 ): Promise<void> {
-	await drainAuditLogs(auditDrainTimeoutMs);
-	await Promise.allSettled([closeQueues(), closeRedis()]);
+	await runShutdownSteps(
+		{ audit: () => drainAuditLogs(auditDrainTimeoutMs) },
+		{ queues: closeQueues, redis: closeRedis }
+	);
 }

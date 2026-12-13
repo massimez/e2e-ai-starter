@@ -7,6 +7,7 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 ## [Unreleased]
 
 ### Added
+- Shared API and worker lifecycle utilities for readiness checks and ordered shutdown. Cleanup failures and shutdown deadlines now produce a nonzero exit status. No new environment settings or migrations are needed.
 - Workspace boundary tests, app-local storage and notification services, and an isolated `createTestApp()` in `@workspace/api-core/testing`. No dependency, environment or database changes are required.
 - [Scoped Hono routers](docs/starter/api-routing.md), typed session actors, and reusable tenant authorization tests. Permission guards now accept declared `OrgPermission` pairs. Downstream projects should declare custom resources in `packages/shared/src/security/permissions-custom.ts` and narrow string variables passed to guards. No environment changes or migrations are required.
 - Workspace logo picker for reusing committed workspace images up to 5 MB. The storage list supports optional `kind=image` and `maxBytes` filters. No new environment variables or database migrations are required.

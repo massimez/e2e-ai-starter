@@ -16,6 +16,10 @@
       "types": "./src/i18n/currency.ts",
       "default": "./src/i18n/currency.ts"
     },
+    "./lifecycle": {
+      "types": "./src/runtime/lifecycle.ts",
+      "default": "./src/runtime/lifecycle.ts"
+    },
     "./logger": {
       "types": "./src/logging/logger.ts",
       "default": "./src/logging/logger.ts"

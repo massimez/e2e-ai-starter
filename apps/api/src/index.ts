@@ -1,6 +1,10 @@
 import { closeCoreApiResources } from "@workspace/api-core";
 import { closeDb } from "@workspace/db";
-import { logError, logInfo, logWarning } from "@workspace/shared/logger";
+import {
+	createServiceLifecycle,
+	registerShutdownSignals,
+} from "@workspace/shared/lifecycle";
+import { defaultLogger, logInfo, logWarning } from "@workspace/shared/logger";
 import { withTimeout } from "@workspace/shared/queues";
 import { app } from "./app";
 import { env } from "./env";
@@ -13,6 +17,12 @@ import {
 
 const server = Bun.serve({
 	fetch(req, bunServer) {
+		if (!lifecycle.isReady()) {
+			return Response.json(
+				{ service: "api", status: "draining" },
+				{ status: 503 }
+			);
+		}
 		const remoteAddress = bunServer.requestIP(req)?.address ?? null;
 		return app.fetch(req, { remoteAddress });
 	},
@@ -27,64 +37,42 @@ logInfo("APIServer", `Listening on http://localhost:${server.port}`, {
 
 startKnowledgeSweeper();
 
-let isShuttingDown = false;
-
-async function shutdown(signal: string): Promise<void> {
-	if (isShuttingDown) {
-		return;
-	}
-	isShuttingDown = true;
-
-	logInfo("APIServer", `Received ${signal}, shutting down gracefully...`);
-
-	const forceExitTimer = setTimeout(() => {
-		logError(
-			"APIServer",
-			new Error("Graceful shutdown timed out after 10s, forcing exit")
-		);
-		process.exit(1);
-	}, 10_000);
-	if (typeof forceExitTimer.unref === "function") {
-		forceExitTimer.unref();
-	}
-
+async function drainHttp(): Promise<void> {
 	try {
-		try {
-			await withTimeout(server.stop(false), 3000);
-		} catch (stopError) {
-			logWarning(
-				"APIServer",
-				"Graceful HTTP drain timed out; forcing socket close",
-				{
-					error:
-						stopError instanceof Error ? stopError.message : String(stopError),
-				}
-			);
-			await server.stop(true);
-		}
-		stopKnowledgeSweeper();
-		await Promise.allSettled([
-			closeCoreApiResources(3000),
-			withTimeout(
-				drainKnowledgeWork(3000),
-				3000,
-				"Knowledge work drain timed out"
-			),
-		]);
-		await Promise.allSettled([closeAiRuntime(), closeDb()]);
-		clearTimeout(forceExitTimer);
-		logInfo("APIServer", "Shutdown complete");
-		process.exit(0);
+		await withTimeout(server.stop(false), 3000);
 	} catch (error) {
-		clearTimeout(forceExitTimer);
-		logError("APIServer", error);
-		process.exit(1);
+		logWarning("APIServer", "HTTP drain failed, forcing socket close", {
+			error: error instanceof Error ? error.message : String(error),
+		});
+		await server.stop(true);
 	}
 }
 
-process.once("SIGTERM", () => {
-	void shutdown("SIGTERM");
+const lifecycle = createServiceLifecycle({
+	service: "APIServer",
+	logger: defaultLogger,
+	timeoutMs: 10_000,
+	steps: [
+		{
+			http: drainHttp,
+			sweeper: () =>
+				withTimeout(
+					stopKnowledgeSweeper(),
+					3000,
+					"Knowledge sweep drain timed out"
+				),
+		},
+		{
+			knowledge: () =>
+				withTimeout(
+					drainKnowledgeWork(3000),
+					3000,
+					"Knowledge work drain timed out"
+				),
+		},
+		{ core: () => closeCoreApiResources(3000), ai: closeAiRuntime },
+		{ database: closeDb },
+	],
 });
-process.once("SIGINT", () => {
-	void shutdown("SIGINT");
-});
+registerShutdownSignals(lifecycle);
+lifecycle.markReady();

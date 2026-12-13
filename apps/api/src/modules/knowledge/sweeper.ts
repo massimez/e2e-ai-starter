@@ -22,6 +22,7 @@ const SWEEPER_ADVISORY_LOCK_KEY = 7_421_903;
 
 let bootTimer: ReturnType<typeof setTimeout> | null = null;
 let intervalTimer: ReturnType<typeof setInterval> | null = null;
+const activeSweeps = new Set<Promise<unknown>>();
 let objectDeletionSweepInFlight = false;
 
 type KnowledgeSweepTransaction = Parameters<
@@ -281,10 +282,14 @@ export function startKnowledgeSweeper(): void {
 	}
 
 	const trigger = () => {
-		void sweepObjectDeletions();
-		void runKnowledgeSweep().catch((error) => {
-			logError("KnowledgeSweeper", error);
-		});
+		const sweep = Promise.all([
+			sweepObjectDeletions(),
+			runKnowledgeSweep().catch((error) => {
+				logError("KnowledgeSweeper", error);
+			}),
+		]);
+		activeSweeps.add(sweep);
+		void sweep.finally(() => activeSweeps.delete(sweep));
 	};
 
 	bootTimer = setTimeout(trigger, BOOT_SWEEP_DELAY_MS);
@@ -298,7 +303,7 @@ export function startKnowledgeSweeper(): void {
 	}
 }
 
-export function stopKnowledgeSweeper(): void {
+export async function stopKnowledgeSweeper(): Promise<void> {
 	if (bootTimer) {
 		clearTimeout(bootTimer);
 		bootTimer = null;
@@ -307,4 +312,5 @@ export function stopKnowledgeSweeper(): void {
 		clearInterval(intervalTimer);
 		intervalTimer = null;
 	}
+	await Promise.all(activeSweeps);
 }
