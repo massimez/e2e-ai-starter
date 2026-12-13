@@ -18,6 +18,19 @@ import { httpLoggerMiddleware } from "../middleware/http-logger";
 import { requestIdMiddleware } from "../middleware/request-id";
 import type { Session, User } from "./auth/index";
 import { AppError, AuthError } from "./errors";
+import type { checkRateLimit } from "./redis/rate-limit";
+
+/** Server-provided adapters. Never populated from request data. */
+export interface RequestProviders {
+	checkRateLimit: typeof checkRateLimit;
+	hasPermission: (
+		organizationId: string,
+		permission: OrgPermission,
+		headers: Headers
+	) => Promise<boolean>;
+	isOrgOwner: (organizationId: string, userId: string) => Promise<boolean>;
+	resolveSession: (headers: Headers) => Promise<Session | null>;
+}
 
 export interface AuditMetaOverride {
 	action?: string;
@@ -34,6 +47,7 @@ export interface AppEnv {
 	Variables: {
 		auditMeta?: AuditMetaOverride;
 		permissionCache?: Set<OrgPermission>;
+		providers?: RequestProviders;
 		requestId?: string;
 		securityEvent?: unknown;
 		session?: Session["session"] | null;

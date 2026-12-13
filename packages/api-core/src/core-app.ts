@@ -5,9 +5,16 @@ import { adminRoutes } from "./modules/admin/route";
 import { authRoutes } from "./modules/auth/route";
 import { billingRoutes } from "./modules/billing/route";
 import { healthRoutes } from "./modules/health/route";
-import { notificationRoutes } from "./modules/notification/route";
+import { createNotificationRoutes } from "./modules/notification/route";
+import type { notificationService } from "./modules/notification/service";
 import { organizationRoutes } from "./modules/organization/route";
-import { storageRoutes } from "./modules/storage/route";
+import { createStorageRoutes } from "./modules/storage/route";
+import type { storageService } from "./modules/storage/service";
+
+export interface CoreServices {
+	notifications: typeof notificationService;
+	storage: typeof storageService;
+}
 
 /**
  * Creates the base SaaS API Hono application with global IP rate limiting,
@@ -16,7 +23,7 @@ import { storageRoutes } from "./modules/storage/route";
  * Downstream apps chain project-specific routes on the returned app:
  * `export const app = createCoreApiApp().route("/my-feature", myFeatureRoutes);`
  */
-export function createCoreApiApp() {
+export function createCoreApiApp(services: Partial<CoreServices> = {}) {
 	const globalIpRateLimiter = rateLimiter(60_000, 300, {
 		identity: "ip",
 		operation: "api:global",
@@ -39,8 +46,8 @@ export function createCoreApiApp() {
 			.route("/admin", adminRoutes)
 			.route("/billing", billingRoutes)
 			.route("/organizations", organizationRoutes)
-			.route("/storage", storageRoutes)
-			.route("/notifications", notificationRoutes)
+			.route("/storage", createStorageRoutes(services.storage))
+			.route("/notifications", createNotificationRoutes(services.notifications))
 	);
 }
 

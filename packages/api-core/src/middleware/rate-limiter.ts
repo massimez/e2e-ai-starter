@@ -134,12 +134,8 @@ export function rateLimiter(
 
 		let result: RateLimitResult;
 		try {
-			result = await checkRateLimit(
-				identifier,
-				routeKey,
-				maxRequests,
-				windowSeconds
-			);
+			const check = c.get("providers")?.checkRateLimit ?? checkRateLimit;
+			result = await check(identifier, routeKey, maxRequests, windowSeconds);
 		} catch (error) {
 			logWarning(
 				"RateLimiter",

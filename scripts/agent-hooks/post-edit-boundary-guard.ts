@@ -16,10 +16,10 @@ interface ParsedImport {
 	specifier: string;
 }
 
-const IMPORT_STATEMENT_PATTERN =
-	/^\s*(?:import|export)\s+(?<typeOnly>type\s+)?[\s\S]*?\bfrom\s+["'](?<specifier>[^"']+)["']/gmu;
-const DYNAMIC_IMPORT_PATTERN =
-	/\bimport\(\s*["'](?<specifier>[^"']+)["']\s*\)/gu;
+export const SOURCE_FILE = /\.[cm]?[jt]sx?$/u;
+const WORKSPACE_FILE = /^(?:apps|packages)\//u;
+const TYPE_IMPORT_PATTERN =
+	/^\s*(?:import|export)\s+type\s+[^;]*?\bfrom\s+["'](?<specifier>[^"']+)["']/gmu;
 const NEXT_CONFIG_PATTERN =
 	/^apps\/(?<app>web|admin)\/next\.config\.(?:js|mjs|ts|cjs)$/u;
 const NEXT_API_REWRITE_PATTERN = /rewrites\s*\([\s\S]*?\/api\//u;
@@ -39,15 +39,6 @@ const TYPE_ONLY_HC_PREFIXES: readonly string[] = [
 	"apps/admin/",
 	"apps/web/",
 	"packages/web-core/",
-];
-
-const FORBIDDEN_SHARED_IMPORTS: readonly string[] = [
-	"@workspace/db",
-	"@workspace/ai-core",
-	"@workspace/api",
-	"@workspace/api-core",
-	"@workspace/web-core",
-	"@workspace/ui",
 ];
 
 const FORBIDDEN_UI_IMPORTS: readonly string[] = [
@@ -73,24 +64,22 @@ function extractFilePath(input: Record<string, unknown>): string {
 	return "";
 }
 
-function collectImports(source: string): ParsedImport[] {
+function collectImports(source: string, sourceFile: string): ParsedImport[] {
 	const imports: ParsedImport[] = [];
-
-	for (const match of source.matchAll(IMPORT_STATEMENT_PATTERN)) {
-		const specifier = match.groups?.specifier;
-		if (specifier) {
-			imports.push({
-				isTypeOnly: Boolean(match.groups?.typeOnly),
-				specifier,
-			});
+	if (SOURCE_FILE.test(sourceFile)) {
+		const transpiler = new Bun.Transpiler({
+			loader: sourceFile.endsWith("x") ? "tsx" : "ts",
+		});
+		for (const { path } of transpiler.scanImports(source)) {
+			imports.push({ isTypeOnly: false, specifier: path });
 		}
 	}
 
-	for (const match of source.matchAll(DYNAMIC_IMPORT_PATTERN)) {
+	for (const match of source.matchAll(TYPE_IMPORT_PATTERN)) {
 		const specifier = match.groups?.specifier;
 		if (specifier) {
 			imports.push({
-				isTypeOnly: false,
+				isTypeOnly: true,
 				specifier,
 			});
 		}
@@ -150,10 +139,10 @@ function checkSharedLeafBoundary(
 	}
 
 	for (const imp of imports) {
-		const isForbidden = FORBIDDEN_SHARED_IMPORTS.some((prefix) =>
-			matchesSpecifierPrefix(imp.specifier, prefix)
-		);
-		if (isForbidden) {
+		if (
+			imp.specifier.startsWith("@workspace/") &&
+			!matchesSpecifierPrefix(imp.specifier, "@workspace/shared")
+		) {
 			return {
 				file: normalized,
 				reason: `Leaf package violation: \`packages/shared\` must not import \`${imp.specifier}\`.`,
@@ -192,7 +181,36 @@ export function checkPackageBoundaries(
 	source: string
 ): BoundaryViolation | null {
 	const normalized = repoRelativePath.replaceAll("\\", "/");
-	const imports = collectImports(source);
+	const imports = collectImports(source, normalized);
+
+	const workspace = normalized.split("/").slice(0, 2).join("/");
+	for (const { specifier } of imports) {
+		if (specifier.startsWith(".") && WORKSPACE_FILE.test(normalized)) {
+			const target = normalizeRepoPath(
+				resolve(normalized, "..", specifier),
+				process.cwd()
+			);
+			if (!matchesSpecifierPrefix(target, workspace)) {
+				return {
+					file: normalized,
+					reason: `Use a workspace export instead of ${specifier} in ${normalized}`,
+				};
+			}
+		}
+	}
+	if (normalized.startsWith("packages/api-core/")) {
+		const forbidden = imports.find(
+			({ specifier }) =>
+				matchesSpecifierPrefix(specifier, "@workspace/ai-core") ||
+				matchesSpecifierPrefix(specifier, "@workspace/api")
+		);
+		if (forbidden) {
+			return {
+				file: normalized,
+				reason: `Core API imports ${forbidden.specifier} in ${normalized}. Wire project dependencies in apps/api.`,
+			};
+		}
+	}
 
 	const apiViolation = checkApiImportBoundary(normalized, imports);
 	if (apiViolation) {

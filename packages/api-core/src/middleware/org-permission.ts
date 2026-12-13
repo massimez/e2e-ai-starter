@@ -1,5 +1,6 @@
 import { db } from "@workspace/db";
 import { member } from "@workspace/db/schema";
+import { logError } from "@workspace/shared/logger";
 import {
 	type OrgPermission,
 	parseMemberRoles,
@@ -32,20 +33,27 @@ async function checkSingleOrgPermission(
 	organizationId: string,
 	{ action, permission, resource }: ParsedPermission
 ): Promise<boolean> {
-	let allowed = false;
+	const providers = c.get("providers");
+	let allowed: boolean;
 	try {
-		const result = await auth.api.hasPermission({
-			body: {
-				organizationId,
-				permissions: {
-					[resource]: [action],
-				},
-			},
-			headers: c.req.raw.headers,
+		allowed = providers
+			? await providers.hasPermission(
+					organizationId,
+					permission,
+					c.req.raw.headers
+				)
+			: (
+					await auth.api.hasPermission({
+						body: { organizationId, permissions: { [resource]: [action] } },
+						headers: c.req.raw.headers,
+					})
+				).success;
+	} catch (error) {
+		logError("OrgPermission", error, {
+			permission,
+			requestId: c.get("requestId"),
 		});
-		allowed = Boolean(result?.success);
-	} catch {
-		allowed = false;
+		return false;
 	}
 	if (!allowed) {
 		return false;
@@ -134,6 +142,18 @@ export function hasAnyOrgPermission(
 	});
 }
 
+async function isOrgOwner(organizationId: string, userId: string) {
+	const [membership] = await db
+		.select({ role: member.role })
+		.from(member)
+		.where(
+			and(eq(member.organizationId, organizationId), eq(member.userId, userId))
+		)
+		.limit(1);
+
+	return parseMemberRoles(membership?.role).includes("owner");
+}
+
 export function requireOrgOwner() {
 	return createMiddleware<AppEnv>(async (c, next) => {
 		const actor = resolveGuardActor(c);
@@ -141,18 +161,8 @@ export function requireOrgOwner() {
 			return actor.response;
 		}
 
-		const [membership] = await db
-			.select({ role: member.role })
-			.from(member)
-			.where(
-				and(
-					eq(member.organizationId, actor.organizationId),
-					eq(member.userId, actor.userId)
-				)
-			)
-			.limit(1);
-
-		const isOwner = parseMemberRoles(membership?.role).includes("owner");
+		const checkOwner = c.get("providers")?.isOrgOwner ?? isOrgOwner;
+		const isOwner = await checkOwner(actor.organizationId, actor.userId);
 		if (!isOwner) {
 			return c.json(
 				createErrorResponse(

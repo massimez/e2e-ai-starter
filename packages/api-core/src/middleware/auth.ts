@@ -25,10 +25,13 @@ export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
 		return;
 	}
 
-	const session = await auth.api.getSession({
-		headers: c.req.raw.headers,
-		query: { disableCookieCache: true },
-	});
+	const providers = c.get("providers");
+	const session = providers
+		? await providers.resolveSession(c.req.raw.headers)
+		: await auth.api.getSession({
+				headers: c.req.raw.headers,
+				query: { disableCookieCache: true },
+			});
 
 	if (!session) {
 		c.set("session", null);

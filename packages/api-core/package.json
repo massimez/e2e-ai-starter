@@ -9,8 +9,8 @@
       "import": "./src/index.ts"
     },
     "./testing": {
-      "types": "./src/testing/tenant-authorization.ts",
-      "import": "./src/testing/tenant-authorization.ts"
+      "types": "./src/testing/index.ts",
+      "import": "./src/testing/index.ts"
     },
     "./env": {
       "types": "./src/env.ts",

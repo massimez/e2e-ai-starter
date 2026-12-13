@@ -50,3 +50,25 @@ describeTenantRoute({
 ```
 
 The suite covers missing sessions, missing active organizations, mismatched workspace headers, denied permissions, and successful authorization. Set `successStatus` for endpoints returning a status other than 200.
+
+## App-local service overrides
+
+Production uses the default storage and notification services. Pass a complete replacement to `createCoreApiApp({ storage, notifications })` for either service. The existing repository factories supply the persistence layer.
+
+For isolated route tests, import `createTestApp` from `@workspace/api-core/testing`. The factory mounts storage and notifications under `/api`. Chain project routers with `.route()`. Omit the actor for anonymous requests. Permissions default to an empty set.
+
+```ts
+const app = createTestApp({
+	actor: { userId: "alice", organizationId: "org_a" },
+	permissions: ["storage:read"],
+	services: {
+		storage: { listStorageFolders: async () => [] },
+	},
+});
+
+const response = await app.request("/api/storage/folders");
+```
+
+Each app uses its own session, permission and ownership checks, a passing rate limit result, and a no-op audit writer unless you supply `writeAuditLog`. Unconfigured storage and notification methods fail with HTTP 500. Project routes still need their own service stubs. Use the production app for tests of real authentication, rate limiting, webhooks, or backoffice behavior.
+
+The architecture tests run with `bun run test`. They check package imports, workspace dependency cycles, and the scoped router convention for top-level feature modules. New features default to tenant scope in the convention test. Record exceptions in `scripts/architecture.test.ts` and exercise the actual endpoint guards in route tests.

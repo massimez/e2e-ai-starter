@@ -16,98 +16,123 @@ import {
 } from "./schema";
 import { notificationService } from "./service";
 
-export const notificationRoutes = createAccountRouter()
-	.use("*", rateLimiter(60_000, 120, { identity: "actor" }))
+function createInboxRoutes(service: typeof notificationService) {
+	return (
+		createAccountRouter()
+			.use("*", rateLimiter(60_000, 120, { identity: "actor" }))
 
-	// List user notifications with pagination & unread count
-	.get("/", queryValidator(listNotificationsQuerySchema), async (c) => {
-		const { userId } = c.var.actor;
-		const query = c.req.valid("query");
-		const data = await notificationService.getUserNotifications(userId, query);
-		return c.json(createSuccessResponse(data));
-	})
+			// List user notifications with pagination & unread count
+			.get("/", queryValidator(listNotificationsQuerySchema), async (c) => {
+				const { userId } = c.var.actor;
+				const query = c.req.valid("query");
+				const data = await service.getUserNotifications(userId, query);
+				return c.json(createSuccessResponse(data));
+			})
 
-	// Get unread notification count badge
-	.get("/unread-count", async (c) => {
-		const { userId } = c.var.actor;
-		const unreadCount = await notificationService.getUnreadCount(userId);
-		return c.json(createSuccessResponse({ unreadCount }));
-	})
+			// Get unread notification count badge
+			.get("/unread-count", async (c) => {
+				const { userId } = c.var.actor;
+				const unreadCount = await service.getUnreadCount(userId);
+				return c.json(createSuccessResponse({ unreadCount }));
+			})
 
-	// Mark single notification as read
-	.patch("/:id/read", paramValidator(notificationIdParamSchema), async (c) => {
-		const { userId } = c.var.actor;
-		const { id } = c.req.valid("param");
-		const updated = await notificationService.markAsRead(userId, id);
-		if (!updated) {
-			return c.json(
-				createErrorResponse("NotFound", "Notification not found"),
-				404
-			);
-		}
+			// Mark single notification as read
+			.patch(
+				"/:id/read",
+				paramValidator(notificationIdParamSchema),
+				async (c) => {
+					const { userId } = c.var.actor;
+					const { id } = c.req.valid("param");
+					const updated = await service.markAsRead(userId, id);
+					if (!updated) {
+						return c.json(
+							createErrorResponse("NotFound", "Notification not found"),
+							404
+						);
+					}
 
-		return c.json(createSuccessResponse(updated, "Marked as read"));
-	})
+					return c.json(createSuccessResponse(updated, "Marked as read"));
+				}
+			)
 
-	// Mark all user notifications as read
-	.patch("/read-all", async (c) => {
-		const { userId } = c.var.actor;
-		const result = await notificationService.markAllAsRead(userId);
-		return c.json(
-			createSuccessResponse(result, "All notifications marked as read")
-		);
-	})
+			// Mark all user notifications as read
+			.patch("/read-all", async (c) => {
+				const { userId } = c.var.actor;
+				const result = await service.markAllAsRead(userId);
+				return c.json(
+					createSuccessResponse(result, "All notifications marked as read")
+				);
+			})
 
-	// Get user notification preferences
-	.get("/preferences", async (c) => {
-		const { userId } = c.var.actor;
-		const preferences = await notificationService.getPreferences(userId);
-		return c.json(createSuccessResponse(preferences));
-	})
+			// Get user notification preferences
+			.get("/preferences", async (c) => {
+				const { userId } = c.var.actor;
+				const preferences = await service.getPreferences(userId);
+				return c.json(createSuccessResponse(preferences));
+			})
 
-	// Update notification category/channel preference
-	.patch("/preferences", jsonValidator(updatePreferenceSchema), async (c) => {
-		const { userId } = c.var.actor;
-		const input = c.req.valid("json");
-		const updated = await notificationService.updatePreference(userId, input);
-		return c.json(createSuccessResponse(updated, "Preference updated"));
-	})
-
-	// Subscribe device for Web Push notifications
-	.post("/push/subscribe", jsonValidator(pushSubscriptionSchema), async (c) => {
-		const { userId } = c.var.actor;
-		const input = c.req.valid("json");
-		const sub = await notificationService.savePushSubscription(userId, input);
-		return c.json(
-			createSuccessResponse(sub, "Push subscription registered"),
-			201
-		);
-	})
-	.post(
-		"/push/status",
-		jsonValidator(pushSubscriptionEndpointSchema),
-		async (c) => {
-			const { userId } = c.var.actor;
-			const { endpoint } = c.req.valid("json");
-			const subscribed = await notificationService.hasPushSubscription(
-				userId,
-				endpoint
-			);
-			return c.json(createSuccessResponse({ subscribed }));
-		}
-	)
-
-	// Unsubscribe device from Web Push (DELETE and POST supported for client ergonomics)
-	.on(
-		["DELETE", "POST"],
-		"/push/unsubscribe",
-		jsonValidator(pushSubscriptionEndpointSchema),
-		async (c) => {
-			const { endpoint } = c.req.valid("json");
-			const result = await notificationService.deletePushSubscription(
-				c.var.actor.userId,
-				endpoint
-			);
-			return c.json(createSuccessResponse(result, "Push subscription removed"));
-		}
+			// Update notification category/channel preference
+			.patch(
+				"/preferences",
+				jsonValidator(updatePreferenceSchema),
+				async (c) => {
+					const { userId } = c.var.actor;
+					const input = c.req.valid("json");
+					const updated = await service.updatePreference(userId, input);
+					return c.json(createSuccessResponse(updated, "Preference updated"));
+				}
+			)
 	);
+}
+
+export function createNotificationRoutes(service = notificationService) {
+	return (
+		createInboxRoutes(service)
+			// Subscribe device for Web Push notifications
+			.post(
+				"/push/subscribe",
+				jsonValidator(pushSubscriptionSchema),
+				async (c) => {
+					const { userId } = c.var.actor;
+					const input = c.req.valid("json");
+					const sub = await service.savePushSubscription(userId, input);
+					return c.json(
+						createSuccessResponse(sub, "Push subscription registered"),
+						201
+					);
+				}
+			)
+			.post(
+				"/push/status",
+				jsonValidator(pushSubscriptionEndpointSchema),
+				async (c) => {
+					const { userId } = c.var.actor;
+					const { endpoint } = c.req.valid("json");
+					const subscribed = await service.hasPushSubscription(
+						userId,
+						endpoint
+					);
+					return c.json(createSuccessResponse({ subscribed }));
+				}
+			)
+
+			// Unsubscribe device from Web Push (DELETE and POST supported for client ergonomics)
+			.on(
+				["DELETE", "POST"],
+				"/push/unsubscribe",
+				jsonValidator(pushSubscriptionEndpointSchema),
+				async (c) => {
+					const { endpoint } = c.req.valid("json");
+					const result = await service.deletePushSubscription(
+						c.var.actor.userId,
+						endpoint
+					);
+					return c.json(
+						createSuccessResponse(result, "Push subscription removed")
+					);
+				}
+			)
+	);
+}
+
+export const notificationRoutes = createNotificationRoutes();

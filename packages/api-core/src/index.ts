@@ -2,7 +2,11 @@ import { closeRedis } from "./lib/redis/client";
 import { closeQueues } from "./lib/redis/queue";
 import { drainAuditLogs } from "./middleware/audit";
 
-export { type CoreApiAppType, createCoreApiApp } from "./core-app";
+export {
+	type CoreApiAppType,
+	type CoreServices,
+	createCoreApiApp,
+} from "./core-app";
 export {
 	type CoreApiEnv,
 	createCoreApiEnvSchema,
@@ -33,6 +37,7 @@ export {
 	jsonValidator,
 	paramValidator,
 	queryValidator,
+	type RequestProviders,
 	requireUser,
 	type SuccessResponse,
 	zodErrorToResponse,
