@@ -25,6 +25,30 @@ export interface ObjectDeletionSweepSummary {
 	skippedReason?: "s3_unconfigured";
 }
 
+export async function deleteS3ObjectWithRetry(
+	bucket: string,
+	fileKey: string,
+	uploadId: string,
+	retriesLeft = 1
+): Promise<void> {
+	try {
+		await deleteS3Object({ bucket, fileKey });
+	} catch (error) {
+		if (isS3NotFoundError(error)) {
+			return;
+		}
+		if (retriesLeft > 0) {
+			await deleteS3ObjectWithRetry(bucket, fileKey, uploadId, retriesLeft - 1);
+			return;
+		}
+		logError("deleteUpload:S3Orphan", error, {
+			bucket,
+			fileKey,
+			uploadId,
+		});
+	}
+}
+
 async function claimDueObjectDeletions(now: Date) {
 	return await db.transaction(async (tx) => {
 		const rows = await tx

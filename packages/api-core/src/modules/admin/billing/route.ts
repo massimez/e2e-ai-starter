@@ -1,11 +1,10 @@
+import { createSuccessResponse } from "../../../http/responses";
+import { createRouter } from "../../../http/routers";
 import {
-	createRouter,
-	createSuccessResponse,
 	jsonValidator,
 	paramValidator,
 	queryValidator,
-} from "../../../lib/create-hono-app";
-import { requireJsonContentType } from "../../../middleware/request-guards";
+} from "../../../http/validators";
 import {
 	billingPackIdParamSchema,
 	createBillingPackBodySchema,
@@ -20,32 +19,26 @@ export const adminBillingRoutes = createRouter()
 		const packs = await billingService.listAdminPacks();
 		return c.json(createSuccessResponse(packs));
 	})
-	.post(
-		"/packs",
-		requireJsonContentType,
-		jsonValidator(createBillingPackBodySchema),
-		async (c) => {
-			const body = c.req.valid("json");
-			const baseAuditMeta = {
-				action: "admin.billing.pack_create",
-				details: {
-					active: body.active,
-					credits: body.credits,
-					currencies: body.prices.map((price) => price.currency),
-					slug: body.slug,
-				},
-				entityType: "billing_pack",
-				organizationId: null,
-			};
-			c.set("auditMeta", baseAuditMeta);
-			const created = await billingService.createAdminPack(body);
-			c.set("auditMeta", { ...baseAuditMeta, entityId: created.id });
-			return c.json(createSuccessResponse(created), 201);
-		}
-	)
+	.post("/packs", jsonValidator(createBillingPackBodySchema), async (c) => {
+		const body = c.req.valid("json");
+		const baseAuditMeta = {
+			action: "admin.billing.pack_create",
+			details: {
+				active: body.active,
+				credits: body.credits,
+				currencies: body.prices.map((price) => price.currency),
+				slug: body.slug,
+			},
+			entityType: "billing_pack",
+			organizationId: null,
+		};
+		c.set("auditMeta", baseAuditMeta);
+		const created = await billingService.createAdminPack(body);
+		c.set("auditMeta", { ...baseAuditMeta, entityId: created.id });
+		return c.json(createSuccessResponse(created), 201);
+	})
 	.patch(
 		"/packs/:packId",
-		requireJsonContentType,
 		paramValidator(billingPackIdParamSchema),
 		jsonValidator(updateBillingPackBodySchema),
 		async (c) => {

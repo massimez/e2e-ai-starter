@@ -1,10 +1,7 @@
-import {
-	createSuccessResponse,
-	jsonValidator,
-	paramValidator,
-} from "../../lib/create-hono-app";
+import { createSuccessResponse } from "../../http/responses";
+import { createAccountRouter } from "../../http/routers";
+import { jsonValidator, paramValidator } from "../../http/validators";
 import { NotFoundError } from "../../lib/errors";
-import { createAccountRouter } from "../../lib/scoped-routers";
 import { tenantActorMiddleware } from "../../middleware/actor";
 import {
 	hasAnyOrgPermission,

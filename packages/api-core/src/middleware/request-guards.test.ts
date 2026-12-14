@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createApp } from "../lib/create-hono-app";
+import { createApp } from "../http/app";
 import { requireTrustedAdminOrigin } from "./request-guards";
 
 test("admin origin guard allows server-side reads while protecting cookie-authenticated writes", async () => {

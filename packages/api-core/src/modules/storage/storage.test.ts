@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+	DeleteObjectCommand,
+	GetObjectCommand,
+	S3Client,
+} from "@aws-sdk/client-s3";
 import { db } from "@workspace/db";
 import {
 	IMAGE_UPLOAD_CONTENT_TYPES,
@@ -8,7 +12,7 @@ import {
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { env } from "../../env";
-import { createApp } from "../../lib/create-hono-app";
+import { createApp } from "../../http/app";
 import { AppError } from "../../lib/errors";
 import { registerKnowledgeIndexer } from "../../lib/hooks";
 import { generateStorageKey, sanitizeFileName } from "../../lib/storage";
@@ -356,6 +360,7 @@ describe("storage service controls and route guards", () => {
 	});
 
 	test("getUploadSignedDownloadUrl throws NotFoundError for non-owned or missing files", async () => {
+		spyOn(s3Module, "hasConfiguredS3Credentials").mockReturnValue(true);
 		spyOn(db, "select").mockImplementation((() =>
 			createQueryChain([])) as never);
 
@@ -482,7 +487,7 @@ describe("storage service controls and route guards", () => {
 		).rejects.toThrow("Uploaded Content-Type is missing or not allowed");
 	});
 
-	test("presignUpload throws STORAGE_UNAVAILABLE when S3 credentials are missing", async () => {
+	test("upload and download signing return STORAGE_UNAVAILABLE without S3 credentials", async () => {
 		let callIndex = 0;
 		spyOn(db, "select").mockImplementation((() => {
 			callIndex += 1;
@@ -494,12 +499,25 @@ describe("storage service controls and route guards", () => {
 			return createQueryChain([{ reservedBytes: 0 }]);
 		}) as never);
 
+		const originalIamRole = env.S3_USE_IAM_ROLE;
 		const originalKeyId = env.S3_ACCESS_KEY_ID;
 		const originalSecret = env.S3_SECRET_ACCESS_KEY;
+		env.S3_USE_IAM_ROLE = false;
 		env.S3_ACCESS_KEY_ID = "";
 		env.S3_SECRET_ACCESS_KEY = "";
 
 		try {
+			const unavailable = {
+				code: "STORAGE_UNAVAILABLE",
+				statusCode: 503,
+				message: "Object storage credentials are not configured",
+			};
+			await expect(
+				getUploadSignedDownloadUrl({
+					id: "11111111-1111-4111-8111-111111111111",
+					organizationId: "org_1",
+				})
+			).rejects.toMatchObject(unavailable);
 			await expect(
 				presignUpload({
 					input: {
@@ -510,8 +528,9 @@ describe("storage service controls and route guards", () => {
 					organizationId: "org_1",
 					userId: "user_1",
 				})
-			).rejects.toThrow("Object storage credentials are not configured");
+			).rejects.toMatchObject(unavailable);
 		} finally {
+			env.S3_USE_IAM_ROLE = originalIamRole;
 			env.S3_ACCESS_KEY_ID = originalKeyId;
 			env.S3_SECRET_ACCESS_KEY = originalSecret;
 		}
@@ -729,6 +748,21 @@ describe("storage service controls and route guards", () => {
 		});
 		expect(claim).toHaveBeenCalledTimes(2);
 		expect(deleteWhere).toHaveBeenCalledTimes(1);
+	});
+
+	test("passes the download deadline to object storage", async () => {
+		const abortSignal = new AbortController().signal;
+		const send = spyOn(S3Client.prototype, "send").mockImplementation(() =>
+			Promise.resolve({})
+		);
+		await s3Module.getS3ObjectStream({
+			bucket: "uploads",
+			fileKey: "doc",
+			abortSignal,
+		});
+		expect(send).toHaveBeenCalledWith(expect.any(GetObjectCommand), {
+			abortSignal,
+		});
 	});
 
 	test("runObjectDeletionSweep applies a deadline and leaves aborted deletes queued", async () => {

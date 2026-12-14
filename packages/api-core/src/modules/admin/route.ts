@@ -1,4 +1,4 @@
-import { createAdminRouter } from "../../lib/scoped-routers";
+import { createAdminRouter } from "../../http/routers";
 import { adminAuditRoutes } from "./audit/route";
 import { adminBillingRoutes } from "./billing/route";
 import { adminOrganizationsRoutes } from "./organizations/route";

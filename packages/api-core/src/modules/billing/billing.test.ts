@@ -10,10 +10,13 @@ import {
 import type { NotificationJobData } from "@workspace/shared/queues";
 import { and, eq } from "drizzle-orm";
 import { createCoreApiApp } from "../../core-app";
+import { createApp } from "../../http/app";
 import type { AuditLogRecord } from "../../lib/audit";
 import { auth } from "../../lib/auth";
-import { createApp } from "../../lib/create-hono-app";
-import { createAccessAuditMiddleware } from "../../middleware/audit";
+import {
+	createAccessAuditMiddleware,
+	drainAuditLogs,
+} from "../../middleware/audit";
 import { adminRoutes } from "../admin/route";
 import { createWalletService, walletService } from "../wallet/service";
 import { createSampleRubProvider } from "./billing-test-fixtures";
@@ -321,7 +324,7 @@ describe("/api/billing & /api/admin/billing route security guards", () => {
 		});
 		expect(badContentType.status).toBe(415);
 
-		await Bun.sleep(10);
+		await drainAuditLogs();
 		expect(
 			auditRecords.find((r) => r.action === "admin.billing.pack_create")
 		).toMatchObject({

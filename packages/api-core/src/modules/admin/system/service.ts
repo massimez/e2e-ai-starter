@@ -58,7 +58,7 @@ export interface AdminSystemDeps {
 	enqueueRetentionJob: (data: RetentionJobData) => Promise<{ id?: string }>;
 	getQueueCounts: (
 		queueName: string
-	) => Promise<Record<string, number | undefined>>;
+	) => Promise<Record<string, number | undefined> | null>;
 	queueDriver: "inline" | "redis";
 	runObjectDeletionSweep: () => Promise<ObjectDeletionSweepSummary>;
 	s3Bucket: string;
@@ -67,17 +67,32 @@ export interface AdminSystemDeps {
 	s3UseIamRole: boolean;
 }
 
-function getQueueByName(name: string): Queue {
+function isQueueWithCounts(
+	value: unknown
+): value is Pick<Queue, "getJobCounts"> {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"getJobCounts" in value &&
+		typeof value.getJobCounts === "function"
+	);
+}
+
+function getQueueByName(name: string): Pick<Queue, "getJobCounts"> | null {
 	if (name === EMAIL_QUEUE_NAME) {
-		return emailQueue as unknown as Queue;
+		return emailQueue;
 	}
 	if (name === KNOWLEDGE_INDEX_QUEUE_NAME) {
-		return getKnowledgeIndexQueue() as Queue;
+		const queue = getKnowledgeIndexQueue();
+		return isQueueWithCounts(queue) ? queue : null;
 	}
 	if (name === NOTIFICATION_QUEUE_NAME) {
-		return notificationQueue as unknown as Queue;
+		return notificationQueue;
 	}
-	return retentionQueue as unknown as Queue;
+	if (name === RETENTION_QUEUE_NAME) {
+		return retentionQueue;
+	}
+	return null;
 }
 
 const defaultSystemDeps: AdminSystemDeps = {
@@ -87,14 +102,19 @@ const defaultSystemDeps: AdminSystemDeps = {
 	checkRedis: async () => await redis.ping(),
 	enqueueRetentionJob: async (data) =>
 		await retentionQueue.add("manual-retention-sweep", data),
-	getQueueCounts: async (queueName) =>
-		await getQueueByName(queueName).getJobCounts(
+	getQueueCounts: async (queueName) => {
+		const queue = getQueueByName(queueName);
+		if (!queue) {
+			return null;
+		}
+		return await queue.getJobCounts(
 			"waiting",
 			"active",
 			"delayed",
 			"failed",
 			"completed"
-		),
+		);
+	},
 	queueDriver: env.QUEUE_DRIVER,
 	runObjectDeletionSweep,
 	s3Bucket: env.S3_BUCKET,
@@ -167,6 +187,14 @@ async function readQueueDepths(
 					deps.getQueueCounts(name),
 					HEALTH_TIMEOUT_MS
 				);
+				if (raw === null) {
+					return {
+						counts: null,
+						error: "Queue is not configured",
+						mode: "redis",
+						name,
+					};
+				}
 				return {
 					counts: {
 						active: Number(raw.active ?? 0),

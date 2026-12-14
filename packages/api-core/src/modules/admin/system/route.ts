@@ -1,9 +1,7 @@
 import { z } from "zod";
-import {
-	createRouter,
-	createSuccessResponse,
-	jsonValidator,
-} from "../../../lib/create-hono-app";
+import { createSuccessResponse } from "../../../http/responses";
+import { createRouter } from "../../../http/routers";
+import { jsonValidator } from "../../../http/validators";
 import { rateLimiter } from "../../../middleware/rate-limiter";
 import { adminSystemService } from "./service";
 

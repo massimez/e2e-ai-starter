@@ -7,6 +7,8 @@ import {
 	spyOn,
 	test,
 } from "bun:test";
+import { auth } from "../lib/auth";
+import { redis } from "../lib/redis/client";
 import {
 	hasOrgPermission,
 	requireOrgOwner,
@@ -21,9 +23,8 @@ import {
 	createTestSession,
 	describeTenantRoute,
 } from "../testing/tenant-authorization";
-import { auth } from "./auth";
-import { createApp } from "./create-hono-app";
-import { createPublicRouter, createTenantRouter } from "./scoped-routers";
+import { createApp } from "./app";
+import { createPublicRouter, createTenantRouter } from "./routers";
 
 const app = createApp()
 	.route("/billing", billingRoutes)
@@ -44,6 +45,9 @@ const app = createApp()
 	);
 
 describe("scoped routers", () => {
+	beforeEach(() => {
+		spyOn(redis, "eval").mockResolvedValue([1, 60]);
+	});
 	afterEach(() => mock.restore());
 
 	test("only public routes allow anonymous access", async () => {
@@ -82,6 +86,60 @@ describe("scoped routers", () => {
 			expect(unsubscribe).toHaveBeenCalledWith("user_test", endpoint);
 		}
 	);
+
+	test.each([
+		["user_test", "org_other"],
+		["other", "org_1"],
+	] as const)(
+		"rejects a prefilled actor %s/%s that conflicts with the verified session",
+		async (userId, organizationId) => {
+			spyOn(auth.api, "getSession").mockResolvedValue(
+				createTestSession("org_1")
+			);
+			const check = spyOn(auth.api, "hasPermission").mockResolvedValue({
+				error: null,
+				success: true,
+			});
+			const scoped = createApp()
+				.use("*", async (c, next) => {
+					c.set("actor", { userId, organizationId });
+					await next();
+				})
+				.route(
+					"/",
+					createTenantRouter().get(
+						"/data",
+						hasOrgPermission("storage:read"),
+						(c) => c.json(c.var.actor)
+					)
+				);
+			expect((await scoped.request("/data")).status).toBe(401);
+			expect(check).not.toHaveBeenCalled();
+		}
+	);
+
+	test("conflicting session and user IDs fail before permission or owner checks", async () => {
+		const identity = createTestSession("org_1");
+		identity.session.userId = "other";
+		spyOn(auth.api, "getSession").mockResolvedValue(identity);
+		const check = spyOn(auth.api, "hasPermission").mockResolvedValue({
+			error: null,
+			success: true,
+		});
+		expect((await app.request("/tenant")).status).toBe(401);
+		expect((await app.request("/tenant/owner/org_1")).status).toBe(401);
+		expect(check).not.toHaveBeenCalled();
+	});
+
+	test("a blank organization keeps the missing-organization error contract", async () => {
+		spyOn(auth.api, "getSession").mockResolvedValue(createTestSession("   "));
+		const res = await app.request("/tenant");
+		expect(res.status).toBe(400);
+		expect(await res.json()).toMatchObject({
+			success: false,
+			error: { issues: [{ code: "MISSING_ORG_ID", path: ["organizationId"] }] },
+		});
+	});
 
 	test("tenant actors come from the session", async () => {
 		spyOn(auth.api, "getSession").mockResolvedValue(createTestSession("org_1"));

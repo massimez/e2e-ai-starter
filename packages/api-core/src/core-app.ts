@@ -1,4 +1,4 @@
-import { createApp } from "./lib/create-hono-app";
+import { createApp } from "./http/app";
 import { auditMiddleware } from "./middleware/audit";
 import { rateLimiter } from "./middleware/rate-limiter";
 import { adminRoutes } from "./modules/admin/route";

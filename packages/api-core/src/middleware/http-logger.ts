@@ -1,7 +1,7 @@
 import { defaultLogger, type Logger } from "@workspace/shared/logger";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { AppEnv } from "../lib/create-hono-app";
+import type { AppEnv } from "../http/context";
 
 export interface HttpLoggerOptions {
 	logger?: Logger;

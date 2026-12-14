@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { createApp } from "../../http/app";
 import { auth } from "../../lib/auth/index";
-import { createApp } from "../../lib/create-hono-app";
 import { authRoutes } from "./route";
 
 afterEach(() => mock.restore());

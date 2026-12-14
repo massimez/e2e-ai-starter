@@ -7,8 +7,8 @@ import {
 	user,
 } from "@workspace/db/schema";
 import { and, asc, count, desc, eq, gt, type SQL } from "drizzle-orm";
+import { buildPaginationMeta } from "../../http/responses";
 import { AppError, NotFoundError } from "../../lib/errors";
-import { buildPaginationMeta } from "../admin/shared";
 import {
 	type BillingServiceContext,
 	formatAdminPack,

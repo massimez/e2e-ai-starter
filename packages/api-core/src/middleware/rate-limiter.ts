@@ -1,7 +1,8 @@
 import { logWarning } from "@workspace/shared/logger";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import { type AppEnv, createErrorResponse } from "../lib/create-hono-app";
+import type { AppEnv } from "../http/context";
+import { createErrorResponse } from "../http/responses";
 import { extractClientIp } from "../lib/ip";
 import { checkRateLimit, type RateLimitResult } from "../lib/redis/rate-limit";
 

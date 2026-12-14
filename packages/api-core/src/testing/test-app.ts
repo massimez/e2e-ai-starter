@@ -1,7 +1,8 @@
 import type { OrgPermission } from "@workspace/shared/permissions";
 import type { CoreServices } from "../core-app";
+import { createApp } from "../http/app";
+import type { RequestProviders } from "../http/context";
 import type { AuditLogWriter } from "../lib/audit";
-import { createApp, type RequestProviders } from "../lib/create-hono-app";
 import { createAccessAuditMiddleware } from "../middleware/audit";
 import { createNotificationRoutes } from "../modules/notification/route";
 import { notificationService } from "../modules/notification/service";
@@ -14,6 +15,7 @@ export interface TestAppOptions {
 		userId: string;
 		organizationId?: string | null;
 		banned?: boolean;
+		impersonatedBy?: string;
 		owner?: boolean;
 	};
 	permissions?: readonly OrgPermission[];
@@ -22,16 +24,16 @@ export interface TestAppOptions {
 }
 
 // A partial stub must never fall through to a live service.
-function stubService<T extends object>(
-	service: T,
+export function stubService<T extends object>(
+	_service: T,
 	overrides: Partial<T> = {}
 ): T {
-	return new Proxy(service, {
-		get(_target, key) {
-			if (!Object.hasOwn(overrides, key)) {
+	return new Proxy({ ...overrides } as T, {
+		get(target, key) {
+			if (!Object.hasOwn(target, key)) {
 				throw new Error(`Missing service stub for ${String(key)}`);
 			}
-			return Reflect.get(overrides, key);
+			return Reflect.get(target, key);
 		},
 	});
 }
@@ -52,6 +54,7 @@ export function createTestApp({
 			const session = createTestSession(actor.organizationId ?? null);
 			session.user.id = actor.userId;
 			session.session.userId = actor.userId;
+			session.session.impersonatedBy = actor.impersonatedBy;
 			session.user.banned = actor.banned ?? false;
 			return Promise.resolve(session);
 		},

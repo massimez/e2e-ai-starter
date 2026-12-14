@@ -1,6 +1,6 @@
 import { isPlatformAdminRole } from "@workspace/shared/permissions";
 import { createMiddleware } from "hono/factory";
-import type { AppEnv } from "../lib/create-hono-app";
+import type { AppEnv } from "../http/context";
 import { AuthError, ForbiddenError } from "../lib/errors";
 
 interface PlatformUser {

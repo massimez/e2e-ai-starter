@@ -8,7 +8,7 @@ import {
 	test,
 } from "bun:test";
 import { Hono } from "hono";
-import type { AppEnv } from "../lib/create-hono-app";
+import type { AppEnv } from "../http/context";
 import { redis } from "../lib/redis/client";
 import { rateLimiter, resetMemoryRateLimiter } from "./rate-limiter";
 

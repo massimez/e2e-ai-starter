@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createLogger } from "@workspace/shared/logger";
 import { Hono } from "hono";
-import type { AppEnv } from "../lib/create-hono-app";
+import type { AppEnv } from "../http/context";
 import { AppError, AuthError } from "../lib/errors";
 import { httpLoggerMiddleware } from "./http-logger";
 import { requestIdMiddleware } from "./request-id";

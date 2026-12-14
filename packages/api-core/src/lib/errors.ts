@@ -1,5 +1,6 @@
 export interface AppErrorOptions extends ErrorOptions {
 	code?: string;
+	exposeMessage?: boolean;
 	path?: (string | number)[];
 	statusCode?: number;
 }
@@ -16,10 +17,17 @@ function resolveAppErrorArgs(
 	options?: ErrorOptions
 ) {
 	if (typeof statusOrOptions === "number") {
-		return { code, options, path, statusCode: statusOrOptions };
+		return {
+			code,
+			exposeMessage: false,
+			options,
+			path,
+			statusCode: statusOrOptions,
+		};
 	}
 	return {
 		code: statusOrOptions.code,
+		exposeMessage: statusOrOptions.exposeMessage ?? false,
 		options: statusOrOptions,
 		path: statusOrOptions.path,
 		statusCode: statusOrOptions.statusCode ?? 500,
@@ -42,6 +50,7 @@ function resolveDomainErrorArgs(
 export class AppError extends Error {
 	statusCode: number;
 	code?: string;
+	exposeMessage: boolean;
 	path?: (string | number)[];
 
 	constructor(
@@ -55,6 +64,7 @@ export class AppError extends Error {
 		super(message, resolved.options);
 		this.statusCode = resolved.statusCode;
 		this.code = resolved.code;
+		this.exposeMessage = resolved.exposeMessage;
 		this.path = resolved.path;
 		this.name = "AppError";
 	}

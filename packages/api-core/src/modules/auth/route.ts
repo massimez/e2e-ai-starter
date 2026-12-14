@@ -1,9 +1,10 @@
 import type { MiddlewareHandler } from "hono";
 import { env } from "../../env";
+import type { AppEnv } from "../../http/context";
+import { createErrorResponse } from "../../http/responses";
+import { createPublicRouter } from "../../http/routers";
 import { auth } from "../../lib/auth/index";
-import { type AppEnv, createErrorResponse } from "../../lib/create-hono-app";
 import { extractClientIp } from "../../lib/ip";
-import { createPublicRouter } from "../../lib/scoped-routers";
 import { rateLimiter } from "../../middleware/rate-limiter";
 
 const ALLOWED_IMPERSONATED_ORG_POST_PATHS = new Set([

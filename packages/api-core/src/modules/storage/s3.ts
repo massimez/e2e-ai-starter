@@ -9,6 +9,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { logWarning } from "@workspace/shared/logger";
 import { env } from "../../env";
+import { AppError } from "../../lib/errors";
 
 export const s3Client = new S3Client({
 	credentials:
@@ -27,6 +28,16 @@ export function hasConfiguredS3Credentials(): boolean {
 	return Boolean(
 		env.S3_USE_IAM_ROLE || (env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)
 	);
+}
+
+export function requireS3Credentials(): void {
+	if (!hasConfiguredS3Credentials()) {
+		throw new AppError(
+			"Object storage credentials are not configured",
+			503,
+			"STORAGE_UNAVAILABLE"
+		);
+	}
 }
 
 let devBucketChecked = false;
@@ -138,6 +149,7 @@ export async function headS3Object(params: {
 }
 
 export async function getS3ObjectStream(params: {
+	abortSignal?: AbortSignal;
 	bucket: string;
 	fileKey: string;
 }): Promise<ReadableStream<Uint8Array> | undefined> {
@@ -145,7 +157,8 @@ export async function getS3ObjectStream(params: {
 		new GetObjectCommand({
 			Bucket: params.bucket,
 			Key: params.fileKey,
-		})
+		}),
+		{ abortSignal: params.abortSignal }
 	);
 	return object.Body?.transformToWebStream();
 }

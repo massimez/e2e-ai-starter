@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import type { AppEnv } from "./create-hono-app";
+import type { AppEnv } from "../http/context";
 import { extractClientIp, isTrustedProxyIp } from "./ip";
 
 describe("proxy trust and client IP extraction", () => {

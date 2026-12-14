@@ -16,6 +16,35 @@ export {
 	parseCoreApiEnv,
 	parseCsvList,
 } from "./env";
+export { createApp } from "./http/app";
+export {
+	type AccountActor,
+	type ActorEnv,
+	type AppEnv,
+	type AuditMetaOverride,
+	type RequestProviders,
+	requireUser,
+	type TenantActor,
+} from "./http/context";
+export {
+	createErrorResponse,
+	createSuccessResponse,
+	type ErrorResponse,
+	type SuccessResponse,
+	zodErrorToResponse,
+} from "./http/responses";
+export {
+	createAccountRouter,
+	createAdminRouter,
+	createPublicRouter,
+	createRouter,
+	createTenantRouter,
+} from "./http/routers";
+export {
+	jsonValidator,
+	paramValidator,
+	queryValidator,
+} from "./http/validators";
 export {
 	type AuditLogRecord,
 	type AuditLogWriter,
@@ -27,22 +56,6 @@ export {
 	type Session,
 	type User,
 } from "./lib/auth/index";
-export {
-	type AppEnv,
-	type AuditMetaOverride,
-	createApp,
-	createErrorResponse,
-	createRouter,
-	createSuccessResponse,
-	type ErrorResponse,
-	jsonValidator,
-	paramValidator,
-	queryValidator,
-	type RequestProviders,
-	requireUser,
-	type SuccessResponse,
-	zodErrorToResponse,
-} from "./lib/create-hono-app";
 export {
 	AppError,
 	AuthError,
@@ -69,12 +82,6 @@ export { extractClientIp, isTrustedProxyIp } from "./lib/ip";
 export { closeRedis, redis } from "./lib/redis/client";
 export { closeQueues, createQueue } from "./lib/redis/queue";
 export {
-	createAccountRouter,
-	createAdminRouter,
-	createPublicRouter,
-	createTenantRouter,
-} from "./lib/scoped-routers";
-export {
 	formatBytes,
 	generateStorageKey,
 	isAllowedContentType,
@@ -90,7 +97,6 @@ export {
 	withActiveOrg,
 	withOrg,
 } from "./lib/tenant";
-export type { AccountActor, TenantActor } from "./middleware/actor";
 export { drainAuditLogs } from "./middleware/audit";
 export { adminRoutes } from "./modules/admin/route";
 export { authRoutes } from "./modules/auth/route";

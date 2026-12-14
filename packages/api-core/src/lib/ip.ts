@@ -1,7 +1,7 @@
 import { BlockList, isIP } from "node:net";
 import type { Context } from "hono";
 import { env } from "../env";
-import type { AppEnv } from "./create-hono-app";
+import type { AppEnv } from "../http/context";
 
 const compiledTrustedCidrs = new WeakMap<readonly string[], BlockList>();
 

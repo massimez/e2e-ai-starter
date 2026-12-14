@@ -6,6 +6,7 @@ import {
 import { withTimeout } from "@workspace/shared/queues";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
+import type { AppEnv, AuditMetaOverride } from "../http/context";
 import {
 	API_PREFIX_REGEX,
 	type AuditLogRecord,
@@ -17,7 +18,6 @@ import {
 	persistAuditLog,
 } from "../lib/audit";
 import { auth } from "../lib/auth/index";
-import type { AppEnv, AuditMetaOverride } from "../lib/create-hono-app";
 import { extractClientIp } from "../lib/ip";
 import type { TenantMismatchSecurityEvent } from "../lib/tenant";
 

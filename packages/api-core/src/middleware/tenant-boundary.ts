@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import { type AppEnv, createErrorResponse } from "../lib/create-hono-app";
+import type { AppEnv } from "../http/context";
+import { createErrorResponse } from "../http/responses";
 import type { TenantMismatchSecurityEvent } from "../lib/tenant";
 
 function extractMismatchedOrgFromRequest(

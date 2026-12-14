@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
+import type { AppEnv } from "../http/context";
 import type { AuditLogRecord } from "../lib/audit";
-import type { AppEnv } from "../lib/create-hono-app";
 import { createAccessAuditMiddleware, drainAuditLogs } from "./audit";
 
 describe("access audit middleware", () => {

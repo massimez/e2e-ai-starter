@@ -1,11 +1,15 @@
+import { Hono } from "hono";
+import type { AccountActor, ActorEnv } from "../../http/context";
 import {
 	createErrorResponse,
 	createSuccessResponse,
+} from "../../http/responses";
+import { createAccountRouter } from "../../http/routers";
+import {
 	jsonValidator,
 	paramValidator,
 	queryValidator,
-} from "../../lib/create-hono-app";
-import { createAccountRouter } from "../../lib/scoped-routers";
+} from "../../http/validators";
 import { rateLimiter } from "../../middleware/rate-limiter";
 import {
 	listNotificationsQuerySchema,
@@ -18,9 +22,7 @@ import { notificationService } from "./service";
 
 function createInboxRoutes(service: typeof notificationService) {
 	return (
-		createAccountRouter()
-			.use("*", rateLimiter(60_000, 120, { identity: "actor" }))
-
+		new Hono<ActorEnv<AccountActor>>()
 			// List user notifications with pagination & unread count
 			.get("/", queryValidator(listNotificationsQuerySchema), async (c) => {
 				const { userId } = c.var.actor;
@@ -28,14 +30,12 @@ function createInboxRoutes(service: typeof notificationService) {
 				const data = await service.getUserNotifications(userId, query);
 				return c.json(createSuccessResponse(data));
 			})
-
 			// Get unread notification count badge
 			.get("/unread-count", async (c) => {
 				const { userId } = c.var.actor;
 				const unreadCount = await service.getUnreadCount(userId);
 				return c.json(createSuccessResponse({ unreadCount }));
 			})
-
 			// Mark single notification as read
 			.patch(
 				"/:id/read",
@@ -54,7 +54,6 @@ function createInboxRoutes(service: typeof notificationService) {
 					return c.json(createSuccessResponse(updated, "Marked as read"));
 				}
 			)
-
 			// Mark all user notifications as read
 			.patch("/read-all", async (c) => {
 				const { userId } = c.var.actor;
@@ -63,47 +62,43 @@ function createInboxRoutes(service: typeof notificationService) {
 					createSuccessResponse(result, "All notifications marked as read")
 				);
 			})
+	);
+}
 
+function createPreferenceRoutes(service: typeof notificationService) {
+	return (
+		new Hono<ActorEnv<AccountActor>>()
 			// Get user notification preferences
-			.get("/preferences", async (c) => {
+			.get("/", async (c) => {
 				const { userId } = c.var.actor;
 				const preferences = await service.getPreferences(userId);
 				return c.json(createSuccessResponse(preferences));
 			})
-
 			// Update notification category/channel preference
-			.patch(
-				"/preferences",
-				jsonValidator(updatePreferenceSchema),
-				async (c) => {
-					const { userId } = c.var.actor;
-					const input = c.req.valid("json");
-					const updated = await service.updatePreference(userId, input);
-					return c.json(createSuccessResponse(updated, "Preference updated"));
-				}
-			)
+			.patch("/", jsonValidator(updatePreferenceSchema), async (c) => {
+				const { userId } = c.var.actor;
+				const input = c.req.valid("json");
+				const updated = await service.updatePreference(userId, input);
+				return c.json(createSuccessResponse(updated, "Preference updated"));
+			})
 	);
 }
 
-export function createNotificationRoutes(service = notificationService) {
+function createPushRoutes(service: typeof notificationService) {
 	return (
-		createInboxRoutes(service)
+		new Hono<ActorEnv<AccountActor>>()
 			// Subscribe device for Web Push notifications
+			.post("/subscribe", jsonValidator(pushSubscriptionSchema), async (c) => {
+				const { userId } = c.var.actor;
+				const input = c.req.valid("json");
+				const sub = await service.savePushSubscription(userId, input);
+				return c.json(
+					createSuccessResponse(sub, "Push subscription registered"),
+					201
+				);
+			})
 			.post(
-				"/push/subscribe",
-				jsonValidator(pushSubscriptionSchema),
-				async (c) => {
-					const { userId } = c.var.actor;
-					const input = c.req.valid("json");
-					const sub = await service.savePushSubscription(userId, input);
-					return c.json(
-						createSuccessResponse(sub, "Push subscription registered"),
-						201
-					);
-				}
-			)
-			.post(
-				"/push/status",
+				"/status",
 				jsonValidator(pushSubscriptionEndpointSchema),
 				async (c) => {
 					const { userId } = c.var.actor;
@@ -115,11 +110,10 @@ export function createNotificationRoutes(service = notificationService) {
 					return c.json(createSuccessResponse({ subscribed }));
 				}
 			)
-
 			// Unsubscribe device from Web Push (DELETE and POST supported for client ergonomics)
 			.on(
 				["DELETE", "POST"],
-				"/push/unsubscribe",
+				"/unsubscribe",
 				jsonValidator(pushSubscriptionEndpointSchema),
 				async (c) => {
 					const { endpoint } = c.req.valid("json");
@@ -133,6 +127,14 @@ export function createNotificationRoutes(service = notificationService) {
 				}
 			)
 	);
+}
+
+export function createNotificationRoutes(service = notificationService) {
+	return createAccountRouter()
+		.use("*", rateLimiter(60_000, 120, { identity: "actor" }))
+		.route("/", createInboxRoutes(service))
+		.route("/preferences", createPreferenceRoutes(service))
+		.route("/push", createPushRoutes(service));
 }
 
 export const notificationRoutes = createNotificationRoutes();

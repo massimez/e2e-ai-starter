@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
-import { createTenantRouter } from "../lib/scoped-routers";
+import { createTenantRouter } from "../http/routers";
 import { requireOrgOwner } from "../middleware/org-permission";
-import { createTestApp } from "./test-app";
+import { createTestApp, stubService } from "./test-app";
 
 const actor = { userId: "alice", organizationId: "org_a" };
 const usagePath = "/api/storage/usage";
@@ -74,4 +74,17 @@ describe("isolated test applications", () => {
 		const app = createTestApp({ actor, permissions: ["storage:read"] });
 		expect((await app.request(usagePath)).status).toBe(500);
 	});
+});
+
+test("a partial service stub never calls the original implementation", () => {
+	const original = mock(() => "live");
+	const service = { read: original, write: original };
+	const stub = stubService(service, { read: mock(() => "stub") });
+	expect(stub.read()).toBe("stub");
+	expect(() => stub.write()).toThrow("Missing service stub for write");
+	expect(Object.getOwnPropertyDescriptor(stub, "write")).toBeUndefined();
+	expect(Object.keys(stub)).toEqual(["read"]);
+	Reflect.set(stub, "read", () => "changed");
+	expect(service.read).toBe(original);
+	expect(original).not.toHaveBeenCalled();
 });

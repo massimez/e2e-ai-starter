@@ -1,16 +1,16 @@
+import { Hono } from "hono";
 import {
-	createRouter,
-	createSuccessResponse,
+	type ActorEnv,
+	requireUser,
+	type TenantActor,
+} from "../../http/context";
+import { createSuccessResponse } from "../../http/responses";
+import { createPublicRouter, createTenantRouter } from "../../http/routers";
+import {
 	jsonValidator,
 	paramValidator,
 	queryValidator,
-	requireUser,
-} from "../../lib/create-hono-app";
-import {
-	createPublicRouter,
-	createTenantRouter,
-} from "../../lib/scoped-routers";
-import { getActiveOrgContext } from "../../lib/tenant";
+} from "../../http/validators";
 import { hasOrgPermission } from "../../middleware/org-permission";
 import { rateLimiter } from "../../middleware/rate-limiter";
 import {
@@ -38,7 +38,7 @@ async function runSimpleMockAction(
 	);
 }
 
-const mockBillingRoutes = createRouter()
+const mockBillingRoutes = new Hono<ActorEnv<TenantActor>>()
 	.use(
 		"*",
 		hasOrgPermission("billing:manage"),
@@ -51,7 +51,7 @@ const mockBillingRoutes = createRouter()
 		async (c) =>
 			c.json(
 				await runSimpleMockAction(
-					getActiveOrgContext(c).organizationId,
+					c.var.actor.organizationId,
 					c.req.valid("param").orderId,
 					"pay"
 				)
@@ -63,7 +63,7 @@ const mockBillingRoutes = createRouter()
 		async (c) =>
 			c.json(
 				await runSimpleMockAction(
-					getActiveOrgContext(c).organizationId,
+					c.var.actor.organizationId,
 					c.req.valid("param").orderId,
 					"cancel"
 				)
@@ -75,7 +75,7 @@ const mockBillingRoutes = createRouter()
 		paramValidator(billingOrderIdParamSchema),
 		jsonValidator(mockRefundBodySchema),
 		async (c) => {
-			const { organizationId } = getActiveOrgContext(c);
+			const { organizationId } = c.var.actor;
 			const { orderId } = c.req.valid("param");
 			const body = c.req.valid("json");
 			return c.json(
@@ -96,7 +96,7 @@ const mockBillingRoutes = createRouter()
 		async (c) =>
 			c.json(
 				await runSimpleMockAction(
-					getActiveOrgContext(c).organizationId,
+					c.var.actor.organizationId,
 					c.req.valid("param").orderId,
 					"dispute"
 				)

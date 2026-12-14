@@ -1,7 +1,5 @@
-import {
-	createRouter,
-	createSuccessResponse,
-} from "../../../lib/create-hono-app";
+import { createSuccessResponse } from "../../../http/responses";
+import { createRouter } from "../../../http/routers";
 import { adminOverviewService } from "./service";
 
 /** Platform overview sub-routes mounted under `/api/admin/overview`. */

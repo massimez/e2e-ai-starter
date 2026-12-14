@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { decryptSecretValue, isEncryptedValue } from "@workspace/shared/crypto";
 import { Hono } from "hono";
 import { env } from "../../env";
-import type { AppEnv } from "../../lib/create-hono-app";
+import type { AppEnv } from "../../http/context";
 import { notificationQueue } from "./queue";
 import { drizzleNotificationRepository } from "./repository";
 import { notificationRoutes } from "./route";

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { isPlatformAdminRole } from "@workspace/shared/permissions";
 import { Hono } from "hono";
+import { createApp } from "../../../http/app";
+import type { AppEnv } from "../../../http/context";
 import type { AuditLogRecord } from "../../../lib/audit";
-import { type AppEnv, createApp } from "../../../lib/create-hono-app";
 import {
 	createAccessAuditMiddleware,
 	drainAuditLogs,

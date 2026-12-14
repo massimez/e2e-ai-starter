@@ -4,9 +4,9 @@ import { sql } from "drizzle-orm";
 import {
 	createErrorResponse,
 	createSuccessResponse,
-} from "../../lib/create-hono-app";
+} from "../../http/responses";
+import { createPublicRouter } from "../../http/routers";
 import { redis } from "../../lib/redis/client";
-import { createPublicRouter } from "../../lib/scoped-routers";
 
 function buildLivenessPayload() {
 	return createSuccessResponse({

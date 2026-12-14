@@ -1,3 +1,4 @@
+import { Hono } from "hono";
 import {
 	accountActorMiddleware,
 	tenantActorMiddleware,
@@ -10,9 +11,13 @@ import {
 	requireTrustedAdminOrigin,
 } from "../middleware/request-guards";
 import { tenantBoundaryMiddleware } from "../middleware/tenant-boundary";
-import { createRouter } from "./create-hono-app";
+import type { AppEnv } from "./context";
 
-export { createRouter as createPublicRouter } from "./create-hono-app";
+export function createRouter() {
+	return new Hono<AppEnv>();
+}
+
+export { createRouter as createPublicRouter };
 
 export function createAccountRouter() {
 	return createRouter().use("*", authMiddleware, accountActorMiddleware);

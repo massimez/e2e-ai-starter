@@ -71,6 +71,17 @@ describe("session tenant context", () => {
 		);
 	});
 
+	test.each([
+		{ user: null },
+		{ user: { id: "other" } },
+		{ user: { id: "   " } },
+	])("rejects missing or inconsistent authenticated users (%j)", ({ user }) => {
+		const session = { activeOrganizationId: TENANT_A, userId: "user_a" };
+		expect(() => getActiveOrgContext(contextWith({ session, user }))).toThrow(
+			"Authentication required"
+		);
+	});
+
 	test("getActiveOrgContext requires an authenticated user", () => {
 		expect(
 			getActiveOrgContext(

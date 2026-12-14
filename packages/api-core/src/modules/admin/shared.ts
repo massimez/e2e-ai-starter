@@ -1,6 +1,7 @@
 import { user } from "@workspace/db/schema";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import type { PaginationMeta } from "../../http/responses";
 
 /**
  * Matches Better Auth `user.role` entries containing the platform `"admin"` role
@@ -36,29 +37,8 @@ export const adminPaginationFields = {
 	page: z.coerce.number().int().min(1).max(10_000).default(1),
 };
 
-export interface AdminPaginationMeta {
-	hasMore: boolean;
-	limit: number;
-	page: number;
-	total: number;
-	totalPages: number;
-}
-
-export function buildPaginationMeta(params: {
-	itemCount: number;
-	limit: number;
-	offset: number;
-	page: number;
-	total: number;
-}): AdminPaginationMeta {
-	return {
-		hasMore: params.offset + params.itemCount < params.total,
-		limit: params.limit,
-		page: params.page,
-		total: params.total,
-		totalPages: Math.max(1, Math.ceil(params.total / params.limit)),
-	};
-}
+export type AdminPaginationMeta = PaginationMeta;
+export { buildPaginationMeta } from "../../http/responses";
 
 export function toCountMap<T extends { total: number | string }>(
 	rows: readonly T[],

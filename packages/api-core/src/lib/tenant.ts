@@ -54,8 +54,7 @@ export function requireActiveOrgId(c: ContextVariableReader): string {
 }
 
 /**
- * Extracts and validates both the active organization ID and authenticated user ID
- * from the verified server session.
+ * Require an authenticated user. When the session carries a user ID, it must agree.
  */
 export function getActiveOrgContext(
 	c: ContextVariableReader
@@ -65,16 +64,15 @@ export function getActiveOrgContext(
 	const organizationId = validateOrgId(
 		session?.activeOrganizationId ?? undefined
 	);
-	const userId = user?.id ?? session?.userId ?? undefined;
-
-	if (!userId || typeof userId !== "string") {
+	const userId = user?.id;
+	if (
+		typeof userId !== "string" ||
+		!userId.trim() ||
+		(session?.userId !== undefined && session.userId !== userId)
+	) {
 		throw new AuthError("Authentication required");
 	}
-
-	return {
-		organizationId,
-		userId,
-	};
+	return { organizationId, userId };
 }
 
 /**

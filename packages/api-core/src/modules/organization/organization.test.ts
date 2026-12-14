@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { db } from "@workspace/db";
 import { Hono } from "hono";
-import type { AppEnv } from "../../lib/create-hono-app";
+import type { AppEnv } from "../../http/context";
 import { organizationRoutes } from "./route";
 import { updateOrganizationSchema } from "./schema";
 import { transferOwnership } from "./service";

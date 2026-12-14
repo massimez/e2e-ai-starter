@@ -1,6 +1,6 @@
 import { createMiddleware } from "hono/factory";
 import { env } from "../env";
-import type { AppEnv } from "../lib/create-hono-app";
+import type { AppEnv } from "../http/context";
 import { AppError, AuthError, ForbiddenError } from "../lib/errors";
 
 const JSON_MEDIA_TYPE = /^application\/(?:[\w.-]+\+)?json$/iu;

@@ -1,6 +1,7 @@
 import { createMiddleware } from "hono/factory";
+import type { AppEnv } from "../http/context";
+import { createErrorResponse } from "../http/responses";
 import { auth, type Session, type User } from "../lib/auth/index";
-import { type AppEnv, createErrorResponse } from "../lib/create-hono-app";
 
 export function isActiveUserBan(
 	user:

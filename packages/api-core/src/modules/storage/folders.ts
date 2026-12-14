@@ -2,36 +2,12 @@ import { logError } from "@workspace/shared/logger";
 import { NotFoundError } from "../../lib/errors";
 import { deleteUploadKnowledge } from "../../lib/hooks";
 import { collectDescendantFolderIds } from "./helpers";
+import { deleteS3ObjectWithRetry } from "./object-deletion";
 import type { StorageRepository } from "./repository";
-import { deleteS3Object, isS3NotFoundError } from "./s3";
 import type {
 	CreateStorageFolderInput,
 	UpdateStorageFolderInput,
 } from "./schema";
-
-export async function deleteS3ObjectWithRetry(
-	bucket: string,
-	fileKey: string,
-	uploadId: string,
-	retriesLeft = 1
-): Promise<void> {
-	try {
-		await deleteS3Object({ bucket, fileKey });
-	} catch (error) {
-		if (isS3NotFoundError(error)) {
-			return;
-		}
-		if (retriesLeft > 0) {
-			await deleteS3ObjectWithRetry(bucket, fileKey, uploadId, retriesLeft - 1);
-			return;
-		}
-		logError("deleteUpload:S3Orphan", error, {
-			bucket,
-			fileKey,
-			uploadId,
-		});
-	}
-}
 
 async function createStorageFolder(
 	repository: StorageRepository,

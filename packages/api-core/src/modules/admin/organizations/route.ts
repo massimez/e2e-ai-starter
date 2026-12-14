@@ -1,12 +1,11 @@
+import { requireUser } from "../../../http/context";
+import { createSuccessResponse } from "../../../http/responses";
+import { createRouter } from "../../../http/routers";
 import {
-	createRouter,
-	createSuccessResponse,
 	jsonValidator,
 	paramValidator,
 	queryValidator,
-	requireUser,
-} from "../../../lib/create-hono-app";
-import { requireJsonContentType } from "../../../middleware/request-guards";
+} from "../../../http/validators";
 import {
 	grantCreditsSchema,
 	requireWalletOperationId,
@@ -84,7 +83,6 @@ export const adminOrganizationsRoutes = createRouter()
 	)
 	.post(
 		"/:organizationId/wallet/grants",
-		requireJsonContentType,
 		paramValidator(organizationIdParamSchema),
 		jsonValidator(grantCreditsSchema),
 		async (c) => {
@@ -123,7 +121,6 @@ export const adminOrganizationsRoutes = createRouter()
 	)
 	.post(
 		"/:organizationId/wallet/charges/:entryId/reverse",
-		requireJsonContentType,
 		paramValidator(reverseChargeParamSchema),
 		jsonValidator(reverseChargeBodySchema),
 		async (c) => {

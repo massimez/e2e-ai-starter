@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { AppEnv } from "../lib/create-hono-app";
+import type { AppEnv } from "../http/context";
 
 const VALID_REQUEST_ID_REGEX = /^[A-Za-z0-9._-]{1,64}$/u;
 
