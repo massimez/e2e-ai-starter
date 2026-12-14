@@ -1,5 +1,9 @@
+import { runShutdownSteps } from "@workspace/shared/lifecycle";
 import { createApp } from "./http/app";
-import { auditMiddleware } from "./middleware/audit";
+import { defineModule } from "./http/module";
+import { closeRedis } from "./lib/redis/client";
+import { closeQueues } from "./lib/redis/queue";
+import { auditMiddleware, drainAuditLogs } from "./middleware/audit";
 import { rateLimiter } from "./middleware/rate-limiter";
 import { adminRoutes } from "./modules/admin/route";
 import { authRoutes } from "./modules/auth/route";
@@ -14,6 +18,18 @@ import type { storageService } from "./modules/storage/service";
 export interface CoreServices {
 	notifications: typeof notificationService;
 	storage: typeof storageService;
+}
+
+/**
+ * Drains pending audit logs and closes shared queue and Redis connections.
+ */
+export async function closeCoreApiResources(
+	auditDrainTimeoutMs = 3000
+): Promise<void> {
+	await runShutdownSteps(
+		{ audit: () => drainAuditLogs(auditDrainTimeoutMs) },
+		{ queues: closeQueues, redis: closeRedis }
+	);
 }
 
 /**
@@ -52,3 +68,19 @@ export function createCoreApiApp(services: Partial<CoreServices> = {}) {
 }
 
 export type CoreApiAppType = ReturnType<typeof createCoreApiApp>;
+
+/**
+ * Creates the core SaaS platform module, pairing the base Hono app with
+ * graceful shutdown of audit logs, queues, and Redis.
+ */
+export function createCoreModule(services: Partial<CoreServices> = {}) {
+	return {
+		...defineModule({
+			name: "core",
+			shutdown: {
+				close: () => closeCoreApiResources(3000),
+			},
+		}),
+		app: createCoreApiApp(services),
+	};
+}

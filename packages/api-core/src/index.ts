@@ -1,12 +1,9 @@
-import { runShutdownSteps } from "@workspace/shared/lifecycle";
-import { closeRedis } from "./lib/redis/client";
-import { closeQueues } from "./lib/redis/queue";
-import { drainAuditLogs } from "./middleware/audit";
-
 export {
 	type CoreApiAppType,
 	type CoreServices,
+	closeCoreApiResources,
 	createCoreApiApp,
+	createCoreModule,
 } from "./core-app";
 export {
 	type CoreApiEnv,
@@ -26,6 +23,13 @@ export {
 	requireUser,
 	type TenantActor,
 } from "./http/context";
+export {
+	type ApiModule,
+	composeModules,
+	defineModule,
+	type RoutedApiModule,
+	type ShutdownPhase,
+} from "./http/module";
 export {
 	createErrorResponse,
 	createSuccessResponse,
@@ -105,15 +109,3 @@ export { healthRoutes } from "./modules/health/route";
 export { notificationRoutes } from "./modules/notification/route";
 export { organizationRoutes } from "./modules/organization/route";
 export { storageRoutes } from "./modules/storage/route";
-
-/**
- * Drains pending audit logs and closes shared queue and Redis connections.
- */
-export async function closeCoreApiResources(
-	auditDrainTimeoutMs = 3000
-): Promise<void> {
-	await runShutdownSteps(
-		{ audit: () => drainAuditLogs(auditDrainTimeoutMs) },
-		{ queues: closeQueues, redis: closeRedis }
-	);
-}

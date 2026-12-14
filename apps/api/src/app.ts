@@ -1,24 +1,38 @@
-import { type CoreServices, createCoreApiApp } from "@workspace/api-core";
-import { type WalletService, walletService } from "@workspace/api-core/wallet";
-import { drizzleAiRepository } from "./modules/ai/repository";
-import { type AiRouteService, createAiRoutes } from "./modules/ai/route";
-import { createAiService } from "./modules/ai/service";
+import {
+	type CoreServices,
+	composeModules,
+	createCoreModule,
+} from "@workspace/api-core";
+import { type AiModuleOptions, createAiModule } from "./modules/ai/module";
+import { knowledgeModule } from "./modules/knowledge/module";
 
-interface ApiServices {
-	ai?: AiRouteService;
-	aiWallet?: Pick<
-		WalletService,
-		"getAiChargeStatus" | "chargeWorkspaceBrief" | "reverseCharge"
-	>;
+export interface ApiServices extends AiModuleOptions {
 	core?: Partial<CoreServices>;
 }
 
-export function createApiApp({
-	core,
-	aiWallet = walletService,
-	ai = createAiService(drizzleAiRepository, aiWallet),
-}: ApiServices = {}) {
-	return createCoreApiApp(core).route("/ai", createAiRoutes(ai, aiWallet));
+/**
+ * Composes core platform routes and project feature modules with unified
+ * hook registration, startup, and phased graceful shutdown.
+ *
+ * Routed modules are mounted via static `.route()` chaining so Hono RPC
+ * (`hc<AppType>`) preserves complete end-to-end route type inference.
+ */
+export function createAppModule(services: ApiServices = {}) {
+	const core = createCoreModule(services.core);
+	const ai = createAiModule({
+		ai: services.ai,
+		aiWallet: services.aiWallet,
+	});
+
+	return {
+		...composeModules([core, ai, knowledgeModule]),
+		app: core.app.route(ai.prefix, ai.routes),
+	};
 }
 
+export function createApiApp(services: ApiServices = {}) {
+	return createAppModule(services).app;
+}
+
+export type AppModule = ReturnType<typeof createAppModule>;
 export type AppType = ReturnType<typeof createApiApp>;

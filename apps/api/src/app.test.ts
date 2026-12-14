@@ -15,7 +15,7 @@ import {
 } from "@workspace/api-core/testing";
 import { walletService } from "@workspace/api-core/wallet";
 import { db } from "@workspace/db";
-import { createApiApp } from "./app";
+import { createApiApp, createAppModule } from "./app";
 import { aiService } from "./modules/ai/service";
 
 const walletOperationId = "550e8400-e29b-41d4-a716-446655440000";
@@ -156,6 +156,26 @@ describe("project API composition", () => {
 			operationId: walletOperationId,
 			organizationId: "org_active",
 		});
+	});
+
+	test("composes core, ai, and knowledge modules with phased shutdown", () => {
+		const appModule = createAppModule();
+		expect(appModule.modules.map((mod) => mod.name)).toEqual([
+			"core",
+			"ai",
+			"knowledge",
+		]);
+
+		const steps = appModule.buildShutdownSteps({
+			beforeStop: { http: () => undefined },
+			afterClose: { database: () => undefined },
+		});
+		expect(steps.map((phase) => Object.keys(phase).sort())).toEqual([
+			["http", "knowledge"],
+			["knowledge"],
+			["ai", "core"],
+			["database"],
+		]);
 	});
 
 	describeTenantRoute({

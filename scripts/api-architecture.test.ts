@@ -63,10 +63,14 @@ function forbiddenImports(file: string, source: string) {
 			);
 		}
 		if (
+			file.startsWith("apps/api/src/") &&
 			file !== "apps/api/src/index.ts" &&
-			target === "apps/api/src/modules/ai/register"
+			!modulePath.endsWith("/module") &&
+			target === "@workspace/api-core/hooks"
 		) {
-			violations.push(`${file} must leave hook registration to server startup`);
+			violations.push(
+				`${file} must register core hooks inside a feature module.ts, not ${path}`
+			);
 		}
 	}
 	if (exportedActorEnvDirect.test(source)) {
@@ -147,7 +151,7 @@ test.each([
 	],
 	[
 		"apps/api/src/app.ts",
-		'import { registerAiCoreHooks } from "./modules/ai/register";',
+		'import { registerTenantCleanupHook } from "@workspace/api-core/hooks";',
 	],
 	[
 		"packages/api-core/src/modules/storage/route.ts",
@@ -178,7 +182,10 @@ test.each([
 		"apps/api/src/modules/ai/route.ts",
 		'export { runWorkspaceBrief } from "./workspace-brief";',
 	],
-	["apps/api/src/modules/ai/service.ts", 'import "./register";'],
+	[
+		"apps/api/src/modules/ai/service.ts",
+		'import { registerKnowledgeIndexer } from "@workspace/api-core/hooks";',
+	],
 	["apps/api/src/app.ts", 'import "./index";'],
 	[
 		"apps/api/src/modules/example/route.tsx",
