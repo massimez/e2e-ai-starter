@@ -2,6 +2,7 @@
 
 import {
 	type QueryClient,
+	type QueryKey,
 	useMutation,
 	useQuery,
 	useQueryClient,
@@ -12,7 +13,6 @@ import {
 	client,
 	type InferResponseType,
 	parseApiData,
-	parseApiResponse,
 } from "@workspace/web-core/api-client";
 import type { BillingOrderStatus } from "@workspace/web-core/billing";
 
@@ -20,43 +20,22 @@ export type AdminOverviewResponse = InferResponseType<
 	typeof client.api.admin.overview.$get,
 	200
 >["data"];
-type AdminUsersPageResponse = InferResponseType<
+export type AdminUserListItem = InferResponseType<
 	typeof client.api.admin.users.$get,
 	200
->["data"];
-export type AdminUserListItem = AdminUsersPageResponse["items"][number];
+>["data"]["items"][number];
 export type AdminUserDetailResponse = InferResponseType<
 	(typeof client.api.admin.users)[":userId"]["$get"],
-	200
->["data"];
-type AdminOrganizationsPageResponse = InferResponseType<
-	typeof client.api.admin.organizations.$get,
 	200
 >["data"];
 export type AdminOrganizationDetailResponse = InferResponseType<
 	(typeof client.api.admin.organizations)[":organizationId"]["$get"],
 	200
 >["data"];
-type AdminWalletChargesResponse = InferResponseType<
-	(typeof client.api.admin.organizations)[":organizationId"]["wallet"]["charges"]["$get"],
-	200
->["data"];
-type AdminWalletGrantResponse = InferResponseType<
-	(typeof client.api.admin.organizations)[":organizationId"]["wallet"]["grants"]["$post"],
-	200
->["data"];
-type AdminWalletReverseResponse = InferResponseType<
-	(typeof client.api.admin.organizations)[":organizationId"]["wallet"]["charges"][":entryId"]["reverse"]["$post"],
-	200
->["data"];
 export type AdminBillingPack = InferResponseType<
 	typeof client.api.admin.billing.packs.$get,
 	200
 >["data"][number];
-type AdminBillingOrdersPageResponse = InferResponseType<
-	typeof client.api.admin.billing.orders.$get,
-	200
->["data"];
 export type AuditLogsPageResponse = InferResponseType<
 	typeof client.api.admin.audit.$get,
 	200
@@ -64,14 +43,6 @@ export type AuditLogsPageResponse = InferResponseType<
 export type AuditLogEntry = AuditLogsPageResponse["items"][number];
 export type AdminSystemStatusResponse = InferResponseType<
 	typeof client.api.admin.system.$get,
-	200
->["data"];
-type AdminRetentionTriggerResponse = InferResponseType<
-	typeof client.api.admin.system.retention.run.$post,
-	202
->["data"];
-type AdminStorageCleanupResponse = InferResponseType<
-	(typeof client.api.admin.system)["storage-cleanup"]["$post"],
 	200
 >["data"];
 
@@ -175,6 +146,36 @@ const EMPTY_JSON_POST_OPTIONS = {
 	init: { body: "{}" },
 } as const;
 
+function useAdminPagedQuery<TData>(
+	queryKey: QueryKey,
+	queryFn: (signal: AbortSignal) => Promise<TData>,
+	options: { enabled?: boolean; staleTime?: number } = {}
+) {
+	return useQuery<TData>({
+		enabled: options.enabled,
+		placeholderData: (previous) => previous,
+		queryFn: ({ signal }) => queryFn(signal),
+		queryKey,
+		staleTime: options.staleTime ?? 15_000,
+	});
+}
+
+function useAdminMutation<TVariables, TData>(
+	mutationFn: (variables: TVariables) => Promise<TData>,
+	invalidate?: (queryClient: QueryClient) => Promise<unknown>
+) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn,
+		...(invalidate ? { onSuccess: () => invalidate(queryClient) } : {}),
+	});
+}
+
+function invalidateKey(queryKey: QueryKey) {
+	return (queryClient: QueryClient) =>
+		queryClient.invalidateQueries({ queryKey });
+}
+
 export function useAdminOverview() {
 	return useQuery({
 		queryFn: async ({ signal }) =>
@@ -187,30 +188,24 @@ export function useAdminOverview() {
 }
 
 export function useAdminUsers(filters: AdminUserQueryFilters) {
-	return useQuery<AdminUsersPageResponse>({
-		placeholderData: (previous) => previous,
-		queryFn: async ({ signal }) =>
-			await parseApiResponse<AdminUsersPageResponse>(
-				await client.api.admin.users.$get(
-					{
-						query: serializeQueryParams({ ...filters }),
-					},
-					{ init: { signal } }
-				)
-			),
-		queryKey: adminKeys.users(filters),
-		staleTime: 15_000,
-	});
+	return useAdminPagedQuery(adminKeys.users(filters), async (signal) =>
+		parseApiData(
+			await client.api.admin.users.$get(
+				{ query: serializeQueryParams({ ...filters }) },
+				{ init: { signal } }
+			)
+		)
+	);
 }
 
 export function useAdminUserDetail(userId: string | null) {
-	return useQuery<AdminUserDetailResponse>({
+	return useQuery({
 		enabled: Boolean(userId),
 		queryFn: async ({ signal }) => {
 			if (!userId) {
 				throw new Error("User ID is required");
 			}
-			return await parseApiResponse<AdminUserDetailResponse>(
+			return parseApiData(
 				await client.api.admin.users[":userId"].$get(
 					{ param: { userId } },
 					{ init: { signal } }
@@ -223,28 +218,26 @@ export function useAdminUserDetail(userId: string | null) {
 }
 
 export function useUpdateAdminUserRole() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (params: { role: "admin" | "user"; userId: string }) =>
-			await parseApiResponse(
+	return useAdminMutation(
+		async (params: { role: "admin" | "user"; userId: string }) =>
+			parseApiData(
 				await client.api.admin.users[":userId"].role.$patch({
 					json: { role: params.role },
 					param: { userId: params.userId },
 				})
 			),
-		onSuccess: () => invalidateUserQueries(queryClient),
-	});
+		invalidateUserQueries
+	);
 }
 
 export function useBanAdminUser() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (params: {
+	return useAdminMutation(
+		async (params: {
 			expiresInDays?: number;
 			reason: string;
 			userId: string;
 		}) =>
-			await parseApiResponse(
+			parseApiData(
 				await client.api.admin.users[":userId"].ban.$post({
 					json: {
 						expiresInDays: params.expiresInDays,
@@ -253,81 +246,68 @@ export function useBanAdminUser() {
 					param: { userId: params.userId },
 				})
 			),
-		onSuccess: () => invalidateUserQueries(queryClient),
-	});
+		invalidateUserQueries
+	);
 }
 
 export function useUnbanAdminUser() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (userId: string) =>
-			await parseApiResponse(
+	return useAdminMutation(
+		async (userId: string) =>
+			parseApiData(
 				await client.api.admin.users[":userId"].unban.$post(
-					{
-						param: { userId },
-					},
+					{ param: { userId } },
 					EMPTY_JSON_POST_OPTIONS
 				)
 			),
-		onSuccess: () => invalidateUserQueries(queryClient),
-	});
+		invalidateUserQueries
+	);
 }
 
 export function useRevokeAdminUserSession() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (params: { sessionId: string; userId: string }) =>
-			await parseApiResponse(
+	return useAdminMutation(
+		async (params: { sessionId: string; userId: string }) =>
+			parseApiData(
 				await client.api.admin.users[":userId"].sessions[":sessionId"].$delete({
 					param: { sessionId: params.sessionId, userId: params.userId },
 				})
 			),
-		onSuccess: () => invalidateUserQueries(queryClient),
-	});
+		invalidateUserQueries
+	);
 }
 
 export function useRevokeAllAdminUserSessions() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (userId: string) =>
-			await parseApiResponse<{ revokedCount: number; userId: string }>(
+	return useAdminMutation(
+		async (userId: string) =>
+			parseApiData(
 				await client.api.admin.users[":userId"].sessions.$delete({
 					param: { userId },
 				})
 			),
-		onSuccess: () => invalidateUserQueries(queryClient),
-	});
+		invalidateUserQueries
+	);
 }
 
 export function useAdminOrganizations(filters: AdminOrganizationQueryFilters) {
-	return useQuery<AdminOrganizationsPageResponse>({
-		placeholderData: (previous) => previous,
-		queryFn: async ({ signal }) =>
-			await parseApiResponse<AdminOrganizationsPageResponse>(
-				await client.api.admin.organizations.$get(
-					{
-						query: serializeQueryParams({ ...filters }),
-					},
-					{ init: { signal } }
-				)
-			),
-		queryKey: adminKeys.organizations(filters),
-		staleTime: 15_000,
-	});
+	return useAdminPagedQuery(adminKeys.organizations(filters), async (signal) =>
+		parseApiData(
+			await client.api.admin.organizations.$get(
+				{ query: serializeQueryParams({ ...filters }) },
+				{ init: { signal } }
+			)
+		)
+	);
 }
 
 export function useAdminOrganizationDetail(organizationId: string | null) {
-	return useQuery<AdminOrganizationDetailResponse>({
+	return useQuery({
 		enabled: Boolean(organizationId),
 		queryFn: async ({ signal }) => {
 			if (!organizationId) {
 				throw new Error("Organization ID is required");
 			}
-			return await parseApiResponse<AdminOrganizationDetailResponse>(
+			return parseApiData(
 				await client.api.admin.organizations[":organizationId"].$get(
-					{
-						param: { organizationId },
-					},
+					{ param: { organizationId } },
 					{ init: { signal } }
 				)
 			);
@@ -338,13 +318,9 @@ export function useAdminOrganizationDetail(organizationId: string | null) {
 }
 
 export function useUpdateAdminOrganizationStorageLimit() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (params: {
-			organizationId: string;
-			storageLimitBytes: number;
-		}) =>
-			await parseApiResponse(
+	return useAdminMutation(
+		async (params: { organizationId: string; storageLimitBytes: number }) =>
+			parseApiData(
 				await client.api.admin.organizations[":organizationId"][
 					"storage-limit"
 				].$patch({
@@ -352,20 +328,19 @@ export function useUpdateAdminOrganizationStorageLimit() {
 					param: { organizationId: params.organizationId },
 				})
 			),
-		onSuccess: () => invalidateOrganizationQueries(queryClient),
-	});
+		invalidateOrganizationQueries
+	);
 }
 
 export function useGrantAdminWorkspaceCredits() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (params: {
+	return useAdminMutation(
+		async (params: {
 			credits: number;
 			operationId: string;
 			organizationId: string;
 			reason: string;
 		}) =>
-			await parseApiResponse<AdminWalletGrantResponse>(
+			parseApiData(
 				await client.api.admin.organizations[
 					":organizationId"
 				].wallet.grants.$post(
@@ -376,30 +351,27 @@ export function useGrantAdminWorkspaceCredits() {
 					{ headers: { "Idempotency-Key": params.operationId } }
 				)
 			),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: adminKeys.overview }),
-	});
+		invalidateKey(adminKeys.overview)
+	);
 }
 
 export function useFindAdminWalletCharges(organizationId: string) {
-	return useMutation({
-		mutationFn: async (requestId: string) =>
-			await parseApiResponse<AdminWalletChargesResponse>(
-				await client.api.admin.organizations[
-					":organizationId"
-				].wallet.charges.$get({
-					param: { organizationId },
-					query: { requestId },
-				})
-			),
-	});
+	return useAdminMutation(async (requestId: string) =>
+		parseApiData(
+			await client.api.admin.organizations[
+				":organizationId"
+			].wallet.charges.$get({
+				param: { organizationId },
+				query: { requestId },
+			})
+		)
+	);
 }
 
 export function useReverseAdminWalletCharge(organizationId: string) {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (params: { entryId: string; reason: string }) =>
-			await parseApiResponse<AdminWalletReverseResponse>(
+	return useAdminMutation(
+		async (params: { entryId: string; reason: string }) =>
+			parseApiData(
 				await client.api.admin.organizations[":organizationId"].wallet.charges[
 					":entryId"
 				].reverse.$post({
@@ -407,30 +379,25 @@ export function useReverseAdminWalletCharge(organizationId: string) {
 					param: { entryId: params.entryId, organizationId },
 				})
 			),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: adminKeys.overview }),
-	});
+		invalidateKey(adminKeys.overview)
+	);
 }
 
 export function useAdminAuditLogs(
 	filters: AdminAuditLogQueryFilters,
 	enabled = true
 ) {
-	return useQuery<AuditLogsPageResponse>({
-		enabled,
-		placeholderData: (previous) => previous,
-		queryFn: async ({ signal }) =>
-			await parseApiResponse<AuditLogsPageResponse>(
+	return useAdminPagedQuery(
+		adminKeys.audit(filters),
+		async (signal) =>
+			parseApiData(
 				await client.api.admin.audit.$get(
-					{
-						query: serializeQueryParams({ ...filters }),
-					},
+					{ query: serializeQueryParams({ ...filters }) },
 					{ init: { signal } }
 				)
 			),
-		queryKey: adminKeys.audit(filters),
-		staleTime: 15_000,
-	});
+		{ enabled }
+	);
 }
 
 const CONTENT_DISPOSITION_FILENAME_REGEX = /filename="?(?<filename>[^";]+)"?/iu;
@@ -477,9 +444,9 @@ export async function exportAdminAuditLogs(params: {
 }
 
 export function useAdminSystemStatus() {
-	return useQuery<AdminSystemStatusResponse>({
+	return useQuery({
 		queryFn: async ({ signal }) =>
-			await parseApiResponse<AdminSystemStatusResponse>(
+			parseApiData(
 				await client.api.admin.system.$get(undefined, { init: { signal } })
 			),
 		queryKey: adminKeys.system,
@@ -488,39 +455,35 @@ export function useAdminSystemStatus() {
 }
 
 export function useTriggerRetentionSweep() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async () =>
-			await parseApiResponse<AdminRetentionTriggerResponse>(
+	return useAdminMutation(
+		async () =>
+			parseApiData(
 				await client.api.admin.system.retention.run.$post(
 					undefined,
 					EMPTY_JSON_POST_OPTIONS
 				)
 			),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: adminKeys.system }),
-	});
+		invalidateKey(adminKeys.system)
+	);
 }
 
 export function useTriggerStorageCleanup() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async () =>
-			await parseApiResponse<AdminStorageCleanupResponse>(
+	return useAdminMutation(
+		async () =>
+			parseApiData(
 				await client.api.admin.system["storage-cleanup"].$post(
 					undefined,
 					EMPTY_JSON_POST_OPTIONS
 				)
 			),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: adminKeys.system }),
-	});
+		invalidateKey(adminKeys.system)
+	);
 }
 
 export function useAdminBillingPacks() {
-	return useQuery<AdminBillingPack[]>({
+	return useQuery({
 		queryFn: async ({ signal }) =>
-			await parseApiResponse<AdminBillingPack[]>(
+			parseApiData(
 				await client.api.admin.billing.packs.$get(undefined, {
 					init: { signal },
 				})
@@ -547,40 +510,34 @@ interface AdminBillingPackInput {
 }
 
 export function useCreateAdminBillingPack() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (input: AdminBillingPackInput) =>
-			await parseApiResponse<AdminBillingPack>(
-				await client.api.admin.billing.packs.$post({ json: input })
-			),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: adminKeys.billingPacks }),
-	});
+	return useAdminMutation(
+		async (input: AdminBillingPackInput) =>
+			parseApiData(await client.api.admin.billing.packs.$post({ json: input })),
+		invalidateKey(adminKeys.billingPacks)
+	);
 }
 
 export function useUpdateAdminBillingPack() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async ({
+	return useAdminMutation(
+		async ({
 			packId,
 			...patch
 		}: Partial<AdminBillingPackInput> & { packId: string }) =>
-			await parseApiResponse<AdminBillingPack>(
+			parseApiData(
 				await client.api.admin.billing.packs[":packId"].$patch({
 					json: patch,
 					param: { packId },
 				})
 			),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: adminKeys.billingPacks }),
-	});
+		invalidateKey(adminKeys.billingPacks)
+	);
 }
 
 export function useAdminBillingOrders(filters: AdminBillingOrderQueryFilters) {
-	return useQuery<AdminBillingOrdersPageResponse>({
-		placeholderData: (previous) => previous,
-		queryFn: async ({ signal }) =>
-			await parseApiResponse<AdminBillingOrdersPageResponse>(
+	return useAdminPagedQuery(
+		adminKeys.billingOrders(filters),
+		async (signal) =>
+			parseApiData(
 				await client.api.admin.billing.orders.$get(
 					{
 						query: serializeQueryParams({
@@ -597,7 +554,6 @@ export function useAdminBillingOrders(filters: AdminBillingOrderQueryFilters) {
 					{ init: { signal } }
 				)
 			),
-		queryKey: adminKeys.billingOrders(filters),
-		staleTime: 10_000,
-	});
+		{ staleTime: 10_000 }
+	);
 }

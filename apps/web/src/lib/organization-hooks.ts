@@ -234,7 +234,9 @@ function useOrgMutation<TData, TVariables>(params: {
 	});
 }
 
-function useCreateOrgMutation(options: OrganizationMutationsOptions) {
+export function useCreateOrgMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const createOrgError =
 		messages?.createOrgError ?? "Failed to create organization";
@@ -254,7 +256,9 @@ function useCreateOrgMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useSetActiveOrgMutation(options: OrganizationMutationsOptions) {
+export function useSetActiveOrgMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const setActiveOrgError =
 		messages?.setActiveOrgError ?? "Failed to switch organization";
@@ -274,7 +278,9 @@ function useSetActiveOrgMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useUpdateOrgMutation(options: OrganizationMutationsOptions) {
+export function useUpdateOrgMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const updateOrgError =
 		messages?.updateOrgError ?? "Failed to update organization";
@@ -331,7 +337,9 @@ function useUpdateOrgMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useInviteMemberMutation(options: OrganizationMutationsOptions) {
+export function useInviteMemberMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const inviteMemberError =
 		messages?.inviteMemberError ?? "Failed to invite member";
@@ -366,7 +374,9 @@ function useInviteMemberMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useCancelInvitationMutation(options: OrganizationMutationsOptions) {
+export function useCancelInvitationMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const cancelInvitationError =
 		messages?.cancelInvitationError ?? "Failed to cancel invitation";
@@ -389,7 +399,9 @@ function useCancelInvitationMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useUpdateMemberRoleMutation(options: OrganizationMutationsOptions) {
+export function useUpdateMemberRoleMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const updateMemberRoleError =
 		messages?.updateMemberRoleError ?? "Failed to update member role";
@@ -417,7 +429,9 @@ function useUpdateMemberRoleMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useRemoveMemberMutation(options: OrganizationMutationsOptions) {
+export function useRemoveMemberMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const removeMemberError =
 		messages?.removeMemberError ?? "Failed to remove member";
@@ -448,7 +462,9 @@ function useRemoveMemberMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useTransferOwnershipMutation(options: OrganizationMutationsOptions) {
+export function useTransferOwnershipMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const transferOwnershipError =
 		messages?.transferOwnershipError ?? "Failed to transfer ownership";
@@ -477,7 +493,9 @@ function useTransferOwnershipMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useLeaveOrganizationMutation(options: OrganizationMutationsOptions) {
+export function useLeaveOrganizationMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const leaveOrgError =
 		messages?.leaveOrgError ?? "Failed to leave organization";
@@ -498,7 +516,9 @@ function useLeaveOrganizationMutation(options: OrganizationMutationsOptions) {
 	});
 }
 
-function useDeleteOrganizationMutation(options: OrganizationMutationsOptions) {
+export function useDeleteOrganizationMutation(
+	options: OrganizationMutationsOptions = {}
+) {
 	const { messages, showToasts = true } = options;
 	const deleteOrgError =
 		messages?.deleteOrgError ?? "Failed to delete organization";

@@ -21,7 +21,10 @@ import {
 import { getLocaleDirection } from "@/i18n/locales";
 import { authClient } from "@/lib/auth-client";
 import type { ServerOrganization } from "@/lib/auth-server";
-import { useOrganizationMutations } from "@/lib/organization-hooks";
+import {
+	useCreateOrgMutation,
+	useSetActiveOrgMutation,
+} from "@/lib/organization-hooks";
 
 interface DashboardHeaderProps {
 	initialActiveOrgId?: string | null;
@@ -42,10 +45,12 @@ export function DashboardHeader({
 	const session = authClient.useSession();
 	const activeOrg = authClient.useActiveOrganization();
 	const listOrgs = authClient.useListOrganizations();
-	const { createOrganization, setActiveOrganization } =
-		useOrganizationMutations({
-			showToasts: false,
-		});
+	const { mutateAsync: createOrganization } = useCreateOrgMutation({
+		showToasts: false,
+	});
+	const { mutateAsync: setActiveOrganization } = useSetActiveOrgMutation({
+		showToasts: false,
+	});
 
 	const resolvedUser = session.isPending
 		? initialUser

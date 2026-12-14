@@ -31,7 +31,8 @@ import { useId, useState } from "react";
 import { getLocaleDirection } from "@/i18n/locales";
 import {
 	useCurrentOrganization,
-	useOrganizationMutations,
+	useDeleteOrganizationMutation,
+	useTransferOwnershipMutation,
 } from "@/lib/organization-hooks";
 
 function OwnershipTransferDialog({
@@ -166,20 +167,22 @@ export default function AdvancedSettingsPage() {
 	const tOrgToasts = useTranslations(
 		"WorkspaceSettings.hookToasts.organization"
 	);
-	const {
-		deleteOrganization,
-		isSubmitting,
-		isTransferringOwnership,
-		transferOwnership,
-	} = useOrganizationMutations({
+	const mutationOptions = {
 		messages: {
 			deleteOrgError: tOrgToasts("deleteOrgError"),
 			deleteOrgSuccess: tOrgToasts("deleteOrgSuccess"),
 			transferOwnershipError: tOrgToasts("transferOwnershipError"),
 			transferOwnershipSuccess: tOrgToasts("transferOwnershipSuccess"),
 		},
-		onSuccessNavigate: (path) => router.push(path),
-	});
+		onSuccessNavigate: (path: string) => router.push(path),
+	};
+	const deleteOrgMutation = useDeleteOrganizationMutation(mutationOptions);
+	const transferOwnershipMutation =
+		useTransferOwnershipMutation(mutationOptions);
+	const deleteOrganization = deleteOrgMutation.mutateAsync;
+	const transferOwnership = transferOwnershipMutation.mutateAsync;
+	const isTransferringOwnership = transferOwnershipMutation.isPending;
+	const isSubmitting = deleteOrgMutation.isPending || isTransferringOwnership;
 
 	const [isTransferOpen, setIsTransferOpen] = useState(false);
 	const [selectedTransferUserId, setSelectedTransferUserId] = useState("");

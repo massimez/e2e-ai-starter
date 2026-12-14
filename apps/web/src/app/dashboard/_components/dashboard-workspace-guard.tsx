@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef } from "react";
 import { authClient } from "@/lib/auth-client";
-import { useOrganizationMutations } from "@/lib/organization-hooks";
+import { useSetActiveOrgMutation } from "@/lib/organization-hooks";
 
 interface DashboardWorkspaceGuardProps {
 	children: ReactNode;
@@ -26,7 +26,7 @@ export function DashboardWorkspaceGuard({
 	const listOrgs = authClient.useListOrganizations();
 	const activeOrg = authClient.useActiveOrganization();
 	const session = authClient.useSession();
-	const { setActiveOrganization } = useOrganizationMutations({
+	const { mutateAsync: setActiveOrganization } = useSetActiveOrgMutation({
 		showToasts: false,
 	});
 

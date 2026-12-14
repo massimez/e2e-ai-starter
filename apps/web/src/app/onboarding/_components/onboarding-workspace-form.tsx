@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "@/lib/auth-client";
-import { useOrganizationMutations } from "@/lib/organization-hooks";
+import { useCreateOrgMutation } from "@/lib/organization-hooks";
 
 interface OnboardingWorkspaceFormProps {
 	nextPath: string;
@@ -200,8 +200,8 @@ export function OnboardingWorkspaceForm({
 	const errorId = useId();
 
 	const queryClient = useQueryClient();
-	const { createOrganization, isCreatingOrganization } =
-		useOrganizationMutations({ showToasts: false });
+	const { isPending: isCreatingOrganization, mutateAsync: createOrganization } =
+		useCreateOrgMutation({ showToasts: false });
 
 	const [name, setName] = useState("");
 	const [slug, setSlug] = useState("");

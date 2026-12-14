@@ -33,7 +33,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
 	useCurrentOrganization,
-	useOrganizationMutations,
+	useUpdateOrgMutation,
 } from "@/lib/organization-hooks";
 import {
 	uploadFileToStorage,
@@ -41,145 +41,56 @@ import {
 } from "@/lib/storage-upload";
 import { WorkspaceImagePicker } from "./workspace-image-picker";
 
-function getOrgFormValues(
-	source: {
-		logo?: string | null;
-		metadata?: unknown;
-		name?: string | null;
-		slug?: string | null;
-	},
-	includeMetadata: boolean
-) {
-	const metadata = includeMetadata
-		? (source.metadata as { email?: string; website?: string } | null)
+interface OrgProfileFields {
+	email: string;
+	name: string;
+	slug: string;
+	website: string;
+}
+
+interface OrgSource {
+	id: string;
+	logo?: string | null;
+	metadata?: unknown;
+	name: string;
+	slug: string;
+}
+
+function parseOrgMetadata(
+	raw: unknown
+): { email?: string; website?: string } | null {
+	if (!raw) {
+		return null;
+	}
+	if (typeof raw === "string") {
+		try {
+			const parsed: unknown = JSON.parse(raw);
+			return typeof parsed === "object" && parsed !== null
+				? (parsed as { email?: string; website?: string })
+				: null;
+		} catch {
+			return null;
+		}
+	}
+	return typeof raw === "object"
+		? (raw as { email?: string; website?: string })
 		: null;
-	return {
-		...(includeMetadata
-			? {
-					email: metadata?.email ?? "",
-					website: metadata?.website ?? "",
-				}
-			: {}),
-		logoUrl: source.logo ?? null,
-		name: source.name || "",
-		slug: source.slug || "",
-	};
 }
 
-function useOrgProfileForm(params: {
-	activeOrg:
-		| { id: string; logo?: string | null; name: string; slug: string }
-		| null
-		| undefined;
-	activeOrgId: string | undefined;
-	fullOrg:
-		| {
-				id: string;
-				logo?: string | null;
-				metadata?: unknown;
-				name: string;
-				slug: string;
-		  }
-		| null
-		| undefined;
-}) {
-	const { activeOrg, activeOrgId, fullOrg } = params;
-	const [name, setName] = useState("");
-	const [slug, setSlug] = useState("");
-	const [email, setEmail] = useState("");
-	const [website, setWebsite] = useState("");
-	const [logoUrl, setLogoUrl] = useState<string | null>(null);
-	const [isDirty, setIsDirty] = useState(false);
-	const lastSyncedOrgIdRef = useRef<string | undefined>(undefined);
-	const hasFullOrgSyncedRef = useRef(false);
-
-	useEffect(() => {
-		const orgChanged = lastSyncedOrgIdRef.current !== activeOrgId;
-		if (orgChanged) {
-			lastSyncedOrgIdRef.current = activeOrgId;
-			hasFullOrgSyncedRef.current = false;
-			setIsDirty(false);
-			const initial = getOrgFormValues(activeOrg ?? {}, true);
-			setName(initial.name);
-			setSlug(initial.slug);
-			setLogoUrl(initial.logoUrl);
-			setEmail("");
-			setWebsite("");
-		}
-
-		if (fullOrg && fullOrg.id === activeOrgId) {
-			const shouldSyncFull =
-				!(isDirty && hasFullOrgSyncedRef.current) || orgChanged;
-			if (shouldSyncFull) {
-				hasFullOrgSyncedRef.current = true;
-				const next = getOrgFormValues(fullOrg, true);
-				setName(next.name);
-				setSlug(next.slug);
-				setLogoUrl(next.logoUrl);
-				setEmail(next.email ?? "");
-				setWebsite(next.website ?? "");
-			}
-			return;
-		}
-
-		if (activeOrg && activeOrg.id === activeOrgId && !isDirty) {
-			const next = getOrgFormValues(activeOrg, false);
-			setName(next.name);
-			setSlug(next.slug);
-			setLogoUrl(next.logoUrl);
-		}
-	}, [activeOrgId, activeOrg, fullOrg, isDirty]);
-
+function extractProfileFields(source: Partial<OrgSource> | null | undefined): {
+	fields: OrgProfileFields;
+	logoUrl: string | null;
+} {
+	const metadata = parseOrgMetadata(source?.metadata);
 	return {
-		email,
-		logoUrl,
-		name,
-		onEmailChange: (value: string) => {
-			setIsDirty(true);
-			setEmail(value);
+		fields: {
+			email: metadata?.email ?? "",
+			name: source?.name || "",
+			slug: source?.slug || "",
+			website: metadata?.website ?? "",
 		},
-		onNameChange: (value: string) => {
-			setIsDirty(true);
-			setName(value);
-		},
-		onSlugChange: (value: string) => {
-			setIsDirty(true);
-			setSlug(value);
-		},
-		onWebsiteChange: (value: string) => {
-			setIsDirty(true);
-			setWebsite(value);
-		},
-		resetDirty: () => setIsDirty(false),
-		setLogoUrl: (value: string | null, organizationId: string) => {
-			if (lastSyncedOrgIdRef.current === organizationId) {
-				setLogoUrl(value);
-			}
-		},
-		setSlug,
-		slug,
-		website,
+		logoUrl: source?.logo ?? null,
 	};
-}
-
-function validateProfileInput(
-	name: string,
-	slug: string,
-	t: ReturnType<typeof useTranslations<"WorkspaceSettings.general">>
-) {
-	const trimmedName = name.trim();
-	if (!trimmedName) {
-		toast.error(t("errors.nameRequired"));
-		return null;
-	}
-
-	const formattedSlug = sanitizeSlug(slug);
-	if (!formattedSlug) {
-		toast.error(t("errors.slugRequired"));
-		return null;
-	}
-
-	return { formattedSlug, trimmedName };
 }
 
 function WorkspaceLogoSection({
@@ -295,43 +206,29 @@ function WorkspaceLogoSection({
 
 function WorkspaceProfileForm({
 	canManageSettings,
-	email,
-	handleSaveProfile,
+	fields,
 	isSubmitting,
 	isUploadingLogo,
-	name,
-	onEmailChange,
-	onNameChange,
-	onSlugChange,
-	onWebsiteChange,
-	orgEmailId,
-	orgNameId,
-	orgSlugId,
-	orgWebsiteId,
-	slug,
-	t,
-	tCommon,
-	website,
+	onFieldChange,
+	onSubmit,
 }: {
 	canManageSettings: boolean;
-	email: string;
-	handleSaveProfile: (e: React.FormEvent) => Promise<void>;
+	fields: OrgProfileFields;
 	isSubmitting: boolean;
 	isUploadingLogo: boolean;
-	name: string;
-	onEmailChange: (value: string) => void;
-	onNameChange: (value: string) => void;
-	onSlugChange: (value: string) => void;
-	onWebsiteChange: (value: string) => void;
-	orgEmailId: string;
-	orgNameId: string;
-	orgSlugId: string;
-	orgWebsiteId: string;
-	slug: string;
-	t: ReturnType<typeof useTranslations<"WorkspaceSettings.general">>;
-	tCommon: ReturnType<typeof useTranslations<"WorkspaceSettings.common">>;
-	website: string;
+	onFieldChange: <K extends keyof OrgProfileFields>(
+		key: K,
+		value: OrgProfileFields[K]
+	) => void;
+	onSubmit: (e: React.FormEvent) => Promise<void>;
 }) {
+	const t = useTranslations("WorkspaceSettings.general");
+	const tCommon = useTranslations("WorkspaceSettings.common");
+	const orgNameId = useId();
+	const orgSlugId = useId();
+	const orgEmailId = useId();
+	const orgWebsiteId = useId();
+
 	return (
 		<SettingsSection>
 			<SettingsSectionHeader
@@ -339,7 +236,7 @@ function WorkspaceProfileForm({
 				title={t("attributes.title")}
 			/>
 			<SettingsSectionContent>
-				<form className="space-y-6" onSubmit={handleSaveProfile}>
+				<form className="space-y-6" onSubmit={onSubmit}>
 					<div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
 						<div className="space-y-2">
 							<Label
@@ -352,10 +249,10 @@ function WorkspaceProfileForm({
 							<Input
 								disabled={!canManageSettings || isSubmitting}
 								id={orgNameId}
-								onChange={(e) => onNameChange(e.target.value)}
+								onChange={(e) => onFieldChange("name", e.target.value)}
 								placeholder={t("fields.name.placeholder")}
 								required
-								value={name}
+								value={fields.name}
 							/>
 						</div>
 
@@ -371,15 +268,15 @@ function WorkspaceProfileForm({
 									dir="ltr"
 									disabled={!canManageSettings || isSubmitting}
 									id={orgSlugId}
-									onChange={(e) => onSlugChange(e.target.value)}
+									onChange={(e) => onFieldChange("slug", e.target.value)}
 									placeholder={t("fields.slug.placeholder")}
 									required
-									value={slug}
+									value={fields.slug}
 								/>
 							</div>
 							<p className="text-muted-foreground font-mono text-[11px]">
 								{t.rich("fields.slug.identifier", {
-									slug: slug || t("fields.slug.fallback"),
+									slug: fields.slug || t("fields.slug.fallback"),
 									value: (chunks) => (
 										<bdi className="text-foreground" dir="ltr">
 											{chunks}
@@ -401,10 +298,10 @@ function WorkspaceProfileForm({
 								dir="ltr"
 								disabled={!canManageSettings || isSubmitting}
 								id={orgEmailId}
-								onChange={(e) => onEmailChange(e.target.value)}
+								onChange={(e) => onFieldChange("email", e.target.value)}
 								placeholder={t("fields.email.placeholder")}
 								type="email"
-								value={email}
+								value={fields.email}
 							/>
 						</div>
 
@@ -420,10 +317,10 @@ function WorkspaceProfileForm({
 								dir="ltr"
 								disabled={!canManageSettings || isSubmitting}
 								id={orgWebsiteId}
-								onChange={(e) => onWebsiteChange(e.target.value)}
+								onChange={(e) => onFieldChange("website", e.target.value)}
 								placeholder={t("fields.website.placeholder")}
 								type="url"
-								value={website}
+								value={fields.website}
 							/>
 						</div>
 					</div>
@@ -453,33 +350,54 @@ function WorkspaceProfileForm({
 	);
 }
 
-function useWorkspaceLogoActions({
+function WorkspaceAccessBadge({
+	canManageSettings,
+}: {
+	canManageSettings: boolean;
+}) {
+	const t = useTranslations("WorkspaceSettings.general.badges");
+	return canManageSettings ? (
+		<Badge
+			className="gap-1 border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+			variant="outline"
+		>
+			<CheckCircle2 aria-hidden="true" className="size-3" />{" "}
+			{t("liveWorkspace")}
+		</Badge>
+	) : (
+		<Badge
+			className="gap-1 border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+			variant="outline"
+		>
+			<Lock aria-hidden="true" className="size-3" /> {t("readOnly")}
+		</Badge>
+	);
+}
+
+function useLogoManager({
 	activeOrgId,
-	fileInputRef,
-	isUploadingLogo,
 	logoUrl,
-	setIsUploadingLogo,
 	setLogoUrl,
-	t,
 	updateOrganization,
 }: {
 	activeOrgId: string | undefined;
-	fileInputRef: React.RefObject<HTMLInputElement | null>;
-	isUploadingLogo: boolean;
 	logoUrl: string | null;
-	setIsUploadingLogo: React.Dispatch<React.SetStateAction<boolean>>;
-	setLogoUrl: (value: string | null, organizationId: string) => void;
-	t: ReturnType<typeof useTranslations<"WorkspaceSettings.general">>;
-	updateOrganization: ReturnType<
-		typeof useOrganizationMutations
-	>["updateOrganization"];
+	setLogoUrl: React.Dispatch<React.SetStateAction<string | null>>;
+	updateOrganization: ReturnType<typeof useUpdateOrgMutation>["mutateAsync"];
 }) {
+	const t = useTranslations("WorkspaceSettings.general");
 	const tUploadToasts = useTranslations(
 		"WorkspaceSettings.hookToasts.storageUpload"
 	);
-	const saveLogo = async (url: string, organizationId: string) => {
-		await updateOrganization({ logo: url, organizationId });
-		setLogoUrl(url, organizationId);
+	const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+	const fileInputRef = useRef<HTMLInputElement>(null);
+
+	const saveLogo = async (url: string) => {
+		if (!activeOrgId) {
+			return;
+		}
+		await updateOrganization({ logo: url, organizationId: activeOrgId });
+		setLogoUrl(url);
 		toast.success(t("toasts.logoUpdated"));
 	};
 
@@ -511,8 +429,7 @@ function useWorkspaceLogoActions({
 				},
 				activeOrgId
 			);
-
-			await saveLogo(newLogo, activeOrgId);
+			await saveLogo(newLogo);
 		} catch (error) {
 			toast.error(
 				error instanceof Error ? error.message : t("toasts.logoUploadFailed")
@@ -531,43 +448,169 @@ function useWorkspaceLogoActions({
 		}
 		const previousLogo = logoUrl;
 		try {
-			setLogoUrl(null, activeOrgId);
-			await updateOrganization({
-				logo: null,
-				organizationId: activeOrgId,
-			});
+			setLogoUrl(null);
+			await updateOrganization({ logo: null, organizationId: activeOrgId });
 			toast.success(t("toasts.logoRemoved"));
 		} catch (error) {
-			setLogoUrl(previousLogo, activeOrgId);
+			setLogoUrl(previousLogo);
 			toast.error(
 				error instanceof Error ? error.message : t("toasts.logoRemoveFailed")
 			);
 		}
 	};
-	return { handleLogoUpload, handleRemoveLogo, saveLogo };
+
+	return {
+		fileInputRef,
+		handleLogoUpload,
+		handleRemoveLogo,
+		isUploadingLogo,
+		saveLogo,
+	};
 }
 
-function WorkspaceAccessBadge({
+function GeneralSettingsForm({
+	activeOrg,
+	activeOrgId,
 	canManageSettings,
+	canReadStorage,
+	fullOrg,
 }: {
+	activeOrg: OrgSource | null | undefined;
+	activeOrgId: string | undefined;
 	canManageSettings: boolean;
+	canReadStorage: boolean;
+	fullOrg: OrgSource | null | undefined;
 }) {
-	const t = useTranslations("WorkspaceSettings.general.badges");
-	return canManageSettings ? (
-		<Badge
-			className="gap-1 border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-			variant="outline"
-		>
-			<CheckCircle2 aria-hidden="true" className="size-3" />{" "}
-			{t("liveWorkspace")}
-		</Badge>
-	) : (
-		<Badge
-			className="gap-1 border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-			variant="outline"
-		>
-			<Lock aria-hidden="true" className="size-3" /> {t("readOnly")}
-		</Badge>
+	const t = useTranslations("WorkspaceSettings.general");
+	const { isPending: isSubmitting, mutateAsync: updateOrganization } =
+		useUpdateOrgMutation({ showToasts: false });
+
+	const initial = extractProfileFields(
+		fullOrg?.id === activeOrgId ? fullOrg : activeOrg
+	);
+	const [fields, setFields] = useState<OrgProfileFields>(initial.fields);
+	const [logoUrl, setLogoUrl] = useState<string | null>(initial.logoUrl);
+	const [isDirty, setIsDirty] = useState(false);
+	const hasFullOrgSyncedRef = useRef(fullOrg?.id === activeOrgId);
+
+	useEffect(() => {
+		if (fullOrg && fullOrg.id === activeOrgId) {
+			if (!hasFullOrgSyncedRef.current) {
+				hasFullOrgSyncedRef.current = true;
+				const next = extractProfileFields(fullOrg);
+				if (isDirty) {
+					setFields((prev) => ({
+						...prev,
+						email: prev.email || next.fields.email,
+						website: prev.website || next.fields.website,
+					}));
+				} else {
+					setFields(next.fields);
+					setLogoUrl(next.logoUrl);
+				}
+			} else if (!isDirty) {
+				const next = extractProfileFields(fullOrg);
+				setFields(next.fields);
+				setLogoUrl(next.logoUrl);
+			}
+			return;
+		}
+		if (activeOrg && activeOrg.id === activeOrgId && !isDirty) {
+			setFields((prev) => ({
+				...prev,
+				name: activeOrg.name || "",
+				slug: activeOrg.slug || "",
+			}));
+			setLogoUrl(activeOrg.logo ?? null);
+		}
+	}, [activeOrg, activeOrgId, fullOrg, isDirty]);
+
+	const {
+		fileInputRef,
+		handleLogoUpload,
+		handleRemoveLogo,
+		isUploadingLogo,
+		saveLogo,
+	} = useLogoManager({ activeOrgId, logoUrl, setLogoUrl, updateOrganization });
+
+	const handleFieldChange = <K extends keyof OrgProfileFields>(
+		key: K,
+		value: OrgProfileFields[K]
+	) => {
+		setIsDirty(true);
+		setFields((prev) => ({ ...prev, [key]: value }));
+	};
+
+	const handleSaveProfile = async (e: React.FormEvent) => {
+		e.preventDefault();
+		if (!activeOrgId || isUploadingLogo) {
+			return;
+		}
+
+		const trimmedName = fields.name.trim();
+		if (!trimmedName) {
+			toast.error(t("errors.nameRequired"));
+			return;
+		}
+		const formattedSlug = sanitizeSlug(fields.slug);
+		if (!formattedSlug) {
+			toast.error(t("errors.slugRequired"));
+			return;
+		}
+
+		try {
+			await updateOrganization({
+				logo: logoUrl,
+				metadata: {
+					email: fields.email.trim(),
+					website: fields.website.trim(),
+				},
+				name: trimmedName,
+				organizationId: activeOrgId,
+				slug: formattedSlug,
+			});
+			setIsDirty(false);
+			setFields((prev) => ({ ...prev, slug: formattedSlug }));
+			toast.success(t("toasts.profileUpdated"));
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : t("toasts.profileUpdateFailed")
+			);
+		}
+	};
+
+	return (
+		<>
+			<WorkspaceLogoSection
+				canManageSettings={canManageSettings}
+				fileInputRef={fileInputRef}
+				isSubmitting={isSubmitting}
+				isUploadingLogo={isUploadingLogo}
+				logoUrl={logoUrl}
+				mediaPicker={
+					activeOrgId && canManageSettings && canReadStorage ? (
+						<WorkspaceImagePicker
+							disabled={isSubmitting || isUploadingLogo}
+							key={activeOrgId}
+							onSelect={saveLogo}
+							organizationId={activeOrgId}
+						/>
+					) : null
+				}
+				name={fields.name}
+				onLogoUpload={handleLogoUpload}
+				onRemoveLogo={handleRemoveLogo}
+			/>
+
+			<WorkspaceProfileForm
+				canManageSettings={canManageSettings}
+				fields={fields}
+				isSubmitting={isSubmitting}
+				isUploadingLogo={isUploadingLogo}
+				onFieldChange={handleFieldChange}
+				onSubmit={handleSaveProfile}
+			/>
+		</>
 	);
 }
 
@@ -582,75 +625,6 @@ export default function GeneralSettingsPage() {
 		hasPermission,
 		isLoading,
 	} = useCurrentOrganization();
-	const { updateOrganization, isSubmitting } = useOrganizationMutations({
-		showToasts: false,
-	});
-
-	const orgNameId = useId();
-	const orgSlugId = useId();
-	const orgEmailId = useId();
-	const orgWebsiteId = useId();
-
-	const {
-		email,
-		logoUrl,
-		name,
-		onEmailChange,
-		onNameChange,
-		onSlugChange,
-		onWebsiteChange,
-		resetDirty,
-		setLogoUrl,
-		setSlug,
-		slug,
-		website,
-	} = useOrgProfileForm({ activeOrg, activeOrgId, fullOrg });
-	const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-	const fileInputRef = useRef<HTMLInputElement>(null);
-
-	const handleSaveProfile = async (e: React.FormEvent) => {
-		e.preventDefault();
-		if (!activeOrgId || isUploadingLogo) {
-			return;
-		}
-
-		const validated = validateProfileInput(name, slug, t);
-		if (!validated) {
-			return;
-		}
-
-		try {
-			await updateOrganization({
-				logo: logoUrl,
-				metadata: {
-					email: email.trim(),
-					website: website.trim(),
-				},
-				name: validated.trimmedName,
-				organizationId: activeOrgId,
-				slug: validated.formattedSlug,
-			});
-			resetDirty();
-			setSlug(validated.formattedSlug);
-			toast.success(t("toasts.profileUpdated"));
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : t("toasts.profileUpdateFailed")
-			);
-		}
-	};
-
-	const { handleLogoUpload, handleRemoveLogo, saveLogo } =
-		useWorkspaceLogoActions({
-			activeOrgId,
-			fileInputRef,
-			isUploadingLogo,
-			logoUrl,
-			setIsUploadingLogo,
-			setLogoUrl,
-			t,
-			updateOrganization,
-		});
 
 	if (isLoading && !activeOrg) {
 		return <ContentLoader label={tCommon("loading")} />;
@@ -664,46 +638,13 @@ export default function GeneralSettingsPage() {
 				<WorkspaceAccessBadge canManageSettings={canManageSettings} />
 			}
 		>
-			<WorkspaceLogoSection
+			<GeneralSettingsForm
+				activeOrg={activeOrg}
+				activeOrgId={activeOrgId}
 				canManageSettings={canManageSettings}
-				fileInputRef={fileInputRef}
-				isSubmitting={isSubmitting}
-				isUploadingLogo={isUploadingLogo}
-				logoUrl={logoUrl}
-				mediaPicker={
-					activeOrgId && canManageSettings && hasPermission("storage:read") ? (
-						<WorkspaceImagePicker
-							disabled={isSubmitting || isUploadingLogo}
-							key={activeOrgId}
-							onSelect={(url) => saveLogo(url, activeOrgId)}
-							organizationId={activeOrgId}
-						/>
-					) : null
-				}
-				name={name}
-				onLogoUpload={handleLogoUpload}
-				onRemoveLogo={handleRemoveLogo}
-			/>
-
-			<WorkspaceProfileForm
-				canManageSettings={canManageSettings}
-				email={email}
-				handleSaveProfile={handleSaveProfile}
-				isSubmitting={isSubmitting}
-				isUploadingLogo={isUploadingLogo}
-				name={name}
-				onEmailChange={onEmailChange}
-				onNameChange={onNameChange}
-				onSlugChange={onSlugChange}
-				onWebsiteChange={onWebsiteChange}
-				orgEmailId={orgEmailId}
-				orgNameId={orgNameId}
-				orgSlugId={orgSlugId}
-				orgWebsiteId={orgWebsiteId}
-				slug={slug}
-				t={t}
-				tCommon={tCommon}
-				website={website}
+				canReadStorage={hasPermission("storage:read")}
+				fullOrg={fullOrg}
+				key={activeOrgId ?? "none"}
 			/>
 		</SettingsPage>
 	);

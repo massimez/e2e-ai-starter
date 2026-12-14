@@ -51,53 +51,22 @@ const BillingPackDialog = dynamic(
 
 const PAGE_LIMIT = 25;
 
-function BillingOrdersSection({
-	orders,
-	ordersQuery,
-	setPage,
-	setShortfallFilter,
-	setStatusFilter,
-	shortfallFilter,
-	shortfallFilterId,
-	statusFilter,
-	statusFilterId,
-}: {
-	orders: NonNullable<
-		ReturnType<typeof useAdminBillingOrders>["data"]
-	>["items"];
-	ordersQuery: ReturnType<typeof useAdminBillingOrders>;
-	setPage: React.Dispatch<React.SetStateAction<number>>;
-	setShortfallFilter: React.Dispatch<
-		React.SetStateAction<NonNullable<"all" | "true" | "false" | undefined>>
-	>;
-	setStatusFilter: React.Dispatch<
-		React.SetStateAction<
-			NonNullable<
-				| "all"
-				| "pending"
-				| "paid"
-				| "canceled"
-				| "refunded"
-				| "partially_refunded"
-				| "disputed"
-				| undefined
-			>
-		>
-	>;
-	shortfallFilter: NonNullable<"all" | "true" | "false" | undefined>;
-	shortfallFilterId: string;
-	statusFilter: NonNullable<
-		| "all"
-		| "pending"
-		| "paid"
-		| "canceled"
-		| "refunded"
-		| "partially_refunded"
-		| "disputed"
-		| undefined
-	>;
-	statusFilterId: string;
-}) {
+function BillingOrdersSection() {
+	const statusFilterId = useId();
+	const shortfallFilterId = useId();
+	const [page, setPage] = useState(1);
+	const [statusFilter, setStatusFilter] =
+		useState<NonNullable<AdminBillingOrderQueryFilters["status"]>>("all");
+	const [shortfallFilter, setShortfallFilter] =
+		useState<NonNullable<AdminBillingOrderQueryFilters["hasShortfall"]>>("all");
+
+	const ordersQuery = useAdminBillingOrders({
+		hasShortfall: shortfallFilter,
+		limit: PAGE_LIMIT,
+		page,
+		status: statusFilter,
+	});
+	const orders = ordersQuery.data?.items ?? [];
 	return (
 		<SettingsSection>
 			<SettingsSectionHeader
@@ -267,165 +236,12 @@ function BillingOrdersSection({
 	);
 }
 
-function CreditPacksSection({
-	handleToggleActive,
-	packs,
-	packsQuery,
-	setDialogOpen,
-	setEditingPack,
-	updatePack,
-}: {
-	handleToggleActive: (pack: AdminBillingPack) => Promise<void>;
-	packs: AdminBillingPack[];
-	packsQuery: ReturnType<typeof useAdminBillingPacks>;
-	setDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
-	setEditingPack: (value: AdminBillingPack | null) => void;
-	updatePack: Pick<ReturnType<typeof useUpdateAdminBillingPack>, "isPending">;
-}) {
-	return (
-		<SettingsSection>
-			<SettingsSectionHeader
-				action={
-					<Button
-						onClick={() => {
-							setEditingPack(null);
-							setDialogOpen(true);
-						}}
-						size="sm"
-						type="button"
-					>
-						<Plus aria-hidden="true" className="mr-1.5 size-3.5" />
-						New Pack
-					</Button>
-				}
-				description="Active packs appear on each workspace's Billing page."
-				title="Credit Packs"
-			/>
-			<AdminTableFrame
-				emptyMessage="No credit packs configured yet."
-				error={packsQuery.error}
-				errorFallback="Failed to load credit packs."
-				isEmpty={packs.length === 0}
-				isError={packsQuery.isError}
-				isPending={packsQuery.isPending}
-				itemLabel="packs"
-				onRetry={() => void packsQuery.refetch()}
-			>
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Pack</TableHead>
-							<TableHead>Credits</TableHead>
-							<TableHead>Prices</TableHead>
-							<TableHead>Status</TableHead>
-							<TableHead className="text-right">Actions</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{packs.map((pack) => (
-							<TableRow key={pack.id}>
-								<TableCell>
-									<div className="font-medium">{pack.name}</div>
-									<div className="text-muted-foreground font-mono text-xs">
-										{pack.slug}
-									</div>
-								</TableCell>
-								<TableCell className="tabular-nums">
-									{pack.credits.toLocaleString()}
-								</TableCell>
-								<TableCell>
-									<div className="flex flex-wrap gap-1.5">
-										{pack.prices.map((price) => {
-											const providerKeys = Object.keys(price.providerPriceIds);
-											return (
-												<Badge
-													className="tabular-nums"
-													key={price.id}
-													variant="secondary"
-												>
-													{formatCurrencyMinor(
-														price.amountMinor,
-														price.currency
-													)}
-													{providerKeys.length > 0
-														? ` · ${providerKeys.join(", ")}`
-														: ""}
-												</Badge>
-											);
-										})}
-									</div>
-								</TableCell>
-								<TableCell>
-									<Badge
-										appearance="outline"
-										size="sm"
-										variant={pack.active ? "success" : "outline"}
-									>
-										{pack.active ? "Active" : "Inactive"}
-									</Badge>
-								</TableCell>
-								<TableCell className="text-right">
-									<div className="flex justify-end gap-1.5">
-										<Button
-											aria-label={
-												pack.active
-													? `Deactivate ${pack.name}`
-													: `Activate ${pack.name}`
-											}
-											disabled={updatePack.isPending}
-											onClick={() => void handleToggleActive(pack)}
-											size="sm"
-											type="button"
-											variant="ghost"
-										>
-											{pack.active ? "Deactivate" : "Activate"}
-										</Button>
-										<Button
-											aria-label={`Edit ${pack.name}`}
-											onClick={() => {
-												setEditingPack(pack);
-												setDialogOpen(true);
-											}}
-											size="sm"
-											type="button"
-											variant="outline"
-										>
-											<Pencil aria-hidden="true" className="mr-1.5 size-3" />
-											Edit
-										</Button>
-									</div>
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</AdminTableFrame>
-		</SettingsSection>
-	);
-}
-
-export default function AdminBillingPage() {
-	const statusFilterId = useId();
-	const shortfallFilterId = useId();
+function CreditPacksSection() {
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [editingPack, setEditingPack] = useState<AdminBillingPack | null>(null);
-	const [page, setPage] = useState(1);
-	const [statusFilter, setStatusFilter] =
-		useState<NonNullable<AdminBillingOrderQueryFilters["status"]>>("all");
-	const [shortfallFilter, setShortfallFilter] =
-		useState<NonNullable<AdminBillingOrderQueryFilters["hasShortfall"]>>("all");
-
 	const packsQuery = useAdminBillingPacks();
 	const updatePack = useUpdateAdminBillingPack();
-	const ordersQuery = useAdminBillingOrders({
-		hasShortfall: shortfallFilter,
-		limit: PAGE_LIMIT,
-		page,
-		status: statusFilter,
-	});
-
 	const packs = packsQuery.data ?? [];
-	const orders = ordersQuery.data?.items ?? [];
 
 	const handleToggleActive = async (pack: AdminBillingPack) => {
 		await runAdminAction(
@@ -440,31 +256,127 @@ export default function AdminBillingPage() {
 	};
 
 	return (
-		<SettingsPage
-			description="Manage self-serve credit packs and monitor cross-tenant billing orders, refunds, and clawback shortfalls."
-			title="Billing"
-		>
-			<CreditPacksSection
-				handleToggleActive={handleToggleActive}
-				packs={packs}
-				packsQuery={packsQuery}
-				setDialogOpen={setDialogOpen}
-				setEditingPack={setEditingPack}
-				updatePack={updatePack}
-			/>
-
-			<BillingOrdersSection
-				orders={orders}
-				ordersQuery={ordersQuery}
-				setPage={setPage}
-				setShortfallFilter={setShortfallFilter}
-				setStatusFilter={setStatusFilter}
-				shortfallFilter={shortfallFilter}
-				shortfallFilterId={shortfallFilterId}
-				statusFilter={statusFilter}
-				statusFilterId={statusFilterId}
-			/>
-
+		<>
+			<SettingsSection>
+				<SettingsSectionHeader
+					action={
+						<Button
+							onClick={() => {
+								setEditingPack(null);
+								setDialogOpen(true);
+							}}
+							size="sm"
+							type="button"
+						>
+							<Plus aria-hidden="true" className="mr-1.5 size-3.5" />
+							New Pack
+						</Button>
+					}
+					description="Active packs appear on each workspace's Billing page."
+					title="Credit Packs"
+				/>
+				<AdminTableFrame
+					emptyMessage="No credit packs configured yet."
+					error={packsQuery.error}
+					errorFallback="Failed to load credit packs."
+					isEmpty={packs.length === 0}
+					isError={packsQuery.isError}
+					isPending={packsQuery.isPending}
+					itemLabel="packs"
+					onRetry={() => void packsQuery.refetch()}
+				>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Pack</TableHead>
+								<TableHead>Credits</TableHead>
+								<TableHead>Prices</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead className="text-right">Actions</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{packs.map((pack) => (
+								<TableRow key={pack.id}>
+									<TableCell>
+										<div className="font-medium">{pack.name}</div>
+										<div className="text-muted-foreground font-mono text-xs">
+											{pack.slug}
+										</div>
+									</TableCell>
+									<TableCell className="tabular-nums">
+										{pack.credits.toLocaleString()}
+									</TableCell>
+									<TableCell>
+										<div className="flex flex-wrap gap-1.5">
+											{pack.prices.map((price) => {
+												const providerKeys = Object.keys(
+													price.providerPriceIds
+												);
+												return (
+													<Badge
+														className="tabular-nums"
+														key={price.id}
+														variant="secondary"
+													>
+														{formatCurrencyMinor(
+															price.amountMinor,
+															price.currency
+														)}
+														{providerKeys.length > 0
+															? ` · ${providerKeys.join(", ")}`
+															: ""}
+													</Badge>
+												);
+											})}
+										</div>
+									</TableCell>
+									<TableCell>
+										<Badge
+											appearance="outline"
+											size="sm"
+											variant={pack.active ? "success" : "outline"}
+										>
+											{pack.active ? "Active" : "Inactive"}
+										</Badge>
+									</TableCell>
+									<TableCell className="text-right">
+										<div className="flex justify-end gap-1.5">
+											<Button
+												aria-label={
+													pack.active
+														? `Deactivate ${pack.name}`
+														: `Activate ${pack.name}`
+												}
+												disabled={updatePack.isPending}
+												onClick={() => void handleToggleActive(pack)}
+												size="sm"
+												type="button"
+												variant="ghost"
+											>
+												{pack.active ? "Deactivate" : "Activate"}
+											</Button>
+											<Button
+												aria-label={`Edit ${pack.name}`}
+												onClick={() => {
+													setEditingPack(pack);
+													setDialogOpen(true);
+												}}
+												size="sm"
+												type="button"
+												variant="outline"
+											>
+												<Pencil aria-hidden="true" className="mr-1.5 size-3" />
+												Edit
+											</Button>
+										</div>
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</AdminTableFrame>
+			</SettingsSection>
 			{dialogOpen ? (
 				<BillingPackDialog
 					onOpenChange={setDialogOpen}
@@ -472,6 +384,18 @@ export default function AdminBillingPage() {
 					pack={editingPack}
 				/>
 			) : null}
+		</>
+	);
+}
+
+export default function AdminBillingPage() {
+	return (
+		<SettingsPage
+			description="Manage self-serve credit packs and monitor cross-tenant billing orders, refunds, and clawback shortfalls."
+			title="Billing"
+		>
+			<CreditPacksSection />
+			<BillingOrdersSection />
 		</SettingsPage>
 	);
 }

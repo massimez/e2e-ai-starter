@@ -6,7 +6,7 @@ import {
 	client,
 	type InferResponseType,
 	orgHeadersInit,
-	parseApiResponse,
+	parseApiData,
 } from "@workspace/web-core/api-client";
 import { organizationKeys } from "./organization-role-hooks";
 
@@ -14,16 +14,8 @@ export type BillingCatalogResponse = InferResponseType<
 	typeof client.api.billing.catalog.$get,
 	200
 >["data"];
-type BillingOrdersPageResponse = InferResponseType<
-	typeof client.api.billing.orders.$get,
-	200
->["data"];
 export type BillingOrderDetailResponse = InferResponseType<
 	(typeof client.api.billing.orders)[":orderId"]["$get"],
-	200
->["data"];
-type BillingCheckoutResponse = InferResponseType<
-	typeof client.api.billing.checkout.$post,
 	200
 >["data"];
 
@@ -118,10 +110,10 @@ export function useBillingCatalog(
 	organizationId: string | undefined,
 	enabled = true
 ) {
-	return useQuery<BillingCatalogResponse>({
+	return useQuery({
 		enabled: Boolean(organizationId && enabled),
 		queryFn: async () =>
-			parseApiResponse<BillingCatalogResponse>(
+			parseApiData(
 				await client.api.billing.catalog.$get(
 					undefined,
 					orgHeadersInit(organizationId)
@@ -137,14 +129,14 @@ export function useBillingOrders(
 	page: number,
 	enabled = true
 ) {
-	return useQuery<BillingOrdersPageResponse>({
+	return useQuery({
 		enabled: Boolean(organizationId && enabled),
 		placeholderData: (previous, previousQuery) =>
 			previousQuery?.queryKey[2] === (organizationId ?? "none")
 				? previous
 				: undefined,
 		queryFn: async () =>
-			parseApiResponse<BillingOrdersPageResponse>(
+			parseApiData(
 				await client.api.billing.orders.$get(
 					{ query: { limit: "20", page: String(page) } },
 					orgHeadersInit(organizationId)
@@ -167,13 +159,13 @@ export function useBillingOrder(
 			  }) => number | false);
 	} = {}
 ) {
-	return useQuery<BillingOrderDetailResponse>({
+	return useQuery({
 		enabled: Boolean(organizationId && orderId && (options.enabled ?? true)),
 		queryFn: async () => {
 			if (!orderId) {
 				throw new Error("Order ID is required");
 			}
-			return parseApiResponse<BillingOrderDetailResponse>(
+			return parseApiData(
 				await client.api.billing.orders[":orderId"].$get(
 					{ param: { orderId } },
 					orgHeadersInit(organizationId)
@@ -195,7 +187,7 @@ export function useCreateBillingCheckout(organizationId: string | undefined) {
 			provider?: string;
 		}) => {
 			const targetOrgId = organizationId;
-			const result = await parseApiResponse<BillingCheckoutResponse>(
+			const result = await parseApiData(
 				await client.api.billing.checkout.$post(
 					{
 						json: {
@@ -227,7 +219,7 @@ export function useSyncBillingOrder(organizationId: string | undefined) {
 	return useMutation({
 		mutationFn: async (orderId: string) => {
 			const targetOrgId = organizationId;
-			const order = await parseApiResponse<BillingOrderDetailResponse>(
+			const order = await parseApiData(
 				await client.api.billing.orders[":orderId"].sync.$post(
 					{ param: { orderId } },
 					orgHeadersInit(targetOrgId)
@@ -263,13 +255,13 @@ export function useMockBillingOrderAction(organizationId: string | undefined) {
 			const headers = orgHeadersInit(targetOrgId);
 			const result =
 				params.action === "pay"
-					? await parseApiResponse(
+					? await parseApiData(
 							await client.api.billing.mock.orders[":orderId"].pay.$post(
 								{ param: { orderId: params.orderId } },
 								headers
 							)
 						)
-					: await parseApiResponse(
+					: await parseApiData(
 							await client.api.billing.mock.orders[":orderId"].cancel.$post(
 								{ param: { orderId: params.orderId } },
 								headers
