@@ -14,18 +14,16 @@ import {
 	isPgErrorCode,
 	NotFoundError,
 } from "../../lib/errors";
+import type { PlatformSettings } from "../admin/settings/schema";
+import { getPlatformSettingsWithFallback } from "../admin/settings/service";
 import { notificationService } from "../notification/service";
 import type { UpdateWalletLimitsInput } from "./schema";
-import {
-	getAiUsageSummary,
-	getMonthlyAiSpent,
-	MS_PER_DAY,
-	recordAiUsage,
-} from "./usage";
+import { getAiUsageSummary, getMonthlyAiSpent, recordAiUsage } from "./usage";
 
 export type { RecordAiUsageInput } from "./usage";
 
 export const WORKSPACE_BRIEF_CREDIT_COST = 3;
+const MS_PER_HOUR = 60 * 60 * 1000;
 
 type WalletEntryInput = Pick<
 	typeof walletEntry.$inferInsert,
@@ -80,12 +78,12 @@ function monthlySpendLimitReached() {
 function notifyLowBalanceIfNeeded(
 	organizationId: string,
 	balance: number,
-	lowBalanceThreshold: number | null
+	lowBalanceThreshold: number | null,
+	cooldownHours: number
 ): void {
 	if (lowBalanceThreshold === null || balance > lowBalanceThreshold) {
 		return;
 	}
-	const utcDateKey = new Date().toISOString().slice(0, 10);
 	const unit = balance === 1 ? "credit" : "credits";
 	void notificationService
 		.sendToOrganizationAdmins(
@@ -99,8 +97,8 @@ function notifyLowBalanceIfNeeded(
 				type: "low_balance",
 			},
 			{
-				dedupeKey: `low-balance:${organizationId}:${utcDateKey}`,
-				dedupeTtlMs: MS_PER_DAY,
+				dedupeKey: `low-balance:${organizationId}`,
+				dedupeTtlMs: cooldownHours * MS_PER_HOUR,
 			}
 		)
 		.catch((error) => {
@@ -142,7 +140,8 @@ async function lockWalletForUpdate(
 async function applyEntryInTx(
 	tx: WalletTransaction,
 	wallet: typeof workspaceWallet.$inferSelect,
-	input: WalletEntryInput
+	input: WalletEntryInput,
+	defaultMonthlySpendLimit: number | null = null
 ) {
 	const entryId = crypto.randomUUID();
 	const [inserted] = await tx
@@ -186,10 +185,12 @@ async function applyEntryInTx(
 		};
 	}
 
-	if (input.kind === "workspace_brief" && wallet.monthlySpendLimit !== null) {
+	const effectiveMonthlyLimit =
+		wallet.monthlySpendLimit ?? defaultMonthlySpendLimit;
+	if (input.kind === "workspace_brief" && effectiveMonthlyLimit !== null) {
 		// `getMonthlyAiSpent` runs inside `tx` after inserting the new row, so it already includes `input.delta`.
 		const monthlySpent = await getMonthlyAiSpent(tx, input.organizationId);
-		if (monthlySpent > wallet.monthlySpendLimit) {
+		if (monthlySpent > effectiveMonthlyLimit) {
 			throw monthlySpendLimitReached();
 		}
 	}
@@ -216,7 +217,11 @@ async function applyEntryInTx(
 	};
 }
 
-async function postEntryInTx(tx: WalletTransaction, input: WalletEntryInput) {
+async function postEntryInTx(
+	tx: WalletTransaction,
+	input: WalletEntryInput,
+	defaultMonthlySpendLimit: number | null = null
+) {
 	const createIfMissing = input.kind === "grant" || input.kind === "purchase";
 	const wallet = await lockWalletForUpdate(
 		tx,
@@ -228,7 +233,7 @@ async function postEntryInTx(tx: WalletTransaction, input: WalletEntryInput) {
 			? insufficientCredits()
 			: new NotFoundError("Workspace wallet");
 	}
-	return await applyEntryInTx(tx, wallet, input);
+	return await applyEntryInTx(tx, wallet, input, defaultMonthlySpendLimit);
 }
 
 export async function creditPurchaseInTx(
@@ -413,6 +418,7 @@ async function findChargesByRequestId(
 }
 
 async function getWallet(database: Database, organizationId: string) {
+	const settings = await getPlatformSettingsWithFallback(database);
 	// One snapshot keeps the balance and recent entries consistent during writes.
 	return await database.transaction(
 		async (tx) => {
@@ -453,7 +459,7 @@ async function getWallet(database: Database, organizationId: string) {
 					monthlySpendLimit: wallet.monthlySpendLimit ?? null,
 					monthlySpent,
 				},
-				prices: { workspace_brief: WORKSPACE_BRIEF_CREDIT_COST },
+				prices: { workspace_brief: settings.workspaceBriefCreditCost },
 			};
 		},
 		{ accessMode: "read only", isolationLevel: "repeatable read" }
@@ -498,17 +504,24 @@ async function chargeWorkspaceBrief(
 		actorId: string;
 		operationId: string;
 		organizationId: string;
-	}
+	},
+	settingsOverride?: PlatformSettings
 ) {
+	const settings =
+		settingsOverride ?? (await getPlatformSettingsWithFallback(database));
 	const entry = await database.transaction((tx) =>
-		postEntryInTx(tx, {
-			actorId: params.actorId,
-			delta: -WORKSPACE_BRIEF_CREDIT_COST,
-			kind: "workspace_brief",
-			operationKey: SPEND_OPERATION_PREFIX + params.operationId,
-			organizationId: params.organizationId,
-			requestId: params.operationId,
-		})
+		postEntryInTx(
+			tx,
+			{
+				actorId: params.actorId,
+				delta: -settings.workspaceBriefCreditCost,
+				kind: "workspace_brief",
+				operationKey: SPEND_OPERATION_PREFIX + params.operationId,
+				organizationId: params.organizationId,
+				requestId: params.operationId,
+			},
+			settings.defaultMonthlySpendLimit
+		)
 	);
 	if (!entry.applied) {
 		throw new ConflictError("This AI request was already charged or reversed", {
@@ -518,7 +531,8 @@ async function chargeWorkspaceBrief(
 	notifyLowBalanceIfNeeded(
 		params.organizationId,
 		entry.balance,
-		entry.lowBalanceThreshold
+		entry.lowBalanceThreshold ?? settings.defaultLowBalanceThreshold,
+		settings.lowBalanceCooldownHours
 	);
 	return entry.entryId;
 }
@@ -528,19 +542,25 @@ async function assertWithinAiBudget(
 	organizationId: string,
 	plannedCredits = 0
 ): Promise<void> {
-	const [wallet] = await database
-		.select({ monthlySpendLimit: workspaceWallet.monthlySpendLimit })
-		.from(workspaceWallet)
-		.where(eq(workspaceWallet.organizationId, organizationId))
-		.limit(1);
-	if (!wallet || wallet.monthlySpendLimit === null) {
+	const [wallet, settings] = await Promise.all([
+		database
+			.select({ monthlySpendLimit: workspaceWallet.monthlySpendLimit })
+			.from(workspaceWallet)
+			.where(eq(workspaceWallet.organizationId, organizationId))
+			.limit(1)
+			.then((rows) => rows[0]),
+		getPlatformSettingsWithFallback(database),
+	]);
+	const effectiveLimit =
+		wallet?.monthlySpendLimit ?? settings.defaultMonthlySpendLimit;
+	if (effectiveLimit === null) {
 		return;
 	}
 	const monthlySpent = await getMonthlyAiSpent(database, organizationId);
 	const exceeds =
 		plannedCredits > 0
-			? monthlySpent + plannedCredits > wallet.monthlySpendLimit
-			: monthlySpent >= wallet.monthlySpendLimit;
+			? monthlySpent + plannedCredits > effectiveLimit
+			: monthlySpent >= effectiveLimit;
 	if (exceeds) {
 		throw monthlySpendLimitReached();
 	}
@@ -640,6 +660,9 @@ export function createWalletService(database: Database = db) {
 		getAiChargeStatus: getAiChargeStatus.bind(null, database),
 		getAiUsageSummary: getAiUsageSummary.bind(null, database),
 		getWallet: getWallet.bind(null, database),
+		getWorkspaceBriefCost: async () =>
+			(await getPlatformSettingsWithFallback(database))
+				.workspaceBriefCreditCost,
 		grantCredits: grantCredits.bind(null, database),
 		recordAiUsage: recordAiUsage.bind(null, database),
 		reverseCharge: reverseCharge.bind(null, database),

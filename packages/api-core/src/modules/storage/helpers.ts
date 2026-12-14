@@ -43,11 +43,14 @@ export function resolveFilePresentation(
 
 export function assertQuotaFits(params: {
 	additionalBytes: number;
+	defaultStorageLimitBytes?: number;
 	limit: StorageLimitRow | null;
 	pendingReservedBytes: number;
 }) {
 	const storageLimit =
-		params.limit?.storageLimit ?? STORAGE_CONFIG.BYTES_PER_GB;
+		params.limit?.storageLimit ??
+		params.defaultStorageLimitBytes ??
+		STORAGE_CONFIG.BYTES_PER_GB;
 	const currentUsage = params.limit?.currentUsage ?? 0;
 
 	if (

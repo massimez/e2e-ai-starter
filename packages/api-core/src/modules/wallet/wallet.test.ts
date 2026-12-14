@@ -7,7 +7,6 @@ import { aiUsageQuerySchema, updateWalletLimitsSchema } from "./schema";
 import { createWalletService } from "./service";
 
 const databaseUrl = process.env.WALLET_TEST_DATABASE_URL;
-const LOW_BALANCE_DEDUPE_KEY_PATTERN = /^low-balance:org_1:\d{4}-\d{2}-\d{2}$/u;
 
 describe.skipIf(!databaseUrl)("wallet ledger PostgreSQL integration", () => {
 	async function withTestOrganizations<T>(
@@ -318,7 +317,7 @@ describe("wallet spend limits, low-balance alerts, and usage tracking", () => {
 			data: { balance: 5, lowBalanceThreshold: 5 },
 			type: "low_balance",
 		});
-		expect(options?.dedupeKey).toMatch(LOW_BALANCE_DEDUPE_KEY_PATTERN);
+		expect(options?.dedupeKey).toBe("low-balance:org_1");
 		expect(options?.dedupeTtlMs).toBe(86_400_000);
 	});
 

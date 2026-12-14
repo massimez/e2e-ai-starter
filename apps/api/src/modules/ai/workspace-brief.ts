@@ -24,7 +24,7 @@ export type WorkspaceBriefWallet = Pick<
 	WalletService,
 	"chargeWorkspaceBrief" | "reverseCharge"
 > &
-	Partial<Pick<WalletService, "recordAiUsage">>;
+	Partial<Pick<WalletService, "getWorkspaceBriefCost" | "recordAiUsage">>;
 
 export interface RunWorkspaceBriefParams extends TenantAiRequest {
 	input: WorkspaceBriefRequest;
@@ -72,9 +72,12 @@ export async function runWorkspaceBrief(
 		}
 		const parsed = workspaceBriefResponseSchema.parse(result.result);
 		if (wallet.recordAiUsage) {
+			const creditsCharged = wallet.getWorkspaceBriefCost
+				? await wallet.getWorkspaceBriefCost()
+				: WORKSPACE_BRIEF_CREDIT_COST;
 			void wallet
 				.recordAiUsage({
-					creditsCharged: WORKSPACE_BRIEF_CREDIT_COST,
+					creditsCharged,
 					model: selectedModel,
 					operation: "workspace_brief",
 					organizationId: params.organizationId,

@@ -11,6 +11,7 @@ import {
 	isAllowedContentType,
 	isValidFileSize,
 } from "../../lib/storage";
+import { getPlatformSettingsWithFallback } from "../admin/settings/service";
 import { assertQuotaFits, getPrivateFileProxyUrl } from "./helpers";
 import type { StorageRepository } from "./repository";
 import {
@@ -89,9 +90,13 @@ export async function presignUpload(
 	await validatePresignInput(repository, organizationId, input);
 
 	const now = new Date();
-	const preflightQuota = await repository.getQuotaSnapshot(organizationId, now);
+	const [preflightQuota, settings] = await Promise.all([
+		repository.getQuotaSnapshot(organizationId, now),
+		getPlatformSettingsWithFallback(),
+	]);
 	assertQuotaFits({
 		additionalBytes: input.size,
+		defaultStorageLimitBytes: settings.defaultStorageLimitBytes,
 		limit: preflightQuota.limit,
 		pendingReservedBytes: preflightQuota.pendingReservedBytes,
 	});

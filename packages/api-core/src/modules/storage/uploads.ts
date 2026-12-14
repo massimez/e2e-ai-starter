@@ -12,6 +12,7 @@ import {
 	scheduleUploadExtractionHook,
 } from "../../lib/hooks";
 import { formatBytes } from "../../lib/storage";
+import { getPlatformSettingsWithFallback } from "../admin/settings/service";
 import {
 	escapeIlikePattern,
 	getPrivateFileProxyUrl,
@@ -99,9 +100,13 @@ async function getStorageUsage(
 	repository: StorageRepository,
 	organizationId: string
 ) {
-	const record = await repository.getStorageLimit(organizationId);
+	const [record, settings] = await Promise.all([
+		repository.getStorageLimit(organizationId),
+		getPlatformSettingsWithFallback(),
+	]);
 	const currentUsage = record?.currentUsage ?? 0;
-	const storageLimit = record?.storageLimit ?? STORAGE_CONFIG.BYTES_PER_GB;
+	const storageLimit =
+		record?.storageLimit ?? settings.defaultStorageLimitBytes;
 	const availableSpace = Math.max(0, storageLimit - currentUsage);
 	const usagePercent =
 		storageLimit > 0

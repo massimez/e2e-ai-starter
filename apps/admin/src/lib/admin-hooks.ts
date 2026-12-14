@@ -45,6 +45,10 @@ export type AdminSystemStatusResponse = InferResponseType<
 	typeof client.api.admin.system.$get,
 	200
 >["data"];
+export type AdminPlatformSettingsResponse = InferResponseType<
+	typeof client.api.admin.settings.$get,
+	200
+>["data"];
 
 export type AuditScopeFilter = "all" | "global" | "organization";
 
@@ -106,6 +110,7 @@ const adminKeys = {
 		["admin", "organizations", "list", filters] as const,
 	organizationsAll: ["admin", "organizations"] as const,
 	overview: ["admin", "overview"] as const,
+	settings: ["admin", "settings"] as const,
 	system: ["admin", "system"] as const,
 	userDetail: (userId: string) => ["admin", "users", "detail", userId] as const,
 	users: (filters: AdminUserQueryFilters) =>
@@ -176,6 +181,35 @@ function useAdminMutation<TVariables, TData>(
 function invalidateKey(queryKey: QueryKey) {
 	return (queryClient: QueryClient) =>
 		queryClient.invalidateQueries({ queryKey });
+}
+
+export function useAdminPlatformSettings() {
+	return useQuery({
+		queryFn: async ({ signal }) =>
+			parseApiData(
+				await client.api.admin.settings.$get(undefined, { init: { signal } })
+			),
+		queryKey: adminKeys.settings,
+		staleTime: 15_000,
+	});
+}
+
+export function useUpdateAdminPlatformSettings() {
+	return useAdminMutation(
+		async (input: {
+			defaultLowBalanceThreshold?: number | null;
+			defaultMonthlySpendLimit?: number | null;
+			defaultStorageLimitBytes?: number;
+			lowBalanceCooldownHours?: number;
+			workspaceBriefCreditCost?: number;
+		}) =>
+			parseApiData(
+				await client.api.admin.settings.$patch({
+					json: input,
+				})
+			),
+		invalidateKey(adminKeys.settings)
+	);
 }
 
 export function useAdminOverview() {

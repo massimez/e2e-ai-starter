@@ -7,6 +7,7 @@ import {
 import { AppError, NotFoundError, ValidationError } from "../../lib/errors";
 import { scheduleUploadExtractionHook } from "../../lib/hooks";
 import { formatBytes, isAllowedContentType } from "../../lib/storage";
+import { getPlatformSettingsWithFallback } from "../admin/settings/service";
 import { getPrivateFileProxyUrl } from "./helpers";
 import type { StorageRepository, UploadRow } from "./repository";
 import { headS3Object, isS3NotFoundError } from "./s3";
@@ -159,10 +160,13 @@ export async function commitUploads(
 			);
 		}
 
-		const lockedLimit = await tx.ensureAndLockStorageLimit(organizationId);
+		const [lockedLimit, settings] = await Promise.all([
+			tx.ensureAndLockStorageLimit(organizationId),
+			getPlatformSettingsWithFallback(),
+		]);
 		const currentUsage = lockedLimit?.currentUsage ?? 0;
 		const storageLimit =
-			lockedLimit?.storageLimit ?? STORAGE_CONFIG.BYTES_PER_GB;
+			lockedLimit?.storageLimit ?? settings.defaultStorageLimitBytes;
 
 		if (currentUsage + totalVerifiedBytes > storageLimit) {
 			throw new ValidationError(

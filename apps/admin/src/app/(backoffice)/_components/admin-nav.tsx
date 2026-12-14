@@ -7,6 +7,7 @@ import {
 	CreditCard,
 	LayoutGrid,
 	ScrollText,
+	Settings,
 	Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +20,7 @@ const ADMIN_NAV_ITEMS = [
 	{ href: "/billing", icon: CreditCard, label: "Billing" },
 	{ href: "/audit", icon: ScrollText, label: "Audit Logs" },
 	{ href: "/system", icon: Activity, label: "System" },
+	{ href: "/settings", icon: Settings, label: "Settings" },
 ] as const;
 
 export function AdminNav() {

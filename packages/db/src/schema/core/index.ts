@@ -2,6 +2,7 @@ export * from "./audit";
 export * from "./billing";
 export * from "./notification";
 export * from "./organization";
+export * from "./platform-settings";
 export * from "./relations";
 export * from "./session";
 export * from "./storage";
