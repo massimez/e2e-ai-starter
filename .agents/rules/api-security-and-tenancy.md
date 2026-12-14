@@ -1,6 +1,7 @@
 ---
 paths:
   - "apps/api/**"
+  - "packages/api-core/**"
 ---
 
 # API Security, Tenancy & Architecture Rules
@@ -10,6 +11,12 @@ Every route in `apps/api/src/modules/` must match exactly one scope:
 - **Account** (`/api/notifications/*`, user-owned account endpoints): `authMiddleware` only. Never trust a client-supplied `userId`.
 - **Tenant** (`/api/{organizations,storage,ai,wallet,billing}/*`): `authMiddleware` + `tenantBoundaryMiddleware` + `hasOrgPermission(...)`.
 - **Backoffice** (`/api/admin/*`): `authMiddleware` + `platformAdminMiddleware`. Always check `user.role`, **never** `member.role`.
+
+## Route Composition & Sub-Routers
+- Build every top-level feature module router with a scoped factory (`createPublicRouter`, `createAccountRouter`, `createTenantRouter`, `createAdminRouter`) from `@workspace/api-core`.
+- When splitting a module into multiple route groups, create **file-private** `new Hono<ActorEnv<AccountActor>>()` or `new Hono<ActorEnv<TenantActor>>()` sub-routers and mount them via `.route(prefix, subRouter)` under the module's scoped parent router.
+- **Never export** an `ActorEnv` sub-router — it assumes the parent router's middleware populated `c.var.actor` at runtime.
+- **Do not** use router-chaining helper functions (e.g. `addXxxRoutes(router, ...)`) to split routes.
 
 ## Tenant Data Isolation
 - Read the active organization strictly from the verified server session via `requireActiveOrgId(c)` or `getActiveOrgContext(c)` (`apps/api/src/lib/tenant.ts`).

@@ -17,6 +17,10 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 - Guarded `POST /api/admin/system/storage-cleanup` endpoint and matching admin System page control for sweeping queued storage deletions. The background sweep processes up to 20 batches per interval and continues after failed batches. Manual runs process one batch. Each S3 delete has a 10-second deadline, and failed deletions are eligible for retry after five minutes.
 
 ### Changed
+- Knowledge extraction now limits each storage download to 60 seconds. Admin queue status reports an unconfigured knowledge queue as unavailable. No environment variables or migrations are required.
+- Tests launched inside `apps/api` and `packages/api-core` use the same isolated PostgreSQL and Redis settings as root tests. Keep both workspace `bunfig.toml` files and `scripts/test-env.ts` together when syncing.
+- Moved internal HTTP helpers to `packages/api-core/src/http/`. Existing `@workspace/api-core` exports are unchanged. No environment changes or migrations are needed.
+- Tenant guards reuse the verified request actor. Callers of `getActiveOrgContext()` must provide the authenticated user alongside the session. A session user ID alone no longer suffices, and conflicting IDs are rejected. Permission guards reject whitespace and extra separators. No environment or database changes are required.
 - Removed `/admin` routes, admin hooks, admin navigation/footer links, and `/api/admin` proxy pass-through from `apps/web`.
 - Removed user impersonation from the UI (`ImpersonationBanner`, `UserDetailDialog`, workspace notices) and locked down all Better Auth `/api/auth/admin/*` endpoints with `403` in `packages/api-core/src/modules/auth/route.ts`.
 - Moved `BrandMark`, `palettes.css`, and `theme-palettes.ts` from `apps/web` into `packages/ui`.
