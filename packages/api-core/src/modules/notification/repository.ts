@@ -2,6 +2,7 @@ import { db } from "@workspace/db";
 import {
 	member,
 	notification,
+	notificationDedupe,
 	notificationPreference,
 	organizationRole,
 	pushSubscription,
@@ -10,8 +11,145 @@ import type {
 	NotificationCategory,
 	NotificationChannel,
 } from "@workspace/shared/queues";
-import { and, count, desc, eq } from "drizzle-orm";
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gt,
+	inArray,
+	isNotNull,
+	isNull,
+	lte,
+	or,
+	sql,
+} from "drizzle-orm";
 import type { PushSubscriptionInput } from "./schema";
+
+export interface NotificationDedupeEntry {
+	readonly dedupeKey: string;
+	readonly expiresAt?: Date | null;
+	readonly organizationId?: string | null;
+	readonly userId: string;
+}
+
+export interface NotificationDedupeKeyRef {
+	readonly dedupeKey: string;
+	readonly userId: string;
+}
+
+function isActiveDedupeRow(now: Date) {
+	return or(
+		isNull(notificationDedupe.expiresAt),
+		gt(notificationDedupe.expiresAt, now)
+	);
+}
+
+async function hasBeenSent(
+	database: typeof db,
+	userId: string,
+	dedupeKey: string,
+	now = new Date()
+): Promise<boolean> {
+	const [row] = await database
+		.select({ dedupeKey: notificationDedupe.dedupeKey })
+		.from(notificationDedupe)
+		.where(
+			and(
+				eq(notificationDedupe.userId, userId),
+				eq(notificationDedupe.dedupeKey, dedupeKey),
+				isActiveDedupeRow(now)
+			)
+		)
+		.limit(1);
+	return Boolean(row);
+}
+
+async function findSentDedupeKeys(
+	database: typeof db,
+	userId: string,
+	dedupeKeys: readonly string[],
+	now = new Date()
+): Promise<Set<string>> {
+	const uniqueKeys = Array.from(new Set(dedupeKeys.filter(Boolean)));
+	if (uniqueKeys.length === 0) {
+		return new Set();
+	}
+	const rows = await database
+		.select({ dedupeKey: notificationDedupe.dedupeKey })
+		.from(notificationDedupe)
+		.where(
+			and(
+				eq(notificationDedupe.userId, userId),
+				inArray(notificationDedupe.dedupeKey, uniqueKeys),
+				isActiveDedupeRow(now)
+			)
+		);
+	return new Set(rows.map((row) => row.dedupeKey));
+}
+
+async function claimDedupeEntries(
+	database: typeof db,
+	entries: readonly NotificationDedupeEntry[],
+	now = new Date()
+): Promise<NotificationDedupeKeyRef[]> {
+	const uniqueMap = new Map<string, NotificationDedupeEntry>();
+	for (const entry of entries) {
+		const key = entry.dedupeKey.trim();
+		if (!key) {
+			continue;
+		}
+		uniqueMap.set(`${entry.userId}\0${key}`, { ...entry, dedupeKey: key });
+	}
+	const uniqueEntries = Array.from(uniqueMap.values());
+	if (uniqueEntries.length === 0) {
+		return [];
+	}
+
+	return await database
+		.insert(notificationDedupe)
+		.values(
+			uniqueEntries.map((entry) => ({
+				createdAt: now,
+				dedupeKey: entry.dedupeKey,
+				expiresAt: entry.expiresAt ?? null,
+				organizationId: entry.organizationId ?? null,
+				userId: entry.userId,
+			}))
+		)
+		.onConflictDoUpdate({
+			set: {
+				createdAt: sql`excluded.created_at`,
+				expiresAt: sql`excluded.expires_at`,
+				organizationId: sql`excluded.organization_id`,
+			},
+			setWhere: and(
+				isNotNull(notificationDedupe.expiresAt),
+				lte(notificationDedupe.expiresAt, now)
+			),
+			target: [notificationDedupe.userId, notificationDedupe.dedupeKey],
+		})
+		.returning({
+			dedupeKey: notificationDedupe.dedupeKey,
+			userId: notificationDedupe.userId,
+		});
+}
+
+async function releaseDedupeEntries(
+	database: typeof db,
+	entries: readonly NotificationDedupeKeyRef[]
+): Promise<void> {
+	if (entries.length === 0) {
+		return;
+	}
+	const conditions = entries.map((entry) =>
+		and(
+			eq(notificationDedupe.userId, entry.userId),
+			eq(notificationDedupe.dedupeKey, entry.dedupeKey)
+		)
+	);
+	await database.delete(notificationDedupe).where(or(...conditions));
+}
 
 async function countUnread(
 	database: typeof db,
@@ -241,11 +379,11 @@ async function upsertPushSubscription(
  */
 export function createDrizzleNotificationRepository(database = db) {
 	return {
+		claimDedupeEntries: claimDedupeEntries.bind(null, database),
+
 		countUnread: countUnread.bind(null, database),
 
 		deletePushSubscription: deletePushSubscription.bind(null, database),
-
-		hasPushSubscription: hasPushSubscription.bind(null, database),
 
 		findOrganizationMembersAndRoles: findOrganizationMembersAndRoles.bind(
 			null,
@@ -254,6 +392,12 @@ export function createDrizzleNotificationRepository(database = db) {
 
 		findPreferences: findPreferences.bind(null, database),
 
+		findSentDedupeKeys: findSentDedupeKeys.bind(null, database),
+
+		hasBeenSent: hasBeenSent.bind(null, database),
+
+		hasPushSubscription: hasPushSubscription.bind(null, database),
+
 		insertMissingPreferences: insertMissingPreferences.bind(null, database),
 
 		listUserNotifications: listUserNotifications.bind(null, database),
@@ -261,6 +405,8 @@ export function createDrizzleNotificationRepository(database = db) {
 		markAllAsRead: markAllAsRead.bind(null, database),
 
 		markAsRead: markAsRead.bind(null, database),
+
+		releaseDedupeEntries: releaseDedupeEntries.bind(null, database),
 
 		upsertPreference: upsertPreference.bind(null, database),
 

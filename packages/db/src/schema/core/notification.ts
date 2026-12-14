@@ -9,6 +9,7 @@ import {
 	index,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	uniqueIndex,
@@ -130,7 +131,40 @@ export const pushSubscription = pgTable(
 	]
 );
 
+export const notificationDedupe = pgTable(
+	"notification_dedupe",
+	{
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		dedupeKey: text("dedupe_key").notNull(),
+		expiresAt: timestamp("expires_at", { withTimezone: true }),
+		organizationId: text("organization_id").references(() => organization.id, {
+			onDelete: "cascade",
+		}),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+	},
+	(table) => [
+		primaryKey({
+			columns: [table.userId, table.dedupeKey],
+			name: "notification_dedupe_pk",
+		}),
+		index("notification_dedupe_org_idx").on(table.organizationId),
+		index("notification_dedupe_expires_idx")
+			.on(table.expiresAt)
+			.where(sql`${table.expiresAt} IS NOT NULL`),
+		check(
+			"notification_dedupe_key_non_empty",
+			sql`char_length(btrim(${table.dedupeKey})) > 0`
+		),
+	]
+);
+
 export type Notification = typeof notification.$inferSelect;
 export type NewNotification = typeof notification.$inferInsert;
+export type NotificationDedupe = typeof notificationDedupe.$inferSelect;
+export type NewNotificationDedupe = typeof notificationDedupe.$inferInsert;
 export type NotificationPreference = typeof notificationPreference.$inferSelect;
 export type PushSubscription = typeof pushSubscription.$inferSelect;

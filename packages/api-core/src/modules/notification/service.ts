@@ -12,9 +12,10 @@ import {
 	NOTIFICATION_CHANNELS,
 	type NotificationJobData,
 } from "@workspace/shared/queues";
+import type { JobsOptions } from "bullmq";
 import { env } from "../../env";
 import { ValidationError } from "../../lib/errors";
-import { enqueueNotificationsBulk } from "./queue";
+import { enqueueNotification, enqueueNotificationsBulk } from "./queue";
 import {
 	drizzleNotificationRepository,
 	type NotificationRepository,
@@ -182,10 +183,125 @@ async function savePushSubscription(
 	});
 }
 
+export interface SendNotificationOptions {
+	/** Optional deduplication key; falls back to `payload.idempotencyKey`. */
+	readonly dedupeKey?: string;
+	/** Optional TTL in ms after which the same `dedupeKey` may be sent again. */
+	readonly dedupeTtlMs?: number;
+	readonly jobsOptions?: JobsOptions;
+}
+
+export interface SendNotificationResult {
+	readonly deduplicated: boolean;
+	readonly enqueued: boolean;
+}
+
+function resolveDedupeKey(
+	explicitKey: string | undefined,
+	idempotencyKey: string | undefined
+): string | undefined {
+	const trimmed = (explicitKey ?? idempotencyKey)?.trim();
+	return trimmed ? trimmed : undefined;
+}
+
+function computeDedupeExpiry(
+	ttlMs: number | undefined,
+	now: Date
+): Date | null {
+	if (ttlMs === undefined || ttlMs <= 0) {
+		return null;
+	}
+	return new Date(now.getTime() + ttlMs);
+}
+
+async function releaseClaimsSafely(
+	repository: NotificationRepository,
+	claims: ReadonlyArray<{ dedupeKey: string; userId: string }>
+): Promise<void> {
+	if (claims.length === 0) {
+		return;
+	}
+	try {
+		await repository.releaseDedupeEntries(claims);
+	} catch {
+		// Best-effort rollback so the original enqueue error is never masked.
+	}
+}
+
+async function hasBeenSent(
+	repository: NotificationRepository,
+	userId: string,
+	dedupeKey: string
+): Promise<boolean> {
+	const key = dedupeKey.trim();
+	if (!key) {
+		return false;
+	}
+	return await repository.hasBeenSent(userId, key);
+}
+
+async function findSentDedupeKeys(
+	repository: NotificationRepository,
+	userId: string,
+	dedupeKeys: readonly string[]
+): Promise<Set<string>> {
+	const cleaned = dedupeKeys
+		.map((key) => key.trim())
+		.filter((key) => key.length > 0);
+	if (cleaned.length === 0) {
+		return new Set();
+	}
+	return await repository.findSentDedupeKeys(userId, cleaned);
+}
+
+async function sendNotification(
+	repository: NotificationRepository,
+	payload: NotificationJobData,
+	options: SendNotificationOptions = {}
+): Promise<SendNotificationResult> {
+	const dedupeKey = resolveDedupeKey(options.dedupeKey, payload.idempotencyKey);
+	let claimed: Array<{ dedupeKey: string; userId: string }> = [];
+
+	if (dedupeKey) {
+		const now = new Date();
+		claimed = await repository.claimDedupeEntries(
+			[
+				{
+					dedupeKey,
+					expiresAt: computeDedupeExpiry(options.dedupeTtlMs, now),
+					organizationId: payload.organizationId ?? null,
+					userId: payload.userId,
+				},
+			],
+			now
+		);
+		if (claimed.length === 0) {
+			return { deduplicated: true, enqueued: false };
+		}
+	}
+
+	try {
+		await enqueueNotification(
+			{
+				...payload,
+				...(dedupeKey
+					? { idempotencyKey: payload.idempotencyKey ?? dedupeKey }
+					: {}),
+			},
+			options.jobsOptions
+		);
+		return { deduplicated: false, enqueued: true };
+	} catch (error) {
+		await releaseClaimsSafely(repository, claimed);
+		throw error;
+	}
+}
+
 async function sendToOrganizationAdmins(
 	repository: NotificationRepository,
 	organizationId: string,
-	payload: Omit<NotificationJobData, "userId">
+	payload: Omit<NotificationJobData, "userId">,
+	options: Pick<SendNotificationOptions, "dedupeKey" | "dedupeTtlMs"> = {}
 ) {
 	const { customRoles, members } =
 		await repository.findOrganizationMembersAndRoles(organizationId);
@@ -214,15 +330,47 @@ async function sendToOrganizationAdmins(
 		}
 	}
 
-	await enqueueNotificationsBulk(
-		Array.from(adminUserIds, (userId) => ({
-			data: {
-				...payload,
-				organizationId: payload.organizationId ?? organizationId,
+	const targetOrgId = payload.organizationId ?? organizationId;
+	const dedupeKey = resolveDedupeKey(options.dedupeKey, payload.idempotencyKey);
+	let recipientIds = Array.from(adminUserIds);
+	let claimed: Array<{ dedupeKey: string; userId: string }> = [];
+
+	if (dedupeKey && recipientIds.length > 0) {
+		const now = new Date();
+		const expiresAt = computeDedupeExpiry(options.dedupeTtlMs, now);
+		claimed = await repository.claimDedupeEntries(
+			recipientIds.map((userId) => ({
+				dedupeKey,
+				expiresAt,
+				organizationId: targetOrgId,
 				userId,
-			},
-		}))
-	);
+			})),
+			now
+		);
+		recipientIds = claimed.map((entry) => entry.userId);
+	}
+
+	if (recipientIds.length === 0) {
+		return;
+	}
+
+	try {
+		await enqueueNotificationsBulk(
+			recipientIds.map((userId) => ({
+				data: {
+					...payload,
+					...(dedupeKey
+						? { idempotencyKey: payload.idempotencyKey ?? dedupeKey }
+						: {}),
+					organizationId: targetOrgId,
+					userId,
+				},
+			}))
+		);
+	} catch (error) {
+		await releaseClaimsSafely(repository, claimed);
+		throw error;
+	}
 }
 
 async function updatePreference(
@@ -248,7 +396,7 @@ export function createNotificationService(
 	return {
 		deletePushSubscription: deletePushSubscription.bind(null, repository),
 
-		hasPushSubscription: hasPushSubscription.bind(null, repository),
+		findSentDedupeKeys: findSentDedupeKeys.bind(null, repository),
 
 		getPreferences: getPreferences.bind(null, repository),
 
@@ -256,11 +404,17 @@ export function createNotificationService(
 
 		getUserNotifications: getUserNotifications.bind(null, repository),
 
+		hasBeenSent: hasBeenSent.bind(null, repository),
+
+		hasPushSubscription: hasPushSubscription.bind(null, repository),
+
 		markAllAsRead: markAllAsRead.bind(null, repository),
 
 		markAsRead: markAsRead.bind(null, repository),
 
 		savePushSubscription: savePushSubscription.bind(null, repository),
+
+		sendNotification: sendNotification.bind(null, repository),
 
 		sendToOrganizationAdmins: sendToOrganizationAdmins.bind(null, repository),
 

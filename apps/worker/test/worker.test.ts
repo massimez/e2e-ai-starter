@@ -12,6 +12,7 @@ import {
 	billingOrder,
 	invitation,
 	notification,
+	notificationDedupe,
 	storageObjectDeletions,
 	uploads,
 	verification,
@@ -733,6 +734,7 @@ describe("automated data retention processor", () => {
 			[verification, 1],
 			[invitation, 2],
 			[notification, 3],
+			[notificationDedupe, 5],
 		]);
 		const updateCounts = new Map<unknown, number>([
 			[invitation, 1],
@@ -841,6 +843,7 @@ describe("automated data retention processor", () => {
 			expiredAuditLogsDeleted: 4,
 			expiredInvitationsDeleted: 2,
 			expiredInvitationsMarked: 1,
+			expiredNotificationDedupeDeleted: 5,
 			expiredVerificationsDeleted: 1,
 			oldReadNotificationsDeleted: 3,
 			ranAt: "2026-11-26T03:00:00.000Z",

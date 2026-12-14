@@ -5,7 +5,10 @@ import { Hono } from "hono";
 import { env } from "../../env";
 import type { AppEnv } from "../../http/context";
 import { notificationQueue } from "./queue";
-import { drizzleNotificationRepository } from "./repository";
+import {
+	drizzleNotificationRepository,
+	type NotificationDedupeEntry,
+} from "./repository";
 import { notificationRoutes } from "./route";
 import {
 	createNotificationService,
@@ -292,5 +295,179 @@ describe("notification routes and fan-out controls", () => {
 			"user_3",
 		]);
 		expect(jobs.every((j) => j.data.organizationId === "org_1")).toBe(true);
+	});
+});
+
+describe("notification deduplication ledger", () => {
+	afterEach(() => {
+		mock.restore();
+	});
+
+	test("hasBeenSent and findSentDedupeKeys normalize keys and skip empty inputs", async () => {
+		const hasBeenSentSpy = mock(async () => true);
+		const findSentSpy = mock(async () => new Set(["low-balance:org_1"]));
+		const service = createNotificationService({
+			...drizzleNotificationRepository,
+			findSentDedupeKeys: findSentSpy,
+			hasBeenSent: hasBeenSentSpy,
+		});
+
+		expect(await service.hasBeenSent("user_1", "   ")).toBe(false);
+		expect(hasBeenSentSpy).not.toHaveBeenCalled();
+
+		expect(await service.hasBeenSent("user_1", " low-balance:org_1 ")).toBe(
+			true
+		);
+		expect(hasBeenSentSpy).toHaveBeenCalledWith("user_1", "low-balance:org_1");
+
+		expect(await service.findSentDedupeKeys("user_1", [" ", ""])).toEqual(
+			new Set()
+		);
+		expect(findSentSpy).not.toHaveBeenCalled();
+
+		const sent = await service.findSentDedupeKeys("user_1", [
+			" low-balance:org_1 ",
+			"other-key",
+		]);
+		expect(sent).toEqual(new Set(["low-balance:org_1"]));
+		expect(findSentSpy).toHaveBeenCalledWith("user_1", [
+			"low-balance:org_1",
+			"other-key",
+		]);
+	});
+
+	test("sendNotification claims dedupeKey once, skips duplicates, and passes idempotencyKey", async () => {
+		const claimedKeys = new Set<string>();
+		const claimSpy = mock(async (entries: readonly NotificationDedupeEntry[]) =>
+			entries
+				.filter((entry) => {
+					const id = `${entry.userId}:${entry.dedupeKey}`;
+					if (claimedKeys.has(id)) {
+						return false;
+					}
+					claimedKeys.add(id);
+					return true;
+				})
+				.map((entry) => ({
+					dedupeKey: entry.dedupeKey,
+					userId: entry.userId,
+				}))
+		);
+		const addSpy = spyOn(notificationQueue, "add").mockResolvedValue({
+			id: "job_1",
+		} as never);
+
+		const service = createNotificationService({
+			...drizzleNotificationRepository,
+			claimDedupeEntries: claimSpy,
+		});
+
+		const payload = {
+			category: "billing" as const,
+			content: "Workspace balance is low",
+			organizationId: "org_1",
+			title: "Low balance",
+			type: "low_balance",
+			userId: "user_1",
+		};
+
+		const first = await service.sendNotification(payload, {
+			dedupeKey: "low-balance:org_1:2026-12-14",
+			dedupeTtlMs: 86_400_000,
+		});
+		const second = await service.sendNotification(payload, {
+			dedupeKey: "low-balance:org_1:2026-12-14",
+			dedupeTtlMs: 86_400_000,
+		});
+
+		expect(first).toEqual({ deduplicated: false, enqueued: true });
+		expect(second).toEqual({ deduplicated: true, enqueued: false });
+		expect(addSpy).toHaveBeenCalledTimes(1);
+		expect(addSpy.mock.calls[0]?.[1]).toMatchObject({
+			idempotencyKey: "low-balance:org_1:2026-12-14",
+			userId: "user_1",
+		});
+	});
+
+	test("sendNotification releases claimed dedupeKey when queue enqueue fails", async () => {
+		const releaseSpy = mock(async () => undefined);
+		const service = createNotificationService({
+			...drizzleNotificationRepository,
+			claimDedupeEntries: mock(
+				async (entries: readonly NotificationDedupeEntry[]) =>
+					entries.map((entry) => ({
+						dedupeKey: entry.dedupeKey,
+						userId: entry.userId,
+					}))
+			),
+			releaseDedupeEntries: releaseSpy,
+		});
+		spyOn(notificationQueue, "add").mockRejectedValue(
+			new Error("Redis unavailable")
+		);
+
+		await expect(
+			service.sendNotification(
+				{
+					category: "billing",
+					content: "Low balance",
+					title: "Alert",
+					type: "low_balance",
+					userId: "user_1",
+				},
+				{ dedupeKey: "low-balance:org_1" }
+			)
+		).rejects.toThrow("Redis unavailable");
+
+		expect(releaseSpy).toHaveBeenCalledWith([
+			{ dedupeKey: "low-balance:org_1", userId: "user_1" },
+		]);
+	});
+
+	test("sendToOrganizationAdmins batch-deduplicates recipients and skips already-notified admins", async () => {
+		const addBulkSpy = spyOn(notificationQueue, "addBulk").mockResolvedValue(
+			[] as never
+		);
+		const service = createNotificationService({
+			...drizzleNotificationRepository,
+			claimDedupeEntries: mock(
+				async (entries: readonly NotificationDedupeEntry[]) =>
+					// Simulate user_1 already notified, only user_2 newly claimed
+					entries
+						.filter((entry) => entry.userId === "user_2")
+						.map((entry) => ({
+							dedupeKey: entry.dedupeKey,
+							userId: entry.userId,
+						}))
+			),
+			findOrganizationMembersAndRoles: mock(async () => ({
+				customRoles: [],
+				members: [
+					{ role: "owner", userId: "user_1" },
+					{ role: "admin", userId: "user_2" },
+				],
+			})),
+		});
+
+		await service.sendToOrganizationAdmins(
+			"org_1",
+			{
+				category: "billing",
+				content: "Credits running low",
+				title: "Low credits",
+				type: "low_balance",
+			},
+			{ dedupeKey: "low-balance:org_1:2026-12-14" }
+		);
+
+		expect(addBulkSpy).toHaveBeenCalledTimes(1);
+		const jobs = addBulkSpy.mock.calls[0]?.[0] as Array<{
+			data: { idempotencyKey?: string; userId: string };
+		}>;
+		expect(jobs).toHaveLength(1);
+		expect(jobs[0]?.data).toMatchObject({
+			idempotencyKey: "low-balance:org_1:2026-12-14",
+			userId: "user_2",
+		});
 	});
 });

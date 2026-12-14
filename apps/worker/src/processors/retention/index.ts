@@ -3,6 +3,7 @@ import {
 	billingOrder,
 	invitation,
 	notification,
+	notificationDedupe,
 	storageObjectDeletions,
 	uploads,
 	verification,
@@ -12,7 +13,7 @@ import {
 	retentionJobDataSchema,
 } from "@workspace/shared/queues";
 import { type Job, UnrecoverableError } from "bullmq";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { env } from "../../env";
 import { logInfo } from "../../lib/logger";
 
@@ -33,6 +34,7 @@ export interface RetentionCleanupSummary {
 	expiredAuditLogsDeleted: number;
 	expiredInvitationsDeleted: number;
 	expiredInvitationsMarked: number;
+	expiredNotificationDedupeDeleted: number;
 	expiredVerificationsDeleted: number;
 	oldReadNotificationsDeleted: number;
 	ranAt: string;
@@ -155,6 +157,7 @@ export async function runDataRetentionCleanup(
 		invitationCounts,
 		failedUploads,
 		deletedNotifications,
+		deletedNotificationDedupe,
 		auditPruneRows,
 		canceledBillingOrders,
 	] = await Promise.all([
@@ -175,7 +178,17 @@ export async function runDataRetentionCleanup(
 				)
 			),
 
-		// 5. Prune expired audit_log rows via SECURITY DEFINER function (enforces 30-day floor)
+		// 5. Prune expired notification deduplication entries
+		db
+			.delete(notificationDedupe)
+			.where(
+				and(
+					isNotNull(notificationDedupe.expiresAt),
+					lt(notificationDedupe.expiresAt, now)
+				)
+			),
+
+		// 6. Prune expired audit_log rows via SECURITY DEFINER function (enforces 30-day floor)
 		db.execute<{ deleted_count: number | string }>(
 			sql`SELECT public.prune_expired_audit_logs(${auditRetentionDays}::integer) AS deleted_count`
 		),
@@ -188,6 +201,7 @@ export async function runDataRetentionCleanup(
 		expiredAuditLogsDeleted: Number(auditPruneRows[0]?.deleted_count ?? 0),
 		expiredInvitationsDeleted: invitationCounts.deleted,
 		expiredInvitationsMarked: invitationCounts.marked,
+		expiredNotificationDedupeDeleted: deletedNotificationDedupe.count ?? 0,
 		expiredVerificationsDeleted: deletedVerifications.count ?? 0,
 		oldReadNotificationsDeleted: deletedNotifications.count ?? 0,
 		ranAt: now.toISOString(),
