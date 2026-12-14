@@ -64,6 +64,7 @@
     "kysely": "0.28.17"
   },
   "devDependencies": {
+    "@babel/parser": "8.1.2",
     "@biomejs/biome": "catalog:",
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
