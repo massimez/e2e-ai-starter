@@ -43,44 +43,45 @@ export const knowledgeIndexConfig = {
 	embeddingModel: env.MASTRA_EMBEDDING_MODEL,
 };
 
+async function processInlineIndex({
+	documentId,
+	organizationId,
+	reason,
+}: KnowledgeIndexJobData): Promise<void> {
+	try {
+		const result = await processKnowledgeDocumentIndex({
+			config: knowledgeIndexConfig,
+			documentId,
+			force: reason === "retry" || reason === "reindex",
+			organizationId,
+		});
+		logInfo("KnowledgeQueue:Inline", "Processed document index inline", {
+			chunkCount: result.chunkCount,
+			documentId: result.documentId,
+			organizationId,
+			skipped: result.skipped,
+			status: result.status,
+		});
+	} catch (error) {
+		logError("KnowledgeQueue:Inline", error, { documentId, organizationId });
+	}
+}
+
 export async function enqueueKnowledgeIndex(
 	data: KnowledgeIndexJobData
-): Promise<void> {
+): Promise<boolean> {
 	const validated = knowledgeIndexJobDataSchema.parse(data);
 
 	if (env.QUEUE_DRIVER === "inline") {
 		if (inFlightInlineJobs.has(validated.documentId)) {
-			return;
+			return false;
 		}
-		const inlineTask = processKnowledgeDocumentIndex({
-			config: knowledgeIndexConfig,
-			documentId: validated.documentId,
-			force: validated.reason === "retry" || validated.reason === "reindex",
-			organizationId: validated.organizationId,
-		})
-			.then((result) => {
-				logInfo("KnowledgeQueue:Inline", "Processed document index inline", {
-					chunkCount: result.chunkCount,
-					documentId: result.documentId,
-					organizationId: validated.organizationId,
-					skipped: result.skipped,
-					status: result.status,
-				});
-			})
-			.catch((error) => {
-				logError("KnowledgeQueue:Inline", error, {
-					documentId: validated.documentId,
-					organizationId: validated.organizationId,
-				});
-			})
-			.finally(() => {
-				inFlightInlineJobs.delete(validated.documentId);
-			});
-
-		inFlightInlineJobs.set(validated.documentId, inlineTask);
-		return;
+		const task = processInlineIndex(validated).finally(() => {
+			inFlightInlineJobs.delete(validated.documentId);
+		});
+		inFlightInlineJobs.set(validated.documentId, task);
+		return true;
 	}
-
 	await knowledgeIndexQueue.add("index-knowledge-document", validated, {
 		attempts: 3,
 		backoff: { delay: 5000, type: "exponential" },
@@ -88,4 +89,5 @@ export async function enqueueKnowledgeIndex(
 		removeOnComplete: { count: 200 },
 		removeOnFail: { count: 500 },
 	});
+	return true;
 }

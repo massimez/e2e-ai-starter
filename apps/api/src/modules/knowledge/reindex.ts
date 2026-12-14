@@ -92,12 +92,12 @@ async function scheduleRowReindex(
 		return "skip";
 	}
 
-	await enqueueKnowledgeIndex({
+	const accepted = await enqueueKnowledgeIndex({
 		documentId: row.documentId,
 		organizationId: row.organizationId,
 		reason: "reindex",
 	});
-	return "index";
+	return accepted ? "index" : "skip";
 }
 
 export async function reindexWorkspaceKnowledge(
@@ -120,8 +120,6 @@ export async function reindexWorkspaceKnowledge(
 		const rows: ReindexScanRow[] = await db
 			.select({
 				chunkerVersion: knowledgeDocuments.chunkerVersion,
-				contentHash: knowledgeDocuments.contentHash,
-				contextualized: knowledgeDocuments.contextualized,
 				documentId: knowledgeDocuments.id,
 				embeddingDimensions: knowledgeDocuments.embeddingDimensions,
 				embeddingModel: knowledgeDocuments.embeddingModel,

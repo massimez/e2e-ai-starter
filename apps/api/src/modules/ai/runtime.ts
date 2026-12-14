@@ -58,10 +58,6 @@ export function isAiProviderConfigured(): boolean {
 	return hasAiProviderApiKey(env.MASTRA_DEFAULT_MODEL, getProviderKeyValues());
 }
 
-export function assertAiProviderConfigured(): void {
-	assertModelProviderConfigured(env.MASTRA_DEFAULT_MODEL);
-}
-
 export function assertModelProviderConfigured(requestedModel?: string): string {
 	const targetModel = requestedModel?.trim() || env.MASTRA_DEFAULT_MODEL;
 	const allowedModel = getAvailableAiModels().find(

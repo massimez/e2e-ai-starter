@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { AppError, type AuditLogRecord, auth } from "@workspace/api-core";
+import * as logger from "@workspace/shared/logger";
 import { env } from "../../env";
 import * as aiRuntime from "./runtime";
 import { createAiService } from "./service";
@@ -141,6 +142,53 @@ describe("runWorkspaceBrief wallet integration", () => {
 			cleanup();
 		}
 	});
+
+	test.each(["failed", "thrown"])(
+		"sanitizes %s workflow errors and reverses the charge",
+		async (mode) => {
+			const log = spyOn(logger, "logError").mockImplementation(() => undefined);
+			const error = Object.assign(
+				new Error("private prompt", { cause: new Error("private document") }),
+				{ statusCode: 429 }
+			);
+			const { cleanup, repository } = setupBriefTestEnv(() => {
+				if (mode === "thrown") {
+					return Promise.reject(error);
+				}
+				return Promise.resolve({ status: "failed", error });
+			});
+			const reverseCharge = mock(async () => ({
+				applied: true,
+				credits: 3,
+				entryId: crypto.randomUUID(),
+			}));
+			try {
+				const service = createAiService(repository, {
+					chargeWorkspaceBrief: async () => "charge",
+					reverseCharge,
+				});
+				await expect(
+					service.runWorkspaceBrief({
+						input: { modelId: "google/gemini-3.5-flash-lite" },
+						operationId: crypto.randomUUID(),
+						organizationId: "org_1",
+						userId: "user_1",
+					})
+				).rejects.toMatchObject({
+					code: "AI_WORKFLOW_FAILED",
+					statusCode: 429,
+				});
+				expect(log).toHaveBeenCalledWith(
+					"AIService:WorkspaceBrief",
+					"Workspace brief failed",
+					expect.any(Object)
+				);
+				expect(reverseCharge).toHaveBeenCalledTimes(1);
+			} finally {
+				cleanup();
+			}
+		}
+	);
 
 	test("writes an immutable audit record if compensating reversal fails", async () => {
 		const entryId = crypto.randomUUID();

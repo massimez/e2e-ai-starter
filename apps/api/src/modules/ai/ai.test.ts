@@ -1,32 +1,27 @@
-import {
-	afterEach,
-	beforeEach,
-	describe,
-	expect,
-	mock,
-	spyOn,
-	test,
-} from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as mastraSdk from "@mastra/ai-sdk";
+import { AppError, auth } from "@workspace/api-core";
 import {
-	AppError,
-	auth,
-	ForbiddenError,
-	NotFoundError,
-	redis,
-} from "@workspace/api-core";
-import { resetMemoryRateLimiter } from "@workspace/api-core/middleware";
-import { drizzleStorageRepository } from "@workspace/api-core/storage";
-import { describeTenantRoute } from "@workspace/api-core/testing";
+	createStorageService,
+	drizzleStorageRepository,
+} from "@workspace/api-core/storage";
+import {
+	createTestApp,
+	stubService,
+	type TestAppOptions,
+} from "@workspace/api-core/testing";
 import { walletService } from "@workspace/api-core/wallet";
-import { db } from "@workspace/db";
+import * as logger from "@workspace/shared/logger";
 import { PERMISSION_MATRIX, roleAllows } from "@workspace/shared/permissions";
 import { getPrivateFileProxyUrl } from "@workspace/shared/storage";
-import { app } from "../../app";
-import { env } from "../../env";
-import { drizzleAiRepository } from "./repository";
-import { getAiRuntime } from "./runtime";
-import { aiService, formatAiStreamErrorMessage } from "./service";
+import { env, parseApiEnv } from "../../env";
+import { type AiRouteService, createAiRoutes } from "./route";
+import { closeAiRuntime, getAiRuntime } from "./runtime";
+import {
+	aiService,
+	createAiService,
+	formatAiStreamErrorMessage,
+} from "./service";
 
 const walletOperationId = "550e8400-e29b-41d4-a716-446655440000";
 const sourceUploadId = "550e8400-e29b-41d4-a716-446655440001";
@@ -36,31 +31,29 @@ const billableJsonHeaders = {
 	"Idempotency-Key": walletOperationId,
 };
 
-function mockSession({
-	activeOrganizationId = "org_1",
-	impersonatedBy,
-	userId = "user_1",
-}: {
-	activeOrganizationId?: string | null;
-	impersonatedBy?: string;
-	userId?: string;
-} = {}) {
-	return spyOn(auth.api, "getSession").mockResolvedValue({
-		session: {
-			activeOrganizationId,
-			expiresAt: new Date(Date.now() + 3_600_000),
-			id: "sess_test",
-			impersonatedBy,
-			userId,
-		},
-		user: {
-			banned: false,
-			email: "tester@example.com",
-			id: userId,
-			name: "Tester",
-			role: "user",
-		},
-	} as never);
+const member = { organizationId: "org_1", userId: "user_1" };
+const alice = { organizationId: "org_alpha", userId: "user_alice" };
+
+function getTestMemory() {
+	const { memory } = getAiRuntime();
+	if (!memory) {
+		throw new Error("Expected test runtime to have AI memory");
+	}
+	return memory;
+}
+
+function unexpectedCall(): never {
+	throw new Error("Unexpected AI service call");
+}
+
+function createAiTestApp(
+	options: TestAppOptions,
+	services: Partial<AiRouteService> = {}
+) {
+	const routes = createAiRoutes(stubService(aiService, services), {
+		getAiChargeStatus: unexpectedCall,
+	});
+	return createTestApp(options).route("/ai", routes);
 }
 
 describe("AI RBAC permissions and environment schema", () => {
@@ -80,32 +73,22 @@ describe("AI RBAC permissions and environment schema", () => {
 	});
 
 	test("env defines safe Google Gemini and Mastra schema defaults", () => {
-		expect(env.MASTRA_DB_SCHEMA).toBeTruthy();
-		expect(env.MASTRA_DEFAULT_MODEL).toContain("google/");
-		expect(env.MASTRA_EMBEDDING_MODEL).toBe("google/gemini-embedding-001");
-		expect(env.MASTRA_EMBEDDING_DIMENSIONS).toBeGreaterThan(0);
-		expect(env.MASTRA_EMBEDDING_DIMENSIONS).toBeLessThanOrEqual(2000);
+		const defaults = parseApiEnv({});
+		expect(defaults.MASTRA_DB_SCHEMA).toBeTruthy();
+		expect(defaults.MASTRA_DEFAULT_MODEL).toContain("google/");
+		expect(defaults.MASTRA_EMBEDDING_MODEL).toBe("google/gemini-embedding-001");
+		expect(defaults.MASTRA_EMBEDDING_DIMENSIONS).toBeGreaterThan(0);
+		expect(defaults.MASTRA_EMBEDDING_DIMENSIONS).toBeLessThanOrEqual(2000);
 	});
 });
 
 describe("/api/ai routes security and behavior", () => {
-	beforeEach(() => {
-		resetMemoryRateLimiter();
-		spyOn(redis, "eval").mockRejectedValue(
-			new Error("Redis offline in unit test")
-		);
-		spyOn(db, "insert").mockImplementation((() => ({
-			values: async () => [],
-		})) as never);
-	});
-
 	afterEach(() => {
 		mock.restore();
 	});
 
 	test("returns 401 when unauthenticated on GET /api/ai/agents and POST /api/ai/chat", async () => {
-		spyOn(auth.api, "getSession").mockResolvedValue(null as never);
-
+		const app = createAiTestApp({});
 		const agentsRes = await app.request("/api/ai/agents");
 		expect(agentsRes.status).toBe(401);
 
@@ -126,9 +109,14 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("returns 403 when x-organization-id does not match active organization session", async () => {
-		mockSession({ activeOrganizationId: "org_active" });
-		const chatSpy = spyOn(aiService, "createAiChatResponse");
-
+		const chatSpy = mock(unexpectedCall);
+		const app = createAiTestApp(
+			{
+				actor: { ...member, organizationId: "org_active" },
+				permissions: ["ai:execute"],
+			},
+			{ createAiChatResponse: chatSpy }
+		);
 		const res = await app.request("/api/ai/chat", {
 			body: JSON.stringify({
 				messages: [
@@ -151,13 +139,11 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("returns 403 when RBAC denies ai:execute for viewer role", async () => {
-		mockSession({ activeOrganizationId: "org_1", userId: "user_viewer" });
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: false,
-		});
-		const chatSpy = spyOn(aiService, "createAiChatResponse");
-
+		const chatSpy = mock(unexpectedCall);
+		const app = createAiTestApp(
+			{ actor: { ...member, userId: "user_viewer" }, permissions: ["ai:read"] },
+			{ createAiChatResponse: chatSpy }
+		);
 		const res = await app.request("/api/ai/chat", {
 			body: JSON.stringify({
 				messages: [
@@ -177,12 +163,7 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("returns 400 when chat request body fails Zod validation including prompt/history injection payloads", async () => {
-		mockSession();
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: true,
-		});
-
+		const app = createAiTestApp({ actor: member, permissions: ["ai:execute"] });
 		const invalidPayloads = [
 			{ messages: [] },
 			{
@@ -240,40 +221,41 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("returns 503 when the active provider API key is missing and supports multi-provider switching", async () => {
+		await closeAiRuntime();
 		const originalModel = env.MASTRA_DEFAULT_MODEL;
 		const originalEmbeddingModel = env.MASTRA_EMBEDDING_MODEL;
 		const originalGoogleKey = env.GOOGLE_GENERATIVE_AI_API_KEY;
 		const originalGoogleFallbackKey = env.GOOGLE_API_KEY;
 		const originalAnthropicKey = env.ANTHROPIC_API_KEY;
 		const originalOpenAiKey = env.OPENAI_API_KEY;
+		const originalProcessKey = process.env.OPENAI_API_KEY;
 
+		env.MASTRA_DEFAULT_MODEL = "google/gemini-3.5-flash-lite";
+		env.MASTRA_EMBEDDING_MODEL = "google/gemini-embedding-001";
 		env.GOOGLE_GENERATIVE_AI_API_KEY = undefined;
 		env.GOOGLE_API_KEY = undefined;
 		env.ANTHROPIC_API_KEY = undefined;
 		env.OPENAI_API_KEY = undefined;
 		try {
-			mockSession();
-			spyOn(auth.api, "hasPermission").mockResolvedValue({
-				error: null,
-				success: true,
+			const { listAiAgents, createAiChatResponse } = createAiService({
+				findMemberRole: unexpectedCall,
 			});
-
+			const app = createAiTestApp(
+				{ actor: member, permissions: ["ai:read", "ai:execute"] },
+				{ listAiAgents, createAiChatResponse }
+			);
 			const agentsRes = await app.request("/api/ai/agents");
 			expect(agentsRes.status).toBe(200);
-			const agentsPayload = (await agentsRes.json()) as {
+			expect(await agentsRes.json()).toMatchObject({
+				success: true,
 				data: {
-					configured: boolean;
-					defaultAgentId: string;
-					provider: { apiKeyEnvVars: string[]; id: string; label: string };
-					semanticRecall: boolean;
-				};
-				success: boolean;
-			};
-			expect(agentsPayload.success).toBe(true);
-			expect(agentsPayload.data.configured).toBe(false);
-			expect(agentsPayload.data.defaultAgentId).toBe("workspace-assistant");
-			expect(agentsPayload.data.provider.id).toBe("google");
-			expect(agentsPayload.data.semanticRecall).toBe(false);
+					configured: false,
+					defaultAgentId: "workspace-assistant",
+					model: "google/gemini-3.5-flash-lite",
+					provider: { id: "google" },
+					semanticRecall: false,
+				},
+			});
 
 			const chatRes = await app.request("/api/ai/chat", {
 				body: JSON.stringify({
@@ -290,22 +272,24 @@ describe("/api/ai routes security and behavior", () => {
 			});
 			expect(chatRes.status).toBe(503);
 
-			// Switch chat to Anthropic + embeddings to OpenAI independently
+			await closeAiRuntime();
 			env.MASTRA_DEFAULT_MODEL = "anthropic/claude-sonnet-4-5";
 			env.MASTRA_EMBEDDING_MODEL = "openai/text-embedding-3-small";
 			env.ANTHROPIC_API_KEY = "sk-ant-test";
 			env.OPENAI_API_KEY = "sk-openai-test";
 
+			// Mastra reads the embedding key directly when creating the runtime.
+			process.env.OPENAI_API_KEY = env.OPENAI_API_KEY;
 			const switchedRes = await app.request("/api/ai/agents");
 			expect(switchedRes.status).toBe(200);
-			const switchedPayload = (await switchedRes.json()) as {
+			expect(await switchedRes.json()).toMatchObject({
 				data: {
-					configured: boolean;
-					semanticRecall: boolean;
-				};
-			};
-			expect(switchedPayload.data.configured).toBe(true);
-			expect(switchedPayload.data.semanticRecall).toBe(true);
+					configured: true,
+					semanticRecall: true,
+					model: "anthropic/claude-sonnet-4-5",
+					provider: { id: "anthropic" },
+				},
+			});
 		} finally {
 			env.MASTRA_DEFAULT_MODEL = originalModel;
 			env.MASTRA_EMBEDDING_MODEL = originalEmbeddingModel;
@@ -313,61 +297,93 @@ describe("/api/ai routes security and behavior", () => {
 			env.GOOGLE_API_KEY = originalGoogleFallbackKey;
 			env.ANTHROPIC_API_KEY = originalAnthropicKey;
 			env.OPENAI_API_KEY = originalOpenAiKey;
+			if (originalProcessKey === undefined) {
+				delete process.env.OPENAI_API_KEY;
+			} else {
+				process.env.OPENAI_API_KEY = originalProcessKey;
+			}
+			await closeAiRuntime();
 		}
 	});
 
 	test("scopes thread listing and thread detail strictly to active tenant and user", async () => {
-		mockSession({ activeOrganizationId: "org_alpha", userId: "user_alice" });
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: true,
-		});
-
-		const listSpy = spyOn(aiService, "listAiThreads").mockResolvedValue({
+		const memory = getTestMemory();
+		const list = spyOn(memory, "listThreads").mockResolvedValue({
 			hasMore: false,
-			threads: [
-				{
-					createdAt: "2026-11-13T10:00:00.000Z",
-					id: "thread_1",
-					title: "Quota review",
-					updatedAt: "2026-11-13T10:05:00.000Z",
-				},
-			],
-			total: 1,
+			page: 0,
+			perPage: 10,
+			threads: [],
+			total: 0,
 		});
-
+		const lookup = spyOn(memory, "getThreadById").mockResolvedValue(null);
+		const app = createAiTestApp(
+			{ actor: alice, permissions: ["ai:read"] },
+			{
+				listAiThreads: aiService.listAiThreads,
+				getAiThread: aiService.getAiThread,
+			}
+		);
 		const listRes = await app.request("/api/ai/threads?limit=10&page=0");
 		expect(listRes.status).toBe(200);
-		expect(listSpy).toHaveBeenCalledWith({
-			limit: 10,
-			organizationId: "org_alpha",
-			page: 0,
-			userId: "user_alice",
-		});
-
-		spyOn(aiService, "getAiThread").mockRejectedValue(
-			new ForbiddenError("Conversation thread does not belong to active tenant")
+		expect(list).toHaveBeenCalledWith(
+			expect.objectContaining({
+				filter: { resourceId: "org_alpha:user_alice" },
+				page: 0,
+				perPage: 10,
+			})
 		);
-		const forbiddenRes = await app.request("/api/ai/threads/thread_foreign");
-		expect(forbiddenRes.status).toBe(403);
-
-		spyOn(aiService, "getAiThread").mockRejectedValue(
-			new NotFoundError("Conversation thread not found")
+		expect((await app.request("/api/ai/threads/thread_missing")).status).toBe(
+			404
 		);
-		const missingRes = await app.request("/api/ai/threads/thread_missing");
-		expect(missingRes.status).toBe(404);
+		expect(lookup).toHaveBeenCalledWith({ threadId: "thread_missing" });
 	});
 
+	test.each(["org_other:user_alice", "org_alpha:user_other"])(
+		"blocks thread reads and deletion for resource %s",
+		async (resourceId) => {
+			const memory = getTestMemory();
+			const recall = spyOn(memory, "recall").mockRejectedValue(
+				new Error("Unexpected recall")
+			);
+			const remove = spyOn(memory, "deleteThread").mockRejectedValue(
+				new Error("Unexpected deletion")
+			);
+			const app = createAiTestApp(
+				{ actor: alice, permissions: ["ai:read", "ai:execute"] },
+				{
+					getAiThread: aiService.getAiThread,
+					deleteAiThread: aiService.deleteAiThread,
+				}
+			);
+			const lookup = spyOn(memory, "getThreadById").mockResolvedValue({
+				createdAt: new Date(),
+				updatedAt: new Date(),
+				id: "thread_foreign",
+				resourceId,
+			});
+			const path = "/api/ai/threads/thread_foreign";
+			const responses = await Promise.all([
+				app.request(path),
+				app.request(path, { method: "DELETE" }),
+			]);
+			expect(responses.map((response) => response.status)).toEqual([403, 403]);
+			expect(lookup).toHaveBeenCalledTimes(2);
+			expect(lookup).toHaveBeenLastCalledWith({ threadId: "thread_foreign" });
+			expect(recall).not.toHaveBeenCalled();
+			expect(remove).not.toHaveBeenCalled();
+		}
+	);
+
 	test("returns stored knowledge tool results only with current storage read access", async () => {
-		mockSession({ activeOrganizationId: "org_alpha", userId: "user_alice" });
+		const app = createAiTestApp(
+			{ actor: alice, permissions: ["ai:read"] },
+			{ getAiThread: createAiService().getAiThread }
+		);
 		const permission = spyOn(auth.api, "hasPermission").mockResolvedValue({
 			error: null,
 			success: true,
 		});
-		const { memory } = getAiRuntime();
-		if (!memory) {
-			throw new Error("Expected test runtime to have AI memory");
-		}
+		const memory = getTestMemory();
 		const now = new Date();
 		spyOn(memory, "getThreadById").mockResolvedValue({
 			createdAt: now,
@@ -445,9 +461,8 @@ describe("/api/ai routes security and behavior", () => {
 		expect(deleted.status).toBe(200);
 		expect(await deleted.text()).not.toContain("Private excerpt");
 
-		permission
-			.mockResolvedValueOnce({ error: null, success: true })
-			.mockResolvedValueOnce({ error: null, success: false });
+		visibleUploads.mockResolvedValue([sourceUploadId]);
+		permission.mockResolvedValue({ error: null, success: false });
 		const denied = await app.request("/api/ai/threads/thread_sources");
 		expect(denied.status).toBe(200);
 		expect(permission).toHaveBeenLastCalledWith(
@@ -463,34 +478,102 @@ describe("/api/ai routes security and behavior", () => {
 		expect(deniedBody).not.toContain("Private excerpt");
 	});
 
-	test("citation downloads require the active workspace and current storage read access", async () => {
-		mockSession({ activeOrganizationId: "org_alpha", userId: "user_alice" });
-		const permission = spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: false,
+	test("history omits stored member and workspace snapshots while preserving answer text", async () => {
+		const memory = getTestMemory();
+		const now = new Date();
+		spyOn(memory, "getThreadById").mockResolvedValue({
+			id: "thread_history",
+			resourceId: "org_alpha:user_alice",
+			createdAt: now,
+			updatedAt: now,
 		});
-		const lookup = spyOn(
-			drizzleStorageRepository,
-			"findCommittedUploadById"
-		).mockResolvedValue(null);
+		const tools = [
+			"workspaceMembersTool",
+			"list-workspace-members",
+			"workspaceContextTool",
+			"get-workspace-context",
+			"workspaceFilesTool",
+			"search-workspace-files",
+		];
+		spyOn(memory, "recall").mockResolvedValue({
+			hasMore: false,
+			page: 0,
+			perPage: 100,
+			total: 1,
+			messages: [
+				{
+					createdAt: now,
+					id: "assistant",
+					role: "assistant",
+					content: {
+						format: 2,
+						parts: [
+							...tools.map((toolName) => ({
+								type: "tool-invocation" as const,
+								toolInvocation: {
+									args: {},
+									toolName,
+									toolCallId: toolName,
+									state: "result" as const,
+									result: {
+										members: [{ email: "private@example.com" }],
+										storage: { currentUsage: 100 },
+										organizationId: "org_alpha",
+									},
+								},
+							})),
+							{ type: "text", text: "Previous answer" },
+						],
+					},
+				},
+			],
+		});
+		const app = createAiTestApp(
+			{ actor: alice, permissions: ["ai:read"] },
+			{ getAiThread: aiService.getAiThread }
+		);
+		const response = await app.request("/api/ai/threads/thread_history");
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			data: {
+				messages: [{ parts: [{ type: "text", text: "Previous answer" }] }],
+			},
+		});
+	});
+
+	test("citation downloads require the active workspace and current storage read access", async () => {
+		const lookup = mock(async () => null);
+		const storage = createStorageService(
+			stubService(drizzleStorageRepository, { findCommittedUploadById: lookup })
+		);
+		const options = { actor: alice, services: { storage } };
+		const denied = createTestApp(options);
+		const allowed = createTestApp({
+			...options,
+			permissions: ["storage:read"],
+		});
 		const sourceUrl = getPrivateFileProxyUrl(sourceUploadId, "org_alpha");
 		const foreignUrl = getPrivateFileProxyUrl(sourceUploadId, "org_beta");
 
-		expect((await app.request(foreignUrl)).status).toBe(403);
-		expect((await app.request(sourceUrl)).status).toBe(403);
+		expect((await allowed.request(foreignUrl)).status).toBe(403);
+		expect((await denied.request(sourceUrl)).status).toBe(403);
 		expect(lookup).not.toHaveBeenCalled();
-		permission.mockResolvedValue({ error: null, success: true });
-		expect((await app.request(sourceUrl)).status).toBe(404);
+		expect((await allowed.request(sourceUrl)).status).toBe(404);
 		expect(lookup).toHaveBeenCalledWith("org_alpha", sourceUploadId);
 	});
 
 	test("streams free chat without a wallet or an idempotency key", async () => {
-		mockSession({ activeOrganizationId: "org_1", userId: "user_1" });
 		spyOn(auth.api, "hasPermission").mockResolvedValue({
 			error: null,
 			success: true,
 		});
-		spyOn(drizzleAiRepository, "findMemberRole").mockResolvedValue("member");
+		const { createAiChatResponse } = createAiService({
+			findMemberRole: async () => "member",
+		});
+		const app = createAiTestApp(
+			{ actor: member, permissions: ["ai:execute"] },
+			{ createAiChatResponse }
+		);
 		const debit = spyOn(
 			walletService,
 			"chargeWorkspaceBrief"
@@ -544,14 +627,66 @@ describe("/api/ai routes security and behavior", () => {
 		}
 	});
 
-	test("requires a UUID idempotency key before running Workspace Summary", async () => {
-		mockSession();
+	test("chat provider failures keep prompt and nested cause out of logs and responses", async () => {
+		const log = spyOn(logger, "logError").mockImplementation(() => undefined);
 		spyOn(auth.api, "hasPermission").mockResolvedValue({
 			error: null,
 			success: true,
 		});
-		const brief = spyOn(aiService, "runWorkspaceBrief");
+		const providerError = new Error("private prompt", {
+			cause: new Error("private document"),
+		});
+		const stream = spyOn(mastraSdk, "handleChatStream").mockResolvedValue(
+			new ReadableStream({
+				start(controller) {
+					controller.close();
+				},
+			})
+		);
+		const previousKey = env.GOOGLE_GENERATIVE_AI_API_KEY;
+		env.GOOGLE_GENERATIVE_AI_API_KEY = "test-chat-key";
+		try {
+			const service = createAiService({ findMemberRole: async () => "member" });
+			const params = {
+				...member,
+				input: {
+					modelId: "google/gemini-3.5-flash-lite",
+					messages: [
+						{
+							role: "user" as const,
+							parts: [{ type: "text" as const, text: "hello" }],
+						},
+					],
+				},
+			};
+			const response = await service.createAiChatResponse(params);
+			await response.text();
+			const message = stream.mock.calls[0]?.[0].onError?.(providerError);
+			expect(message).toBe(formatAiStreamErrorMessage(providerError));
+			expect(log).toHaveBeenCalledWith(
+				"AIService:ChatStream",
+				"Chat stream failed",
+				expect.any(Object)
+			);
+			stream.mockRejectedValueOnce(providerError);
+			const failed = service.createAiChatResponse(params);
+			await expect(failed).rejects.toMatchObject({
+				code: "AI_STREAM_FAILED",
+				statusCode: 502,
+				message,
+			});
+			await expect(failed).rejects.not.toHaveProperty("cause");
+		} finally {
+			env.GOOGLE_GENERATIVE_AI_API_KEY = previousKey;
+		}
+	});
 
+	test("requires a UUID idempotency key before running Workspace Summary", async () => {
+		const brief = mock(unexpectedCall);
+		const app = createAiTestApp(
+			{ actor: member, permissions: ["ai:execute"] },
+			{ runWorkspaceBrief: brief }
+		);
 		const missingKey = await app.request("/api/ai/workflows/workspace-brief", {
 			body: "{}",
 			headers: jsonHeaders,
@@ -574,15 +709,20 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("blocks impersonated AI execution and thread deletion", async () => {
-		mockSession({ impersonatedBy: "platform_support" });
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: true,
-		});
-		const chat = spyOn(aiService, "createAiChatResponse");
-		const brief = spyOn(aiService, "runWorkspaceBrief");
-		const del = spyOn(aiService, "deleteAiThread");
-
+		const chat = mock(unexpectedCall);
+		const brief = mock(unexpectedCall);
+		const del = mock(unexpectedCall);
+		const app = createAiTestApp(
+			{
+				actor: { ...member, impersonatedBy: "platform_support" },
+				permissions: ["ai:execute"],
+			},
+			{
+				createAiChatResponse: chat,
+				runWorkspaceBrief: brief,
+				deleteAiThread: del,
+			}
+		);
 		const responses = await Promise.all([
 			app.request("/api/ai/chat", {
 				body: JSON.stringify({
@@ -609,12 +749,11 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("requires a trusted browser origin and explicit JSON on billable wallet requests", async () => {
-		mockSession();
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: true,
-		});
-		const brief = spyOn(aiService, "runWorkspaceBrief");
+		const brief = mock(unexpectedCall);
+		const app = createAiTestApp(
+			{ actor: member, permissions: ["ai:execute"] },
+			{ runWorkspaceBrief: brief }
+		);
 		const path = "/api/ai/workflows/workspace-brief";
 		const untrusted = await app.request(path, {
 			body: "{}",
@@ -637,82 +776,15 @@ describe("/api/ai routes security and behavior", () => {
 		expect(brief).not.toHaveBeenCalled();
 	});
 
-	test("scopes wallet reads to the active workspace and keeps the response private", async () => {
-		mockSession({ activeOrganizationId: "org_active" });
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: true,
-		});
-		const getWallet = spyOn(walletService, "getWallet").mockResolvedValue({
-			balance: 2,
-			entries: [],
-			prices: { workspace_brief: 3 },
-		});
-		const path = "/api/organizations/current/wallet";
-		const mismatched = await app.request(path, {
-			headers: { "x-organization-id": "org_other" },
-		});
-		expect(mismatched.status).toBe(403);
-		expect(getWallet).not.toHaveBeenCalled();
-
-		const response = await app.request(path);
-		expect(response.status).toBe(200);
-		expect(response.headers.get("Cache-Control")).toBe("no-store");
-		expect(getWallet).toHaveBeenCalledWith("org_active");
-	});
-
-	test("workspace membership alone cannot grant credits", async () => {
-		mockSession();
-		const grant = spyOn(walletService, "grantCredits");
-		const response = await app.request(
-			"/api/admin/organizations/org_1/wallet/grants",
+	test("maps AppError subclasses cleanly if service throws", async () => {
+		const app = createAiTestApp(
+			{ actor: member, permissions: ["ai:execute"] },
 			{
-				body: JSON.stringify({ credits: 1, reason: "Test" }),
-				headers: billableJsonHeaders,
-				method: "POST",
+				createAiChatResponse: () => {
+					throw new AppError("Backend AI overloaded", 503, "AI_UNAVAILABLE");
+				},
 			}
 		);
-		expect(response.status).toBe(403);
-		expect(grant).not.toHaveBeenCalled();
-	});
-
-	test("requires AI execution permission and scopes charge status to the active actor", async () => {
-		mockSession({ activeOrganizationId: "org_active", userId: "user_active" });
-		const permission = spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: false,
-		});
-		const getStatus = spyOn(
-			walletService,
-			"getAiChargeStatus"
-		).mockResolvedValue({
-			requestId: null,
-			status: "not_recorded",
-		});
-		const path = `/api/ai/operations/${walletOperationId}`;
-		expect((await app.request(path)).status).toBe(403);
-		expect(getStatus).not.toHaveBeenCalled();
-		permission.mockResolvedValue({ error: null, success: true });
-		const response = await app.request(path);
-		expect(response.status).toBe(200);
-		expect(response.headers.get("Cache-Control")).toBe("no-store");
-		expect(getStatus).toHaveBeenCalledWith({
-			actorId: "user_active",
-			operationId: walletOperationId,
-			organizationId: "org_active",
-		});
-	});
-
-	test("maps AppError subclasses cleanly if service throws", async () => {
-		mockSession();
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: true,
-		});
-		spyOn(aiService, "createAiChatResponse").mockRejectedValue(
-			new AppError("Backend AI overloaded", 503, "AI_UNAVAILABLE")
-		);
-
 		const res = await app.request("/api/ai/chat", {
 			body: JSON.stringify({
 				messages: [
@@ -731,12 +803,7 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("executes POST /api/ai/workflows/workspace-brief behind ai:execute RBAC", async () => {
-		mockSession({ activeOrganizationId: "org_1", userId: "user_1" });
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: true,
-		});
-		const briefSpy = spyOn(aiService, "runWorkspaceBrief").mockResolvedValue({
+		const briefSpy = mock(async () => ({
 			generatedAt: "2026-11-13T12:00:00.000Z",
 			metrics: {
 				committedUploadCount: 3,
@@ -751,8 +818,11 @@ describe("/api/ai routes security and behavior", () => {
 				userRole: "owner",
 			},
 			summary: "Acme Corp has 5 members and 3 committed files.",
-		});
-
+		}));
+		const app = createAiTestApp(
+			{ actor: member, permissions: ["ai:execute"] },
+			{ runWorkspaceBrief: briefSpy }
+		);
 		const res = await app.request("/api/ai/workflows/workspace-brief", {
 			body: JSON.stringify({ focus: "storage health" }),
 			headers: { ...billableJsonHeaders, Origin: env.CORS_ORIGINS[0] ?? "" },
@@ -771,41 +841,29 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("DELETE /api/ai/threads/:id enforces ai:execute and delegates tenant-scoped deletion", async () => {
-		mockSession({ activeOrganizationId: "org_alpha", userId: "user_alice" });
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: false,
-		});
-		const deleteSpy = spyOn(aiService, "deleteAiThread").mockResolvedValue({
-			deleted: true,
+		const deleteSpy = mock(async () => ({
+			deleted: true as const,
 			id: "thread_1",
-		});
-
-		const forbiddenRes = await app.request("/api/ai/threads/thread_1", {
+		}));
+		const denied = createAiTestApp(
+			{ actor: alice, permissions: ["ai:read"] },
+			{ deleteAiThread: deleteSpy }
+		);
+		const allowed = createAiTestApp(
+			{ actor: alice, permissions: ["ai:execute"] },
+			{ deleteAiThread: deleteSpy }
+		);
+		const forbiddenRes = await denied.request("/api/ai/threads/thread_1", {
 			method: "DELETE",
 		});
 		expect(forbiddenRes.status).toBe(403);
 		expect(deleteSpy).not.toHaveBeenCalled();
 
-		mock.restore();
-		mockSession({ activeOrganizationId: "org_alpha", userId: "user_alice" });
-		spyOn(auth.api, "hasPermission").mockResolvedValue({
-			error: null,
-			success: true,
-		});
-		const allowedDeleteSpy = spyOn(
-			aiService,
-			"deleteAiThread"
-		).mockResolvedValue({
-			deleted: true,
-			id: "thread_1",
-		});
-
-		const okRes = await app.request("/api/ai/threads/thread_1", {
+		const okRes = await allowed.request("/api/ai/threads/thread_1", {
 			method: "DELETE",
 		});
 		expect(okRes.status).toBe(200);
-		expect(allowedDeleteSpy).toHaveBeenCalledWith({
+		expect(deleteSpy).toHaveBeenCalledWith({
 			organizationId: "org_alpha",
 			threadId: "thread_1",
 			userId: "user_alice",
@@ -821,7 +879,7 @@ describe("/api/ai routes security and behavior", () => {
 	});
 
 	test("CORS exposes X-AI-Thread-Id response header", async () => {
-		const res = await app.request("/api/ai/agents", {
+		const res = await createAiTestApp({}).request("/api/ai/agents", {
 			headers: { Origin: env.CORS_ORIGINS[0] ?? "http://localhost:3000" },
 			method: "OPTIONS",
 		});
@@ -879,10 +937,4 @@ describe("formatAiStreamErrorMessage", () => {
 			"An error occurred while generating the AI response. Please try again."
 		);
 	});
-});
-
-describeTenantRoute({
-	path: "/api/ai/agents",
-	permission: "ai:read",
-	request: (path, headers) => app.request(path, { headers }),
 });

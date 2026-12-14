@@ -6,14 +6,18 @@ import {
 } from "@workspace/shared/lifecycle";
 import { defaultLogger, logInfo, logWarning } from "@workspace/shared/logger";
 import { withTimeout } from "@workspace/shared/queues";
-import { app } from "./app";
+import { createApiApp } from "./app";
 import { env } from "./env";
+import { registerAiCoreHooks } from "./modules/ai/register";
 import { closeAiRuntime } from "./modules/ai/service";
 import { drainKnowledgeWork } from "./modules/knowledge/extract";
 import {
 	startKnowledgeSweeper,
 	stopKnowledgeSweeper,
 } from "./modules/knowledge/sweeper";
+
+registerAiCoreHooks();
+const app = createApiApp();
 
 const server = Bun.serve({
 	fetch(req, bunServer) {
