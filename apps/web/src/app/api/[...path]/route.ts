@@ -5,5 +5,5 @@ export const runtime = "nodejs";
 
 export const { DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT } =
 	createApiProxyHandler({
-		blockedPrefixes: ["/api/admin"],
+		blockedPrefixes: ["/api/admin", "/api/auth/admin"],
 	});
