@@ -228,12 +228,6 @@ const healthServer =
 			})
 		: null;
 
-if (healthServer) {
-	logInfo("WorkerService", "Health server listening", {
-		url: `http://${healthServer.hostname}:${healthServer.port}/healthz`,
-	});
-}
-
 async function closeHealthServer(): Promise<void> {
 	await healthServer?.stop(true);
 }
@@ -249,4 +243,11 @@ const lifecycle = createServiceLifecycle({
 	],
 });
 registerShutdownSignals(lifecycle);
+
+if (healthServer) {
+	logInfo("WorkerService", "Health server listening", {
+		url: `http://${healthServer.hostname}:${healthServer.port}/healthz`,
+	});
+}
+
 lifecycle.markReady();

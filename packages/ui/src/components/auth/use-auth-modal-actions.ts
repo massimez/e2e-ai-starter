@@ -199,6 +199,119 @@ function buildResetPasswordProps(
 	};
 }
 
+function createOtpSubmitHandler(
+	actions: AuthActionContext,
+	flow: PendingOtpFlow,
+	{
+		onSuccess,
+		startTwoFactorChallenge,
+	}: {
+		onSuccess: (() => Promise<void> | void) | undefined;
+		startTwoFactorChallenge: (origin: "signIn" | "signUp") => void;
+	}
+) {
+	const {
+		authClient,
+		feedback,
+		getAuthErrorMessage,
+		resetCaptcha,
+		setView,
+		toast,
+		translations,
+		tryAcquireCaptchaOptions,
+	} = actions;
+
+	return async (otp: string) => {
+		try {
+			const { error } = await authClient.emailOtp.verifyEmail({
+				email: flow.email,
+				otp,
+			});
+			if (error) {
+				const message = getAuthErrorMessage(
+					error,
+					feedback.verification_failed
+				);
+				toast.error(message);
+				return { error: message };
+			}
+
+			toast.success(translations.notifications.email_verified);
+			const captchaOptions = await tryAcquireCaptchaOptions();
+			if (!captchaOptions) {
+				setView("signIn");
+				return;
+			}
+
+			const signInRes = await authClient.signIn.email(
+				{ email: flow.email, password: flow.password },
+				captchaOptions.headers ? captchaOptions : undefined
+			);
+			if (signInRes.error) {
+				resetCaptcha();
+				const message = getAuthErrorMessage(
+					signInRes.error,
+					feedback.automatic_signin_failed
+				);
+				toast.error(message);
+				setView("signIn");
+				return;
+			}
+			if (isTwoFactorRedirectPayload(signInRes.data)) {
+				startTwoFactorChallenge(flow.origin);
+				return;
+			}
+			await onSuccess?.();
+		} catch (error) {
+			resetCaptcha();
+			const message = getAuthErrorMessage(
+				error as AuthErrorLike,
+				feedback.verification_failed
+			);
+			toast.error(message);
+			return { error: message };
+		}
+	};
+}
+
+function createOtpResendHandler(actions: AuthActionContext, email: string) {
+	const {
+		authClient,
+		feedback,
+		getAuthErrorMessage,
+		resetCaptcha,
+		toast,
+		translations,
+		tryAcquireCaptchaOptions,
+	} = actions;
+
+	return async () => {
+		const captchaOptions = await tryAcquireCaptchaOptions();
+		if (!captchaOptions) {
+			return null;
+		}
+		try {
+			const { error } = await authClient.emailOtp.sendVerificationOtp(
+				{ email, type: "email-verification" },
+				captchaOptions.headers ? captchaOptions : undefined
+			);
+			resetCaptcha();
+			if (error) {
+				toast.error(getAuthErrorMessage(error, feedback.resend_failed));
+				return null;
+			}
+			toast.success(translations.notifications.verification_resent);
+			return { status: 200, statusText: "OK" };
+		} catch (error) {
+			resetCaptcha();
+			toast.error(
+				getAuthErrorMessage(error as AuthErrorLike, feedback.resend_failed)
+			);
+			return null;
+		}
+	};
+}
+
 function buildOtpProps(
 	actions: AuthActionContext,
 	flow: PendingOtpFlow,
@@ -212,102 +325,20 @@ function buildOtpProps(
 		startTwoFactorChallenge: (origin: "signIn" | "signUp") => void;
 	}
 ): OtpVerificationProps {
-	const {
-		authClient,
-		feedback,
-		getAuthErrorMessage,
-		resetCaptcha,
-		setView,
-		toast,
-		translations,
-		tryAcquireCaptchaOptions,
-	} = actions;
-
 	return {
-		title: translations.otpVerification.title,
-		description: translations.otpVerification.description.replace(
+		title: actions.translations.otpVerification.title,
+		description: actions.translations.otpVerification.description.replace(
 			"{email}",
 			`\u2066${flow.email}\u2069`
 		),
 		length: 6,
 		locale,
-		translations: translations.otpVerification,
-		onSubmit: async (otp: string) => {
-			try {
-				const { error } = await authClient.emailOtp.verifyEmail({
-					email: flow.email,
-					otp,
-				});
-				if (error) {
-					const message = getAuthErrorMessage(
-						error,
-						feedback.verification_failed
-					);
-					toast.error(message);
-					return { error: message };
-				}
-
-				toast.success(translations.notifications.email_verified);
-				const captchaOptions = await tryAcquireCaptchaOptions();
-				if (!captchaOptions) {
-					setView("signIn");
-					return;
-				}
-
-				const signInRes = await authClient.signIn.email(
-					{ email: flow.email, password: flow.password },
-					captchaOptions.headers ? captchaOptions : undefined
-				);
-				if (signInRes.error) {
-					resetCaptcha();
-					const message = getAuthErrorMessage(
-						signInRes.error,
-						feedback.automatic_signin_failed
-					);
-					toast.error(message);
-					setView("signIn");
-					return;
-				}
-				if (isTwoFactorRedirectPayload(signInRes.data)) {
-					startTwoFactorChallenge(flow.origin);
-					return;
-				}
-				await onSuccess?.();
-			} catch (error) {
-				resetCaptcha();
-				const message = getAuthErrorMessage(
-					error as AuthErrorLike,
-					feedback.verification_failed
-				);
-				toast.error(message);
-				return { error: message };
-			}
-		},
-		onResend: async () => {
-			const captchaOptions = await tryAcquireCaptchaOptions();
-			if (!captchaOptions) {
-				return null;
-			}
-			try {
-				const { error } = await authClient.emailOtp.sendVerificationOtp(
-					{ email: flow.email, type: "email-verification" },
-					captchaOptions.headers ? captchaOptions : undefined
-				);
-				resetCaptcha();
-				if (error) {
-					toast.error(getAuthErrorMessage(error, feedback.resend_failed));
-					return null;
-				}
-				toast.success(translations.notifications.verification_resent);
-				return { status: 200, statusText: "OK" };
-			} catch (error) {
-				resetCaptcha();
-				toast.error(
-					getAuthErrorMessage(error as AuthErrorLike, feedback.resend_failed)
-				);
-				return null;
-			}
-		},
+		translations: actions.translations.otpVerification,
+		onSubmit: createOtpSubmitHandler(actions, flow, {
+			onSuccess,
+			startTwoFactorChallenge,
+		}),
+		onResend: createOtpResendHandler(actions, flow.email),
 	};
 }
 
@@ -558,6 +589,99 @@ function createSignUpAndSocialActions(
 	return { handleSignUp, handleSocialLogin };
 }
 
+function createSendResetCodeHandler(
+	actionContext: AuthActionContext,
+	onResetOtpSent: (email: string) => void
+) {
+	return async (email: string) => {
+		const captchaOptions = await actionContext.tryAcquireCaptchaOptions();
+		if (!captchaOptions) {
+			return;
+		}
+		try {
+			const { error } = await actionContext.authClient.forgetPassword.emailOtp(
+				{ email },
+				captchaOptions.headers ? captchaOptions : undefined
+			);
+			if (error) {
+				actionContext.resetCaptcha();
+				actionContext.toast.error(
+					actionContext.getAuthErrorMessage(
+						error,
+						actionContext.feedback.send_reset_failed
+					)
+				);
+				return;
+			}
+			actionContext.toast.success(
+				actionContext.translations.notifications.reset_otp_sent
+			);
+			onResetOtpSent(email);
+		} catch (error) {
+			actionContext.resetCaptcha();
+			actionContext.toast.error(
+				actionContext.getAuthErrorMessage(
+					error as AuthErrorLike,
+					actionContext.feedback.send_reset_failed
+				)
+			);
+		}
+	};
+}
+
+function buildPendingFlowProps(
+	actionContext: AuthActionContext,
+	{
+		clearResetEmail,
+		clearTwoFactorOrigin,
+		locale,
+		onPasswordResetSuccess,
+		onSignInSuccess,
+		onSignUpSuccess,
+		pendingOtp,
+		pendingResetEmail,
+		pendingTwoFactorOrigin,
+		startTwoFactorChallenge,
+	}: {
+		clearResetEmail: () => void;
+		clearTwoFactorOrigin: () => void;
+		locale: string | undefined;
+		onPasswordResetSuccess: (() => void) | undefined;
+		onSignInSuccess: (() => Promise<void> | void) | undefined;
+		onSignUpSuccess: (() => Promise<void> | void) | undefined;
+		pendingOtp: PendingOtpFlow | null;
+		pendingResetEmail: string | null;
+		pendingTwoFactorOrigin: "signIn" | "signUp" | null;
+		startTwoFactorChallenge: (origin: "signIn" | "signUp") => void;
+	}
+) {
+	return {
+		otpProps: pendingOtp
+			? buildOtpProps(actionContext, pendingOtp, {
+					locale,
+					onSuccess:
+						pendingOtp.origin === "signUp" ? onSignUpSuccess : onSignInSuccess,
+					startTwoFactorChallenge,
+				})
+			: null,
+		resetPasswordProps: pendingResetEmail
+			? buildResetPasswordProps(actionContext, pendingResetEmail, () => {
+					clearResetEmail();
+					onPasswordResetSuccess?.();
+				})
+			: null,
+		twoFactorProps: pendingTwoFactorOrigin
+			? buildTwoFactorProps(
+					actionContext,
+					pendingTwoFactorOrigin === "signUp"
+						? onSignUpSuccess
+						: onSignInSuccess,
+					clearTwoFactorOrigin
+				)
+			: null,
+	};
+}
+
 export function useAuthModalActions(options: UseAuthModalActionsParams) {
 	const {
 		locale,
@@ -603,41 +727,13 @@ export function useAuthModalActions(options: UseAuthModalActionsParams) {
 		startEmailVerification
 	);
 
-	const handleSendResetCode = async (email: string) => {
-		const captchaOptions = await actionContext.tryAcquireCaptchaOptions();
-		if (!captchaOptions) {
-			return;
-		}
-		try {
-			const { error } = await actionContext.authClient.forgetPassword.emailOtp(
-				{ email },
-				captchaOptions.headers ? captchaOptions : undefined
-			);
-			if (error) {
-				actionContext.resetCaptcha();
-				actionContext.toast.error(
-					actionContext.getAuthErrorMessage(
-						error,
-						actionContext.feedback.send_reset_failed
-					)
-				);
-				return;
-			}
-			actionContext.toast.success(
-				actionContext.translations.notifications.reset_otp_sent
-			);
+	const handleSendResetCode = createSendResetCodeHandler(
+		actionContext,
+		(email) => {
 			setPendingResetEmail(email);
 			setView("resetPasswordOtp");
-		} catch (error) {
-			actionContext.resetCaptcha();
-			actionContext.toast.error(
-				actionContext.getAuthErrorMessage(
-					error as AuthErrorLike,
-					actionContext.feedback.send_reset_failed
-				)
-			);
 		}
-	};
+	);
 
 	const clearPendingFlows = useCallback(() => {
 		setPendingOtp(null);
@@ -645,29 +741,18 @@ export function useAuthModalActions(options: UseAuthModalActionsParams) {
 		setPendingTwoFactorOrigin(null);
 	}, []);
 
-	const otpProps = pendingOtp
-		? buildOtpProps(actionContext, pendingOtp, {
-				locale,
-				onSuccess:
-					pendingOtp.origin === "signUp" ? onSignUpSuccess : onSignInSuccess,
-				startTwoFactorChallenge,
-			})
-		: null;
-
-	const resetPasswordProps = pendingResetEmail
-		? buildResetPasswordProps(actionContext, pendingResetEmail, () => {
-				setPendingResetEmail(null);
-				onPasswordResetSuccess?.();
-			})
-		: null;
-
-	const twoFactorProps = pendingTwoFactorOrigin
-		? buildTwoFactorProps(
-				actionContext,
-				pendingTwoFactorOrigin === "signUp" ? onSignUpSuccess : onSignInSuccess,
-				() => setPendingTwoFactorOrigin(null)
-			)
-		: null;
+	const pendingProps = buildPendingFlowProps(actionContext, {
+		clearResetEmail: () => setPendingResetEmail(null),
+		clearTwoFactorOrigin: () => setPendingTwoFactorOrigin(null),
+		locale,
+		onPasswordResetSuccess,
+		onSignInSuccess,
+		onSignUpSuccess,
+		pendingOtp,
+		pendingResetEmail,
+		pendingTwoFactorOrigin,
+		startTwoFactorChallenge,
+	});
 
 	return {
 		clearPendingFlows,
@@ -675,9 +760,7 @@ export function useAuthModalActions(options: UseAuthModalActionsParams) {
 		handleSignIn,
 		handleSignUp,
 		handleSocialLogin,
-		otpProps,
-		resetPasswordProps,
-		twoFactorProps,
+		...pendingProps,
 		verificationOrigin: pendingOtp?.origin ?? "signUp",
 	};
 }
