@@ -12,7 +12,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@workspace/ui/components/card";
-import { DeleteConfirmationDialog } from "@workspace/ui/components/delete-confirmation-dialog";
+import { ConfirmationDialog } from "@workspace/ui/components/confirmation-dialog";
 import {
 	client,
 	orgHeadersInit,
@@ -221,7 +221,7 @@ export function ThreadHistorySidebar({
 				</CardContent>
 			</Card>
 
-			<DeleteConfirmationDialog
+			<ConfirmationDialog
 				cancelLabel={tCommon("cancel")}
 				confirmLabel={t("deleteDialog.confirm")}
 				description={t("deleteDialog.description", {

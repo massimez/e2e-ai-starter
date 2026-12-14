@@ -17,12 +17,13 @@ import { Loader2 } from "lucide-react";
 import type * as React from "react";
 import { useId, useState } from "react";
 
-export interface DeleteConfirmationDialogProps {
+export interface ConfirmationDialogProps {
 	cancelLabel?: string;
 	children?: React.ReactNode;
 	confirmationKeyword?: string;
 	confirmationPrompt?: React.ReactNode;
 	confirmLabel?: string;
+	confirmVariant?: "destructive" | "primary" | "secondary" | "outline";
 	description?: string;
 	disabled?: boolean;
 	onConfirm: () => void | Promise<void>;
@@ -32,20 +33,21 @@ export interface DeleteConfirmationDialogProps {
 	title?: string;
 }
 
-export function DeleteConfirmationDialog({
+export function ConfirmationDialog({
 	onConfirm,
 	cancelLabel = "Cancel",
 	processingLabel = "Processing...",
 	title = "Are you absolutely sure?",
-	description = "This action cannot be undone. This will permanently delete the item.",
-	confirmLabel = "Delete",
+	description = "This action cannot be undone.",
+	confirmLabel = "Confirm",
+	confirmVariant = "destructive",
 	confirmationKeyword,
 	confirmationPrompt,
 	children,
 	disabled,
 	open,
 	onOpenChange,
-}: DeleteConfirmationDialogProps) {
+}: ConfirmationDialogProps) {
 	const inputId = useId();
 	const [typedKeyword, setTypedKeyword] = useState("");
 	const [isOpen, setIsOpen] = useState(open ?? false);
@@ -119,6 +121,7 @@ export function DeleteConfirmationDialog({
 							)}
 						</Label>
 						<Input
+							autoComplete="off"
 							autoFocus
 							disabled={isConfirming}
 							id={inputId}
@@ -142,7 +145,7 @@ export function DeleteConfirmationDialog({
 							void handleConfirm();
 						}}
 						type="button"
-						variant="destructive"
+						variant={confirmVariant}
 					>
 						{isConfirming ? (
 							<>

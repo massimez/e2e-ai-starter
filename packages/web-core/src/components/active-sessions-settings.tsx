@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
-import { DeleteConfirmationDialog } from "@workspace/ui/components/delete-confirmation-dialog";
+import { ConfirmationDialog } from "@workspace/ui/components/confirmation-dialog";
 import {
 	SettingsSection,
 	SettingsSectionHeader,
@@ -173,7 +173,7 @@ function ActiveSessionList({
 							</p>
 						</div>
 						{isCurrent ? null : (
-							<DeleteConfirmationDialog
+							<ConfirmationDialog
 								cancelLabel={labels.cancel}
 								confirmLabel={labels.signOut}
 								description={labels.formatSignOutSessionDescription(
@@ -193,7 +193,7 @@ function ActiveSessionList({
 								>
 									{labels.signOut}
 								</Button>
-							</DeleteConfirmationDialog>
+							</ConfirmationDialog>
 						)}
 					</li>
 				);
@@ -355,7 +355,7 @@ export function ActiveSessionsSettingsSection({
 			<SettingsSectionHeader
 				action={
 					currentId && query.isSuccess && hasOthers ? (
-						<DeleteConfirmationDialog
+						<ConfirmationDialog
 							cancelLabel={labels.cancel}
 							confirmLabel={labels.signOutOthers}
 							description={labels.signOutOthersDescription}
@@ -366,7 +366,7 @@ export function ActiveSessionsSettingsSection({
 							<Button size="sm" variant="outline">
 								{labels.signOutOthers}
 							</Button>
-						</DeleteConfirmationDialog>
+						</ConfirmationDialog>
 					) : undefined
 				}
 				description={labels.description}

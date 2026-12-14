@@ -95,13 +95,13 @@ export const SignIn = ({
 	};
 
 	return (
-		<div className="flex flex-col gap-6">
-			<AuthHeader className="space-y-2">
-				<AuthTitle className="text-center text-2xl font-semibold">
+		<div className="flex flex-col gap-5">
+			<AuthHeader className="space-y-1.5 text-center sm:text-center">
+				<AuthTitle className="text-center text-2xl font-semibold tracking-tight">
 					{translations.title}
 				</AuthTitle>
-				<AuthDescription className="sr-only">
-					{translations.email_or}
+				<AuthDescription className="text-muted-foreground text-center text-sm">
+					{translations.subtitle}
 				</AuthDescription>
 			</AuthHeader>
 
@@ -114,7 +114,7 @@ export const SignIn = ({
 
 			{/* Email/Password Form */}
 			<form className="space-y-4" noValidate onSubmit={handleSubmit}>
-				<div className="space-y-2">
+				<div className="space-y-1.5">
 					<Label className="text-sm font-medium" htmlFor={emailId}>
 						{translations.email_label}
 					</Label>
@@ -122,14 +122,14 @@ export const SignIn = ({
 						aria-describedby={errorField === "email" ? errorId : undefined}
 						aria-invalid={errorField === "email" ? true : undefined}
 						autoComplete="email"
-						className="h-12"
+						className="h-11"
 						dir="ltr"
 						id={emailId}
 						onChange={(e) => {
 							setEmail(e.target.value);
 							clearError();
 						}}
-						placeholder={translations.email_label}
+						placeholder={translations.email_placeholder}
 						ref={emailRef}
 						required
 						type="email"
@@ -145,7 +145,7 @@ export const SignIn = ({
 					label={translations.password_label}
 					labelAccessory={
 						<button
-							className="text-sm font-medium underline hover:no-underline"
+							className="text-muted-foreground hover:text-foreground text-xs font-medium underline underline-offset-4 transition-colors"
 							onClick={() => {
 								void onForgetPasswordClick();
 							}}
@@ -158,6 +158,7 @@ export const SignIn = ({
 						setPassword(e.target.value);
 						clearError();
 					}}
+					placeholder={translations.password_placeholder}
 					ref={passwordRef}
 					required
 					value={password}
@@ -167,15 +168,17 @@ export const SignIn = ({
 
 				{captchaSlot}
 
-				<AuthSubmitButton label={translations.submit} loading={loading} />
+				<div className="pt-1">
+					<AuthSubmitButton label={translations.submit} loading={loading} />
+				</div>
 			</form>
 
 			{onSignUpClick ? (
-				<AuthFooter className="flex justify-center sm:justify-center">
-					<div className="text-center text-sm">
+				<AuthFooter className="border-border/60 flex justify-center border-t pt-4 sm:justify-center">
+					<div className="text-muted-foreground text-center text-sm">
 						{translations.no_account}{" "}
 						<button
-							className="font-medium underline hover:no-underline"
+							className="text-foreground hover:text-primary font-medium underline underline-offset-4 transition-colors"
 							onClick={() => {
 								void onSignUpClick();
 							}}

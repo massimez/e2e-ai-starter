@@ -68,24 +68,12 @@ function SignUpFields({
 	setFirstName: React.Dispatch<React.SetStateAction<string>>;
 	setLastName: React.Dispatch<React.SetStateAction<string>>;
 	setPassword: React.Dispatch<React.SetStateAction<string>>;
-	translations: {
-		title: string;
-		google_continue: string;
-		email_or: string;
-		first_name_label: string;
-		last_name_label: string;
-		email_label: string;
-		password_label: string;
-		terms: string;
-		submit: string;
-		has_account: string;
-		sign_in: string;
-	};
+	translations: AuthTranslations["signUp"];
 }) {
 	return (
 		<form className="space-y-4" noValidate onSubmit={handleSubmit}>
-			<div className="grid grid-cols-2 gap-4">
-				<div className="space-y-2">
+			<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<div className="space-y-1.5">
 					<Label className="text-sm font-medium" htmlFor={firstNameId}>
 						{translations.first_name_label}
 					</Label>
@@ -93,19 +81,19 @@ function SignUpFields({
 						aria-describedby={errorField === "firstName" ? errorId : undefined}
 						aria-invalid={errorField === "firstName" ? true : undefined}
 						autoComplete="given-name"
-						className="h-12"
+						className="h-11"
 						id={firstNameId}
 						onChange={(e) => {
 							setFirstName(e.target.value);
 							clearError();
 						}}
-						placeholder={translations.first_name_label}
+						placeholder={translations.first_name_placeholder}
 						ref={firstNameRef}
 						required
 						value={firstName}
 					/>
 				</div>
-				<div className="space-y-2">
+				<div className="space-y-1.5">
 					<Label className="text-sm font-medium" htmlFor={lastNameId}>
 						{translations.last_name_label}
 					</Label>
@@ -113,13 +101,13 @@ function SignUpFields({
 						aria-describedby={errorField === "lastName" ? errorId : undefined}
 						aria-invalid={errorField === "lastName" ? true : undefined}
 						autoComplete="family-name"
-						className="h-12"
+						className="h-11"
 						id={lastNameId}
 						onChange={(e) => {
 							setLastName(e.target.value);
 							clearError();
 						}}
-						placeholder={translations.last_name_label}
+						placeholder={translations.last_name_placeholder}
 						ref={lastNameRef}
 						required
 						value={lastName}
@@ -127,7 +115,7 @@ function SignUpFields({
 				</div>
 			</div>
 
-			<div className="space-y-2">
+			<div className="space-y-1.5">
 				<Label className="text-sm font-medium" htmlFor={emailId}>
 					{translations.email_label}
 				</Label>
@@ -135,14 +123,14 @@ function SignUpFields({
 					aria-describedby={errorField === "email" ? errorId : undefined}
 					aria-invalid={errorField === "email" ? true : undefined}
 					autoComplete="email"
-					className="h-12"
+					className="h-11"
 					dir="ltr"
 					id={emailId}
 					onChange={(e) => {
 						setEmail(e.target.value);
 						clearError();
 					}}
-					placeholder={translations.email_label}
+					placeholder={translations.email_placeholder}
 					ref={emailRef}
 					required
 					type="email"
@@ -154,6 +142,7 @@ function SignUpFields({
 				aria-describedby={errorField === "password" ? errorId : undefined}
 				aria-invalid={errorField === "password" ? true : undefined}
 				autoComplete="new-password"
+				hint={translations.password_hint}
 				id={passwordId}
 				label={translations.password_label}
 				minLength={8}
@@ -161,6 +150,7 @@ function SignUpFields({
 					setPassword(e.target.value);
 					clearError();
 				}}
+				placeholder={translations.password_placeholder}
 				ref={passwordRef}
 				required
 				value={password}
@@ -170,11 +160,28 @@ function SignUpFields({
 
 			{captchaSlot}
 
-			<div>
-				<p className="text-muted-foreground mt-6 mb-3 text-center text-xs">
-					{translations.terms}
-				</p>
+			<div className="space-y-3 pt-1">
 				<AuthSubmitButton label={translations.submit} loading={loading} />
+				<p className="text-muted-foreground text-center text-xs leading-relaxed text-balance">
+					{translations.terms}{" "}
+					<a
+						className="text-foreground hover:text-primary whitespace-nowrap underline underline-offset-4 transition-colors"
+						href="/terms"
+						rel="noopener noreferrer"
+						target="_blank"
+					>
+						{translations.terms_link}
+					</a>
+					{" · "}
+					<a
+						className="text-foreground hover:text-primary whitespace-nowrap underline underline-offset-4 transition-colors"
+						href="/privacy"
+						rel="noopener noreferrer"
+						target="_blank"
+					>
+						{translations.privacy_link}
+					</a>
+				</p>
 			</div>
 		</form>
 	);
@@ -288,13 +295,13 @@ export const SignUp = ({
 	};
 
 	return (
-		<div className="flex flex-col gap-6">
-			<AuthHeader className="space-y-2 text-center">
-				<AuthTitle className="text-center text-2xl font-semibold">
+		<div className="flex flex-col gap-5">
+			<AuthHeader className="space-y-1.5 text-center sm:text-center">
+				<AuthTitle className="text-center text-2xl font-semibold tracking-tight">
 					{translations.title}
 				</AuthTitle>
-				<AuthDescription className="sr-only">
-					{translations.email_or}
+				<AuthDescription className="text-muted-foreground text-center text-sm">
+					{translations.subtitle}
 				</AuthDescription>
 			</AuthHeader>
 
@@ -333,11 +340,11 @@ export const SignUp = ({
 				translations={translations}
 			/>
 
-			<AuthFooter className="flex justify-center sm:justify-center">
-				<div className="text-center text-sm">
+			<AuthFooter className="border-border/60 flex justify-center border-t pt-4 sm:justify-center">
+				<div className="text-muted-foreground text-center text-sm">
 					{translations.has_account}{" "}
 					<button
-						className="font-medium underline hover:no-underline"
+						className="text-foreground hover:text-primary font-medium underline underline-offset-4 transition-colors"
 						onClick={() => onClickSignIn()}
 						type="button"
 					>

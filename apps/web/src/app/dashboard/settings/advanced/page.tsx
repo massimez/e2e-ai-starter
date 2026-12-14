@@ -2,7 +2,7 @@
 
 import { parseMemberRoles } from "@workspace/shared/permissions";
 import { Button } from "@workspace/ui/components/button";
-import { DeleteConfirmationDialog } from "@workspace/ui/components/delete-confirmation-dialog";
+import { ConfirmationDialog } from "@workspace/ui/components/confirmation-dialog";
 import {
 	Dialog,
 	DialogContent,
@@ -271,7 +271,7 @@ export default function AdvancedSettingsPage() {
 							</p>
 						</div>
 
-						<DeleteConfirmationDialog
+						<ConfirmationDialog
 							cancelLabel={tCommon("cancel")}
 							confirmationKeyword={orgSlug}
 							confirmationPrompt={t.rich("delete.confirmPrompt", {
@@ -300,7 +300,7 @@ export default function AdvancedSettingsPage() {
 								<Trash2 className="h-4 w-4" />
 								{t("delete.button")}
 							</Button>
-						</DeleteConfirmationDialog>
+						</ConfirmationDialog>
 					</div>
 				</SettingsSectionContent>
 			</SettingsSection>

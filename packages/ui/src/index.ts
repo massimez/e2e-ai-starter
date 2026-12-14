@@ -5,7 +5,7 @@ export * from "./components/brand-mark";
 export * from "./components/button";
 export * from "./components/card";
 export * from "./components/checkbox";
-export * from "./components/delete-confirmation-dialog";
+export * from "./components/confirmation-dialog";
 export * from "./components/dialog";
 export * from "./components/dropdown-menu";
 export * from "./components/input";

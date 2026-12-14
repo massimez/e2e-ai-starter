@@ -7,7 +7,7 @@ import type {
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox, type CheckedState } from "@workspace/ui/components/checkbox";
-import { DeleteConfirmationDialog } from "@workspace/ui/components/delete-confirmation-dialog";
+import { ConfirmationDialog } from "@workspace/ui/components/confirmation-dialog";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import {
@@ -540,7 +540,7 @@ export default function RolesSettingsPage() {
 				/>
 			</div>
 
-			<DeleteConfirmationDialog
+			<ConfirmationDialog
 				cancelLabel={tCommon("cancel")}
 				confirmLabel={t("deleteDialog.confirm")}
 				description={t("deleteDialog.description", {

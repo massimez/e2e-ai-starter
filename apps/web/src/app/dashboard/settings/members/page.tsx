@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@workspace/ui/components/button";
-import { DeleteConfirmationDialog } from "@workspace/ui/components/delete-confirmation-dialog";
+import { ConfirmationDialog } from "@workspace/ui/components/confirmation-dialog";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import {
@@ -355,7 +355,7 @@ function MembershipDialogs({
 				open={isInviteOpen}
 			/>
 
-			<DeleteConfirmationDialog
+			<ConfirmationDialog
 				cancelLabel={tCommon("cancel")}
 				confirmLabel={t("dialogs.removeMember.confirm")}
 				description={t("dialogs.removeMember.description", {
@@ -373,7 +373,7 @@ function MembershipDialogs({
 				title={t("dialogs.removeMember.title")}
 			/>
 
-			<DeleteConfirmationDialog
+			<ConfirmationDialog
 				cancelLabel={tCommon("cancel")}
 				confirmLabel={t("dialogs.revokeInvite.confirm")}
 				description={t("dialogs.revokeInvite.description", {
@@ -390,7 +390,7 @@ function MembershipDialogs({
 				title={t("dialogs.revokeInvite.title")}
 			/>
 
-			<DeleteConfirmationDialog
+			<ConfirmationDialog
 				cancelLabel={tCommon("cancel")}
 				confirmLabel={t("dialogs.leaveWorkspace.confirm")}
 				description={t("dialogs.leaveWorkspace.description")}

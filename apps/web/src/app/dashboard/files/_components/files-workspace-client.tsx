@@ -3,7 +3,7 @@
 import { STORAGE_CONFIG } from "@workspace/shared/storage";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
-import { DeleteConfirmationDialog } from "@workspace/ui/components/delete-confirmation-dialog";
+import { ConfirmationDialog } from "@workspace/ui/components/confirmation-dialog";
 import { ArrowLeft, FileText, FolderOpen, Loader2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -280,7 +280,7 @@ function StorageManagementDialogs({
 				upload={uploadToMove}
 			/>
 
-			<DeleteConfirmationDialog
+			<ConfirmationDialog
 				cancelLabel={t("common.cancel")}
 				confirmLabel={t("dialogs.deleteFile")}
 				description={t("dialogs.deleteFileDescription", {
@@ -301,7 +301,7 @@ function StorageManagementDialogs({
 				title={t("dialogs.deleteFile")}
 			/>
 
-			<DeleteConfirmationDialog
+			<ConfirmationDialog
 				cancelLabel={t("common.cancel")}
 				confirmLabel={
 					folderDeleteCount > 0

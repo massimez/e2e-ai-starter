@@ -39,7 +39,7 @@ export function AuthSubmitButton({
 	return (
 		<Button
 			aria-busy={loading || undefined}
-			className="h-12 w-full text-base font-medium"
+			className="h-11 w-full text-sm font-medium"
 			disabled={loading || disabled}
 			type="submit"
 		>
@@ -73,7 +73,7 @@ export function SocialAuthDivider({
 		<>
 			<div className="flex gap-3">
 				<Button
-					className="h-12 flex-1 gap-2"
+					className="h-11 flex-1 gap-2"
 					disabled={loading}
 					onClick={() => onSocialClick("google")}
 					type="button"
@@ -100,12 +100,15 @@ export function SocialAuthDivider({
 
 interface PasswordFieldProps
 	extends Omit<ComponentProps<typeof Input>, "id" | "type"> {
+	hint?: string;
 	id: string;
 	label: string;
 	labelAccessory?: React.ReactNode;
 }
 
 export function PasswordField({
+	"aria-describedby": ariaDescribedBy,
+	hint,
 	id,
 	label,
 	labelAccessory,
@@ -114,11 +117,14 @@ export function PasswordField({
 }: PasswordFieldProps) {
 	const feedback = useAuthFeedback();
 	const [showPassword, setShowPassword] = useState(false);
+	const hintId = hint ? `${id}-hint` : undefined;
+	const describedBy =
+		[hintId, ariaDescribedBy].filter(Boolean).join(" ") || undefined;
 
 	return (
-		<div className="space-y-2">
+		<div className="space-y-1.5">
 			{labelAccessory ? (
-				<div className="flex items-center justify-between">
+				<div className="flex items-center justify-between gap-2">
 					<Label className="text-sm font-medium" htmlFor={id}>
 						{label}
 					</Label>
@@ -133,7 +139,8 @@ export function PasswordField({
 			<div className="relative">
 				<Input
 					{...inputProps}
-					className="h-12 pe-12"
+					aria-describedby={describedBy}
+					className="h-11 pe-11"
 					id={id}
 					placeholder={placeholder ?? label}
 					type={showPassword ? "text" : "password"}
@@ -143,17 +150,23 @@ export function PasswordField({
 						showPassword ? feedback.hide_password : feedback.show_password
 					}
 					aria-pressed={showPassword}
-					className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute inset-e-1 top-1/2 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
+					className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute inset-e-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
 					onClick={() => setShowPassword((prev) => !prev)}
 					type="button"
 				>
 					{showPassword ? (
-						<EyeOff aria-hidden="true" className="h-5 w-5" />
+						<EyeOff aria-hidden="true" className="h-4 w-4" />
 					) : (
-						<Eye aria-hidden="true" className="h-5 w-5" />
+						<Eye aria-hidden="true" className="h-4 w-4" />
 					)}
 				</button>
 			</div>
+
+			{hint ? (
+				<p className="text-muted-foreground text-xs" id={hintId}>
+					{hint}
+				</p>
+			) : null}
 		</div>
 	);
 }
