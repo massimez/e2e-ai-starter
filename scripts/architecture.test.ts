@@ -72,6 +72,7 @@ function usesRouter(source: string, factory: string, jsx = false) {
 }
 
 const expectedScope: Record<string, string> = {
+	account: "Account",
 	admin: "Admin",
 	auth: "Public",
 	billing: "Public",

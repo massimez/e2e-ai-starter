@@ -37,7 +37,20 @@
     "loading": "Chargement du profil…",
     "loadError": "Impossible de charger votre profil.",
     "saveError": "Impossible d’enregistrer votre profil.",
-    "saveErrorRetry": "Impossible d’enregistrer votre profil. Réessayez."
+    "saveErrorRetry": "Impossible d’enregistrer votre profil. Réessayez.",
+    "deleteAccount": {
+      "title": "Supprimer le compte",
+      "description": "Effacez définitivement votre compte personnel et vos conversations IA associées.",
+      "warning": "Cette action est irréversible. Transférez la propriété ou supprimez d’abord les espaces de travail dont vous êtes le seul propriétaire.",
+      "button": "Supprimer le compte",
+      "dialogTitle": "Supprimer définitivement votre compte ?",
+      "dialogDescription": "Votre profil, vos sessions actives, vos notifications et votre mémoire IA personnelle seront définitivement supprimés.",
+      "confirmLabel": "Saisissez DELETE pour confirmer",
+      "confirmButton": "Supprimer définitivement",
+      "deleting": "Suppression…",
+      "deleted": "Votre compte a été supprimé.",
+      "deleteError": "Impossible de supprimer votre compte."
+    }
   },
   "security": {
     "metadataTitle": "Sécurité du compte",

@@ -3,7 +3,8 @@ import { BrandMark } from "@workspace/ui/components/brand-mark";
 import { GitHubIcon } from "@workspace/ui/components/icons/brands";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { buildLocalizedPath } from "@/i18n/routing";
+import { CookiePreferencesButton } from "@/components/cookie-preferences-button";
+import { buildLocalizedPath, isPublicLocalizedPath } from "@/i18n/routing";
 
 const FOOTER_COLUMNS = [
 	{
@@ -36,6 +37,15 @@ const FOOTER_COLUMNS = [
 			{ href: "/settings/account", labelKey: "footer.links.accountSettings" },
 		],
 	},
+	{
+		headingKey: "footer.columns.legal",
+		links: [
+			{ href: "/terms", labelKey: "footer.links.terms" },
+			{ href: "/privacy", labelKey: "footer.links.privacy" },
+			{ href: "/cookies", labelKey: "footer.links.cookies" },
+			{ href: "/contact", labelKey: "footer.links.contact" },
+		],
+	},
 ] as const;
 
 export async function SiteFooter() {
@@ -44,8 +54,15 @@ export async function SiteFooter() {
 		getTranslations("Shell"),
 	]);
 	const homeHref = buildLocalizedPath(locale);
-	const resolveFooterHref = (href: string) =>
-		href.startsWith("/#") ? `${homeHref}${href.slice(1)}` : href;
+	const resolveFooterHref = (href: string) => {
+		if (href.startsWith("/#")) {
+			return `${homeHref}${href.slice(1)}`;
+		}
+		if (isPublicLocalizedPath(href)) {
+			return buildLocalizedPath(locale, href);
+		}
+		return href;
+	};
 
 	return (
 		<footer className="border-border/70 bg-muted/20 text-muted-foreground w-full border-t">
@@ -66,7 +83,7 @@ export async function SiteFooter() {
 
 					<nav
 						aria-label={t("footer.navLabel")}
-						className="grid grid-cols-2 gap-8 sm:grid-cols-3"
+						className="grid grid-cols-2 gap-8 sm:grid-cols-4"
 					>
 						{FOOTER_COLUMNS.map((column) => (
 							<div className="space-y-3" key={column.headingKey}>
@@ -95,17 +112,20 @@ export async function SiteFooter() {
 						{t("footer.colophon")}
 					</p>
 
-					{APP_CONFIG.repositoryUrl ? (
-						<a
-							aria-label={t("footer.githubLabel")}
-							className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
-							href={APP_CONFIG.repositoryUrl}
-							rel="noopener noreferrer"
-							target="_blank"
-						>
-							<GitHubIcon aria-hidden="true" className="size-4" />
-						</a>
-					) : null}
+					<div className="flex items-center gap-4">
+						<CookiePreferencesButton label={t("footer.cookiePreferences")} />
+						{APP_CONFIG.repositoryUrl ? (
+							<a
+								aria-label={t("footer.githubLabel")}
+								className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
+								href={APP_CONFIG.repositoryUrl}
+								rel="noopener noreferrer"
+								target="_blank"
+							>
+								<GitHubIcon aria-hidden="true" className="size-4" />
+							</a>
+						) : null}
+					</div>
 				</div>
 			</div>
 		</footer>

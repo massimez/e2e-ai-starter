@@ -13,7 +13,8 @@
     "columns": {
       "workspace": "Workspace",
       "platform": "Platform",
-      "resources": "Resources"
+      "resources": "Resources",
+      "legal": "Legal"
     },
     "links": {
       "dashboard": "Dashboard",
@@ -24,8 +25,21 @@
       "onboarding": "Onboarding",
       "aiSetup": "AI setup",
       "faq": "FAQ",
-      "accountSettings": "Account settings"
-    }
+      "accountSettings": "Account settings",
+      "terms": "Terms of Service",
+      "privacy": "Privacy Policy",
+      "cookies": "Cookie Policy",
+      "contact": "Contact"
+    },
+    "cookiePreferences": "Cookie preferences"
+  },
+  "cookieBanner": {
+    "ariaLabel": "Cookie consent",
+    "title": "We use essential cookies",
+    "description": "We use first-party cookies for secure authentication, language, and theme preferences.",
+    "policyLink": "Read our Cookie Policy",
+    "essentialOnly": "Essential only",
+    "acceptAll": "Accept all"
   },
   "accountMenu": {
     "triggerLabel": "Account menu",

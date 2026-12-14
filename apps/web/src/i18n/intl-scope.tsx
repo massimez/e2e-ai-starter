@@ -2,6 +2,7 @@ import type { AbstractIntlMessages } from "next-intl";
 import { getLocale } from "next-intl/server";
 import type { ReactNode } from "react";
 import { IntlScopeProvider } from "./intl-scope-provider";
+import type { AppLocale } from "./locales";
 import { loadMessages, type MessageNamespace } from "./messages";
 
 function omitMetadata(messages: Record<string, unknown>) {
@@ -15,12 +16,14 @@ function omitMetadata(messages: Record<string, unknown>) {
  */
 export async function IntlScope({
 	children,
+	locale: explicitLocale,
 	namespaces,
 }: {
 	children: ReactNode;
+	locale?: AppLocale;
 	namespaces: readonly MessageNamespace[];
 }) {
-	const locale = await getLocale();
+	const locale = explicitLocale ?? (await getLocale());
 	const entries = await Promise.all(
 		namespaces.map(
 			async (namespace) =>

@@ -321,7 +321,10 @@ function queueAccessAuditWrite(
 					session,
 				}),
 				userAgent,
-				userId: user?.id ?? session?.userId ?? null,
+				userId:
+					auditMeta && "userId" in auditMeta
+						? (auditMeta.userId ?? null)
+						: (user?.id ?? session?.userId ?? null),
 			};
 
 			await writer(record);

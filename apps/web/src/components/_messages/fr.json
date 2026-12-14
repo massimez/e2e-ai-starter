@@ -13,7 +13,8 @@
     "columns": {
       "workspace": "Espace de travail",
       "platform": "Plateforme",
-      "resources": "Ressources"
+      "resources": "Ressources",
+      "legal": "Légal"
     },
     "links": {
       "dashboard": "Tableau de bord",
@@ -24,8 +25,21 @@
       "onboarding": "Prise en main",
       "aiSetup": "Configuration IA",
       "faq": "FAQ",
-      "accountSettings": "Paramètres du compte"
-    }
+      "accountSettings": "Paramètres du compte",
+      "terms": "Conditions d’utilisation",
+      "privacy": "Confidentialité",
+      "cookies": "Politique de cookies",
+      "contact": "Contact"
+    },
+    "cookiePreferences": "Préférences de cookies"
+  },
+  "cookieBanner": {
+    "ariaLabel": "Consentement aux cookies",
+    "title": "Nous utilisons des cookies essentiels",
+    "description": "Nous utilisons des cookies internes pour sécuriser la connexion et mémoriser votre langue et votre thème.",
+    "policyLink": "Lire notre politique de cookies",
+    "essentialOnly": "Essentiels uniquement",
+    "acceptAll": "Tout accepter"
   },
   "accountMenu": {
     "triggerLabel": "Menu du compte",

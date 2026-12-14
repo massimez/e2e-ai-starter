@@ -1,6 +1,7 @@
 import { SettingsPage } from "@workspace/ui/components/settings-shell";
 import type { Metadata } from "next";
 import { getScopedTranslations } from "@/i18n/server";
+import { DeleteAccountSection } from "./delete-account-section";
 import { ProfileForm } from "./profile-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,6 +15,7 @@ export default async function ProfilePage() {
 	return (
 		<SettingsPage description={t("description")} title={t("title")}>
 			<ProfileForm />
+			<DeleteAccountSection />
 		</SettingsPage>
 	);
 }

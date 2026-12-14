@@ -11,10 +11,10 @@
 - [ ] **Production alerts.** Use the [existing health and queue checks](../../packages/api-core/src/modules/admin/system/service.ts) and logs to alert the operator on outages, failed worker jobs, and sustained AI errors. Verify delivery during the deployment rehearsal.
 - [ ] **Verify social previews.** The localized homepage already defines titles, descriptions, canonical URLs, and social metadata. Verify the generated tags and [share image](../../apps/web/src/app/opengraph-image.tsx) URLs on the deployed domain. Apply the same coverage to pricing and guide pages when added.
 - [ ] **Verify search indexing.** The [sitemap](../../apps/web/src/app/sitemap.xml/route.ts) lists the canonical localized homepages. Verify it in Search Console, check that account and preview pages stay out of the index, and validate structured data for the public product page. [Google Search indexing guidance](https://developers.google.com/search/docs/crawling-indexing/block-indexing)
-- [ ] **Terms of Service.** Publish the terms for using the app.
-- [ ] **Privacy Policy.** Describe how the app handles personal and workspace data.
-- [ ] **Cookie Policy.** Document the cookies and browser storage the app uses.
-- [ ] **Contact.** Give users a way to reach the team for support and general inquiries.
+- [x] **Terms of Service.** Publish the terms for using the app.
+- [x] **Privacy Policy.** Describe how the app handles personal and workspace data.
+- [x] **Cookie Policy.** Document the cookies and browser storage the app uses.
+- [x] **Contact.** Give users a way to reach the team for support and general inquiries.
 
 Link all four pages from the public footer.
 

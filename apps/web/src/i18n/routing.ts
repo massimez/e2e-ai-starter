@@ -6,6 +6,20 @@ import { type AppLocale, DEFAULT_LOCALE, LOCALES } from "./locales";
  */
 export const URL_LOCALE_HEADER = "x-url-locale";
 
+export const PUBLIC_LOCALIZED_PATHS = [
+	"/",
+	"/terms",
+	"/privacy",
+	"/cookies",
+	"/contact",
+] as const;
+
+const PUBLIC_LOCALIZED_PATH_SET = new Set<string>(PUBLIC_LOCALIZED_PATHS);
+
+export function isPublicLocalizedPath(pathname: string): boolean {
+	return PUBLIC_LOCALIZED_PATH_SET.has(pathname);
+}
+
 export function isAppLocale(
 	value: string | null | undefined
 ): value is AppLocale {
@@ -86,8 +100,8 @@ export function replacePathnameLocale(
 	pathname: string,
 	nextLocale: AppLocale
 ): string | null {
-	if (pathname === "/") {
-		return buildLocalizedPath(nextLocale);
+	if (isPublicLocalizedPath(pathname)) {
+		return buildLocalizedPath(nextLocale, pathname);
 	}
 	const currentLocale = getLocaleFromPathname(pathname);
 	if (!currentLocale) {

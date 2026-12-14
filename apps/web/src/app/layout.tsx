@@ -11,9 +11,11 @@ import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { publicWebEnv } from "@/env";
 import { getLocaleDirection } from "@/i18n/locales";
+import { COOKIE_CONSENT_NAME, parseCookieConsent } from "@/lib/cookie-consent";
 import { AuthProvider } from "@/providers/auth-provider";
 import { QueryProvider } from "@/providers/query-provider";
 
@@ -56,6 +58,9 @@ export default async function RootLayout({
 	);
 	const nonce = requestHeaders.get("x-nonce") ?? undefined;
 	const palette = getThemePalette(cookieStore.get(THEME_PALETTE_COOKIE)?.value);
+	const cookieConsent = parseCookieConsent(
+		cookieStore.get(COOKIE_CONSENT_NAME)?.value
+	);
 	const dir = getLocaleDirection(locale);
 
 	return (
@@ -85,6 +90,7 @@ export default async function RootLayout({
 						<NextIntlClientProvider messages={{ Shell }}>
 							<AuthProvider locale={locale} nonce={nonce}>
 								{children}
+								<CookieConsentBanner initialConsent={cookieConsent} />
 								<Toaster
 									dir={dir}
 									position={dir === "rtl" ? "bottom-left" : "bottom-right"}

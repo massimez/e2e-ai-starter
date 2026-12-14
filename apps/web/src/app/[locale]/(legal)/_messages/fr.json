@@ -1,0 +1,122 @@
+{
+  "backHome": "Retour à l’accueil",
+  "lastUpdated": "Dernière mise à jour : {date}",
+  "terms": {
+    "title": "Conditions d’utilisation",
+    "description": "Conditions régissant l’accès et l’utilisation de {appName}.",
+    "intro": "Les présentes Conditions d’utilisation régissent votre accès et votre utilisation de {appName}, y compris les espaces de travail, le stockage privé et les fonctionnalités IA. En créant un compte ou en utilisant le service, vous acceptez ces conditions.",
+    "sections": {
+      "accounts": {
+        "heading": "1. Comptes et espaces de travail",
+        "body": "Vous êtes responsable de la sécurité de vos identifiants, de votre authentification à deux facteurs et de toute activité au sein des espaces de travail que vous administrez. Les propriétaires gèrent les membres, les rôles et les invitations."
+      },
+      "acceptableUse": {
+        "heading": "2. Utilisation acceptable",
+        "body": "Vous vous engagez à ne pas détourner le service, tenter d’accéder sans autorisation à d’autres espaces de travail, téléverser des fichiers malveillants, contourner les limites de débit ou de dépense, ni enfreindre la loi."
+      },
+      "billing": {
+        "heading": "3. Crédits et facturation",
+        "body": "Les packs de crédits optionnels et l’utilisation IA sont suivis de manière transparente via le registre de portefeuille de l’espace de travail. Les remboursements et annulations figurent dans votre historique de facturation."
+      },
+      "content": {
+        "heading": "4. Vos contenus et réponses IA",
+        "body": "Vous conservez la propriété de tous les fichiers, messages et données téléversés. Les réponses IA sont générées automatiquement et doivent être vérifiées avant toute décision critique."
+      },
+      "availability": {
+        "heading": "5. Disponibilité et modifications",
+        "body": "Nous nous efforçons d’assurer un service fiable sans garantir une disponibilité ininterrompue. Nous pouvons mettre à jour ces conditions et actualiserons la date de mise à jour en cas de changement substantiel."
+      }
+    }
+  },
+  "privacy": {
+    "title": "Politique de confidentialité",
+    "description": "Comment {appName} collecte, utilise et protège vos données de compte et d’espace de travail.",
+    "intro": "{appName} est conçu avec une isolation stricte des espaces de travail et la confidentialité par défaut. Cette politique explique quelles données nous traitons et comment vous les contrôlez.",
+    "sections": {
+      "controller": {
+        "heading": "1. Responsable de traitement",
+        "body": "{legalEntityName} ({legalEntityAddress}) agit en qualité de responsable de traitement pour les données de compte et d’administration de la plateforme. Pour toute demande relative à la vie privée, contactez {contactEmail}."
+      },
+      "dataCollected": {
+        "heading": "2. Catégories de données personnelles",
+        "body": "Nous collectons les informations de compte que vous fournissez (nom, e-mail, identifiants et 2FA), vos adhésions et rôles d’espace de travail, les fichiers privés téléversés, vos conversations IA et les journaux d’audit de sécurité."
+      },
+      "legalBases": {
+        "heading": "3. Bases légales du traitement (RGPD art. 6)",
+        "body": "Nous traitons vos données de compte, d’espace de travail, de stockage et d’IA pour l’exécution du contrat (art. 6(1)(b)) ; les journaux de sécurité et la prévention des abus au titre de l’intérêt légitime (art. 6(1)(f)) ; les données de facturation pour nos obligations légales (art. 6(1)(c)) ; et les cookies optionnels ou notifications push uniquement sur la base de votre consentement (art. 6(1)(a))."
+      },
+      "subprocessors": {
+        "heading": "4. Sous-traitants et transferts internationaux",
+        "body": "Nous faisons appel à des sous-traitants sélectionnés pour l’hébergement applicatif, la base de données PostgreSQL, le stockage objet privé compatible S3, l’envoi d’e-mails transactionnels, la facturation (Stripe) et les fournisseurs de modèles IA configurés. Tout transfert hors EEE est encadré par les Clauses Contractuelles Types (CCT) de l’UE ou des garanties équivalentes."
+      },
+      "isolation": {
+        "heading": "5. Isolation et sécurité",
+        "body": "Chaque fichier, fragment de document et mémoire IA est strictement cloisonné à son espace de travail. Les fichiers sont stockés en privé, les clés Web Push sont chiffrées au repos (AES-256-GCM) et les actions sensibles sont journalisées."
+      },
+      "retention": {
+        "heading": "6. Conservation et suppression",
+        "body": "Vous pouvez supprimer vos fichiers, conversations IA, espaces de travail ou votre compte personnel directement depuis les paramètres. La suppression de votre compte efface votre profil, vos sessions, vos notifications et votre mémoire IA personnelle. Les jetons expirés et anciennes notifications lues sont purgés automatiquement."
+      },
+      "rights": {
+        "heading": "7. Vos droits RGPD et réclamations",
+        "body": "Conformément au RGPD, vous disposez des droits d’accès, de rectification, d’effacement, de limitation, d’opposition et de portabilité de vos données, ainsi que du droit de retirer votre consentement à tout moment en écrivant à {contactEmail}. Vous pouvez également introduire une réclamation auprès de votre autorité de contrôle (comme la CNIL en France)."
+      }
+    }
+  },
+  "cookies": {
+    "title": "Politique de cookies",
+    "description": "Détails sur les cookies et le stockage navigateur utilisés par {appName}.",
+    "intro": "{appName} utilise un minimum de cookies internes et de stockage navigateur pour sécuriser votre session, mémoriser votre langue et votre thème, et respecter vos préférences.",
+    "preferences": {
+      "title": "Vos préférences de cookies",
+      "description": "Modifiez votre choix à tout moment. Les cookies essentiels restent actifs car ils sont indispensables à la connexion et à la sécurité.",
+      "currentStatus": "Réglage actuel",
+      "statusAll": "Tous les cookies acceptés",
+      "statusEssential": "Cookies essentiels uniquement",
+      "statusUnset": "Non encore défini",
+      "essentialOnly": "Essentiels uniquement",
+      "acceptAll": "Tout accepter",
+      "saved": "Préférence de cookies enregistrée."
+    },
+    "sections": {
+      "essential": {
+        "heading": "1. Cookies strictement nécessaires",
+        "body": "Les cookies de session d’authentification (HttpOnly, SameSite=Lax) vous maintiennent connecté et protègent contre les attaques CSRF. Ils ne peuvent pas être désactivés lors de l’utilisation de l’espace connecté."
+      },
+      "preferences": {
+        "heading": "2. Cookies de préférences",
+        "body": "Nous enregistrons votre langue d’affichage, votre palette de thème et votre choix de consentement aux cookies dans des cookies internes afin d’éviter tout scintillement au chargement."
+      },
+      "storage": {
+        "heading": "3. Stockage navigateur et mode hors ligne",
+        "body": "En cas d’installation en PWA ou d’activation des notifications push, votre navigateur met en cache la page hors ligne et enregistre l’abonnement push avec votre accord explicite."
+      },
+      "control": {
+        "heading": "4. Gestion des cookies",
+        "body": "Vous pouvez modifier vos préférences ci-dessus ou via le lien Préférences de cookies en pied de page à tout moment, ou effacer les cookies depuis votre navigateur."
+      }
+    }
+  },
+  "contact": {
+    "title": "Contact",
+    "description": "Contactez l’équipe {appName} pour le support, la facturation, la confidentialité ou la sécurité.",
+    "intro": "Une question sur vos espaces de travail, la facturation, la confidentialité ou la sécurité ? Utilisez les canaux ci-dessous pour joindre notre équipe.",
+    "cards": {
+      "support": {
+        "title": "Support général",
+        "description": "Questions sur votre compte, vos espaces de travail ou vos crédits.",
+        "action": "Envoyer un e-mail"
+      },
+      "privacy": {
+        "title": "Confidentialité et sécurité",
+        "description": "Demandes relatives aux données personnelles, conformité ou signalement responsable de vulnérabilité.",
+        "action": "Contacter la sécurité"
+      },
+      "repository": {
+        "title": "Open source et tickets",
+        "description": "Signalez un bug, consultez la documentation ou suivez les versions sur GitHub.",
+        "action": "Ouvrir GitHub"
+      }
+    }
+  }
+}

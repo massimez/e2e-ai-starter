@@ -4,6 +4,7 @@ import {
 	type NestedKeyOf,
 } from "next-intl";
 import { getLocale } from "next-intl/server";
+import type { AppLocale } from "./locales";
 import {
 	type AppMessages,
 	loadMessages,
@@ -17,10 +18,11 @@ import {
 export async function getScopedTranslations<
 	NestedKey extends NamespaceKeys<AppMessages, NestedKeyOf<AppMessages>>,
 >(
-	namespace: NestedKey
+	namespace: NestedKey,
+	explicitLocale?: AppLocale
 ): Promise<ReturnType<typeof createTranslator<AppMessages, NestedKey>>> {
 	const rootNamespace = namespace.split(".")[0] as MessageNamespace;
-	const locale = await getLocale();
+	const locale = explicitLocale ?? (await getLocale());
 	const rootMessages = await loadMessages(rootNamespace, locale);
 
 	return createTranslator({

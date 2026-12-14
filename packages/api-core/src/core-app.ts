@@ -5,6 +5,7 @@ import { closeRedis } from "./lib/redis/client";
 import { closeQueues } from "./lib/redis/queue";
 import { auditMiddleware, drainAuditLogs } from "./middleware/audit";
 import { rateLimiter } from "./middleware/rate-limiter";
+import { accountRoutes } from "./modules/account/route";
 import { adminRoutes } from "./modules/admin/route";
 import { authRoutes } from "./modules/auth/route";
 import { billingRoutes } from "./modules/billing/route";
@@ -59,6 +60,7 @@ export function createCoreApiApp(services: Partial<CoreServices> = {}) {
 			.basePath("/api")
 			.route("/health", healthRoutes)
 			.route("/auth", authRoutes)
+			.route("/account", accountRoutes)
 			.route("/admin", adminRoutes)
 			.route("/billing", billingRoutes)
 			.route("/organizations", organizationRoutes)

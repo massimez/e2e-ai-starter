@@ -29,6 +29,7 @@ export interface AuditMetaOverride {
 	entityId?: string | null;
 	entityType?: string | null;
 	organizationId?: string | null;
+	userId?: string | null;
 }
 
 export interface AppEnv {

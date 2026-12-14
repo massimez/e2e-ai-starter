@@ -37,7 +37,20 @@
     "loading": "Loading profile…",
     "loadError": "Could not load your profile.",
     "saveError": "Could not save your profile.",
-    "saveErrorRetry": "Could not save your profile. Try again."
+    "saveErrorRetry": "Could not save your profile. Try again.",
+    "deleteAccount": {
+      "title": "Delete account",
+      "description": "Permanently erase your personal account and associated AI threads.",
+      "warning": "This action cannot be undone. Transfer ownership or delete any workspace where you are the sole owner first.",
+      "button": "Delete account",
+      "dialogTitle": "Permanently delete your account?",
+      "dialogDescription": "Your profile, active sessions, notifications, and personal AI memory will be permanently deleted.",
+      "confirmLabel": "Type DELETE to confirm",
+      "confirmButton": "Permanently delete",
+      "deleting": "Deleting…",
+      "deleted": "Your account has been deleted.",
+      "deleteError": "Unable to delete your account."
+    }
   },
   "security": {
     "metadataTitle": "Account security",

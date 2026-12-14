@@ -1,4 +1,5 @@
 import type homeMessages from "@/app/_messages/en.json";
+import type legalMessages from "@/app/[locale]/(legal)/_messages/en.json";
 import type invitationMessages from "@/app/accept-invitation/_messages/en.json";
 import type dashboardMessages from "@/app/dashboard/_messages/en.json";
 import type aiMessages from "@/app/dashboard/ai/_messages/en.json";
@@ -16,6 +17,7 @@ export interface AppMessages {
 	Files: typeof filesMessages;
 	Home: typeof homeMessages;
 	Invitation: typeof invitationMessages;
+	Legal: typeof legalMessages;
 	Onboarding: typeof onboardingMessages;
 	Shell: typeof shellMessages;
 	WorkspaceSettings: typeof workspaceSettingsMessages;
@@ -45,6 +47,8 @@ const MESSAGE_LOADERS: {
 		(await import(`../app/_messages/${locale}.json`)).default,
 	Invitation: async (locale) =>
 		(await import(`../app/accept-invitation/_messages/${locale}.json`)).default,
+	Legal: async (locale) =>
+		(await import(`../app/[locale]/(legal)/_messages/${locale}.json`)).default,
 	Onboarding: async (locale) =>
 		(await import(`../app/onboarding/_messages/${locale}.json`)).default,
 	Shell: async (locale) =>

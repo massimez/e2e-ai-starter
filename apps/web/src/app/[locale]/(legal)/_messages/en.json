@@ -1,0 +1,122 @@
+{
+  "backHome": "Back to home",
+  "lastUpdated": "Last updated: {date}",
+  "terms": {
+    "title": "Terms of Service",
+    "description": "Terms governing access to and use of {appName}.",
+    "intro": "These Terms of Service govern your access to and use of {appName}, including workspaces, private storage, and AI features. By creating an account or using the service, you agree to these terms.",
+    "sections": {
+      "accounts": {
+        "heading": "1. Accounts and Workspaces",
+        "body": "You are responsible for maintaining the security of your account credentials, two-factor authentication settings, and all activity within workspaces you administer. Workspace owners control member access, roles, and invitations."
+      },
+      "acceptableUse": {
+        "heading": "2. Acceptable Use",
+        "body": "You agree not to misuse the service, attempt unauthorized cross-workspace access, upload malicious files, bypass rate limits or spend controls, or violate applicable laws."
+      },
+      "billing": {
+        "heading": "3. Credits and Billing",
+        "body": "Optional credit packs and AI usage are billed transparently through the workspace wallet ledger. Refunds, reversals, and disputes are recorded in your workspace billing history."
+      },
+      "content": {
+        "heading": "4. Your Content and AI Outputs",
+        "body": "You retain ownership of all files, messages, and workspace data you upload. AI responses are generated automatically and should be reviewed before making critical decisions."
+      },
+      "availability": {
+        "heading": "5. Availability and Changes",
+        "body": "We strive for reliable service but provide the platform as-is without uninterrupted uptime guarantees. We may update these terms and will revise the effective date above when material changes occur."
+      }
+    }
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "description": "How {appName} collects, uses, and protects account and workspace data.",
+    "intro": "{appName} is built with strict tenant isolation and privacy-first defaults. This policy explains what data we collect, why we process it, and how you control it.",
+    "sections": {
+      "controller": {
+        "heading": "1. Data Controller",
+        "body": "{legalEntityName} ({legalEntityAddress}) acts as the Data Controller for account and platform administration data. For privacy requests or data protection inquiries, contact {contactEmail}."
+      },
+      "dataCollected": {
+        "heading": "2. Categories of Personal Data",
+        "body": "We collect account details you provide (name, email, authentication credentials, and optional 2FA settings), workspace membership and role data, private files you upload, AI conversation threads, and security audit logs."
+      },
+      "legalBases": {
+        "heading": "3. Legal Bases for Processing (GDPR Art. 6)",
+        "body": "We process account, workspace, storage, and AI data to perform our contract with you (Art. 6(1)(b)); security logs, rate limiting, and fraud prevention under our legitimate interest (Art. 6(1)(f)); billing records to meet legal obligations (Art. 6(1)(c)); and optional cookies or Web Push notifications only with your explicit consent (Art. 6(1)(a))."
+      },
+      "subprocessors": {
+        "heading": "4. Sub-Processors and International Transfers",
+        "body": "We rely on vetted infrastructure sub-processors for application hosting, PostgreSQL storage, private S3-compatible object storage, transactional email delivery, payment processing (Stripe), and configured AI model providers. Where data is transferred outside the EEA, transfers rely on EU Standard Contractual Clauses (SCCs) or equivalent safeguards."
+      },
+      "isolation": {
+        "heading": "5. Workspace Isolation and Security",
+        "body": "Every file, document chunk, and AI memory thread is scoped strictly to its owning workspace. Files are stored privately, Web Push keys are encrypted at rest (AES-256-GCM), and all privileged actions are recorded in audit logs."
+      },
+      "retention": {
+        "heading": "6. Data Retention and Deletion",
+        "body": "You can delete files, AI threads, workspaces, or your personal account directly in settings. Deleting your account erases your profile, sessions, notifications, and personal AI memory. Expired tokens, abandoned uploads, and old read notifications are pruned automatically."
+      },
+      "rights": {
+        "heading": "7. Your GDPR Rights and Complaints",
+        "body": "Under the GDPR, you have the right to access, rectify, erase, restrict, object to processing, and port your personal data, and to withdraw consent at any time. Contact {contactEmail} to exercise these rights. You also have the right to lodge a complaint with your local data protection supervisory authority (such as the CNIL in France)."
+      }
+    }
+  },
+  "cookies": {
+    "title": "Cookie Policy",
+    "description": "Details on the cookies and browser storage used by {appName}.",
+    "intro": "{appName} uses minimal first-party cookies and browser storage to keep your session secure, remember your language and theme, and respect your cookie preferences.",
+    "preferences": {
+      "title": "Your Cookie Preferences",
+      "description": "Update your consent choice at any time. Essential cookies remain active because they are required for sign-in and security.",
+      "currentStatus": "Current setting",
+      "statusAll": "All cookies accepted",
+      "statusEssential": "Essential cookies only",
+      "statusUnset": "Not yet chosen",
+      "essentialOnly": "Essential only",
+      "acceptAll": "Accept all",
+      "saved": "Cookie preference saved."
+    },
+    "sections": {
+      "essential": {
+        "heading": "1. Strictly Necessary Cookies",
+        "body": "Authentication session cookies (HttpOnly, SameSite=Lax) keep you signed in and protect against CSRF. These cannot be disabled while using authenticated workspace features."
+      },
+      "preferences": {
+        "heading": "2. Preference Cookies",
+        "body": "We store your display language (locale), color theme palette, and cookie consent choice in first-party cookies so pages render immediately in your preferred layout without flicker."
+      },
+      "storage": {
+        "heading": "3. Browser Storage and Offline Support",
+        "body": "When installed as a PWA or using Web Push notifications, your browser caches the offline fallback page and stores push subscription endpoints with your explicit permission."
+      },
+      "control": {
+        "heading": "4. Managing Cookies",
+        "body": "You can update your preference above or via the Cookie Preferences button in the footer at any time, or clear cookies through your browser settings."
+      }
+    }
+  },
+  "contact": {
+    "title": "Contact Us",
+    "description": "Reach the {appName} team for support, billing, privacy, or security inquiries.",
+    "intro": "Have a question about workspaces, billing, privacy, or security? Use the channels below to reach our team directly.",
+    "cards": {
+      "support": {
+        "title": "General Support & Inquiries",
+        "description": "Questions about your account, workspaces, or credit billing.",
+        "action": "Send email"
+      },
+      "privacy": {
+        "title": "Privacy & Security",
+        "description": "Data access requests, workspace compliance questions, or responsible vulnerability disclosure.",
+        "action": "Email security & privacy"
+      },
+      "repository": {
+        "title": "Open Source & Issues",
+        "description": "Report bugs, browse documentation, or follow releases on GitHub.",
+        "action": "Open GitHub"
+      }
+    }
+  }
+}

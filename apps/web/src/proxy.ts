@@ -8,6 +8,7 @@ import { DEFAULT_LOCALE, LOCALE_COOKIE } from "./i18n/locales";
 import {
 	buildLocalizedPath,
 	getLocaleFromPathname,
+	isPublicLocalizedPath,
 	resolvePreferredLocale,
 	URL_LOCALE_HEADER,
 } from "./i18n/routing";
@@ -75,9 +76,13 @@ export function proxy(request: NextRequest) {
 		return buildDefaultLocaleCanonicalRedirect(request, pathname, cspHeader);
 	}
 
-	if (pathname === "/") {
+	if (isPublicLocalizedPath(pathname)) {
+		const pathSuffix = pathname === "/" ? "" : pathname;
 		if (preferredLocale !== DEFAULT_LOCALE) {
-			const localizedUrl = new URL(`/${preferredLocale}${search}`, request.url);
+			const localizedUrl = new URL(
+				`/${preferredLocale}${pathSuffix}${search}`,
+				request.url
+			);
 			const response = NextResponse.redirect(localizedUrl);
 			response.headers.set("Content-Security-Policy", cspHeader);
 			response.headers.set("Vary", "Accept-Language, Cookie");
@@ -89,7 +94,10 @@ export function proxy(request: NextRequest) {
 		requestHeaders.set("Content-Security-Policy", cspHeader);
 		requestHeaders.set(URL_LOCALE_HEADER, DEFAULT_LOCALE);
 
-		const rewriteUrl = new URL(`/${DEFAULT_LOCALE}${search}`, request.url);
+		const rewriteUrl = new URL(
+			`/${DEFAULT_LOCALE}${pathSuffix}${search}`,
+			request.url
+		);
 		const response = NextResponse.rewrite(rewriteUrl, {
 			request: {
 				headers: requestHeaders,

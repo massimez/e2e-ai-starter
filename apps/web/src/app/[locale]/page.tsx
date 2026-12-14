@@ -5,7 +5,6 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
-import { setRequestLocale } from "next-intl/server";
 import { AgentSetupViewer } from "@/app/_components/agent-setup-viewer";
 import { BuiltInShowcase } from "@/app/_components/built-in-showcase";
 import { HeroPillCta } from "@/app/_components/hero-pill-cta";
@@ -36,9 +35,8 @@ export async function generateMetadata({
 	if (!hasLocale(LOCALES, locale)) {
 		notFound();
 	}
-	setRequestLocale(locale);
 
-	const t = await getScopedTranslations("Home.metadata");
+	const t = await getScopedTranslations("Home.metadata", locale);
 	const title = t("title", { appName: APP_CONFIG.name });
 	const description = t("description");
 	const canonicalPath = buildLocalizedPath(locale);
@@ -104,10 +102,9 @@ export default async function HomePage({
 	if (!hasLocale(LOCALES, locale)) {
 		notFound();
 	}
-	setRequestLocale(locale);
 
 	const [t, requestHeaders] = await Promise.all([
-		getScopedTranslations("Home"),
+		getScopedTranslations("Home", locale),
 		headers(),
 	]);
 	const website = {
