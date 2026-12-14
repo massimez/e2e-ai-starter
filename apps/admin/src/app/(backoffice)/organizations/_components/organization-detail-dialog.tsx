@@ -26,6 +26,7 @@ import {
 	useUpdateAdminOrganizationStorageLimit,
 } from "@/lib/admin-hooks";
 import { WalletChargeLookup } from "./wallet-charge-lookup";
+import { WalletUsageLimits } from "./wallet-usage-limits";
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -324,6 +325,7 @@ function OrganizationDetailBody({
 				onSave={onSaveQuota}
 				storage={storage}
 			/>
+			<WalletUsageLimits key={`limits:${org.id}`} organizationId={org.id} />
 			<WalletGrantForm key={`grant:${org.id}`} organizationId={org.id} />
 			<WalletChargeLookup key={`lookup:${org.id}`} organizationId={org.id} />
 

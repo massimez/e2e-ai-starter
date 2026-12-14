@@ -166,6 +166,11 @@ describe("/api/billing & /api/admin/billing route security guards", () => {
 		const walletSpy = spyOn(walletService, "getWallet").mockResolvedValue({
 			balance: 42,
 			entries: [],
+			limits: {
+				lowBalanceThreshold: null,
+				monthlySpendLimit: null,
+				monthlySpent: 0,
+			},
 			prices: { workspace_brief: 3 },
 		});
 		const walletRes = await app.request("/api/organizations/current/wallet");

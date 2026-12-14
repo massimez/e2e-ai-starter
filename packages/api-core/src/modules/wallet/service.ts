@@ -5,6 +5,7 @@ import {
 	walletEntry,
 	workspaceWallet,
 } from "@workspace/db/schema";
+import { logWarning } from "@workspace/shared/logger";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -13,8 +14,18 @@ import {
 	isPgErrorCode,
 	NotFoundError,
 } from "../../lib/errors";
+import { notificationService } from "../notification/service";
+import type { UpdateWalletLimitsInput } from "./schema";
+import {
+	getAiUsageSummary,
+	getMonthlyAiSpent,
+	MS_PER_DAY,
+	recordAiUsage,
+} from "./usage";
 
-const WORKSPACE_BRIEF_CREDIT_COST = 3;
+export type { RecordAiUsageInput } from "./usage";
+
+export const WORKSPACE_BRIEF_CREDIT_COST = 3;
 
 type WalletEntryInput = Pick<
 	typeof walletEntry.$inferInsert,
@@ -53,6 +64,52 @@ function insufficientCredits() {
 		402,
 		"INSUFFICIENT_CREDITS"
 	);
+}
+
+function monthlySpendLimitReached() {
+	return new AppError(
+		"This workspace has reached its monthly AI spend limit.",
+		{
+			code: "MONTHLY_SPEND_LIMIT_REACHED",
+			exposeMessage: true,
+			statusCode: 402,
+		}
+	);
+}
+
+function notifyLowBalanceIfNeeded(
+	organizationId: string,
+	balance: number,
+	lowBalanceThreshold: number | null
+): void {
+	if (lowBalanceThreshold === null || balance > lowBalanceThreshold) {
+		return;
+	}
+	const utcDateKey = new Date().toISOString().slice(0, 10);
+	const unit = balance === 1 ? "credit" : "credits";
+	void notificationService
+		.sendToOrganizationAdmins(
+			organizationId,
+			{
+				category: "billing",
+				content: `Your workspace has ${balance} AI ${unit} remaining (alert threshold: ${lowBalanceThreshold}).`,
+				data: { balance, lowBalanceThreshold },
+				organizationId,
+				title: "Workspace AI credits are running low",
+				type: "low_balance",
+			},
+			{
+				dedupeKey: `low-balance:${organizationId}:${utcDateKey}`,
+				dedupeTtlMs: MS_PER_DAY,
+			}
+		)
+		.catch((error) => {
+			logWarning("WalletService", "Failed to enqueue low-balance alert", {
+				balance,
+				error: error instanceof Error ? error.message : String(error),
+				organizationId,
+			});
+		});
 }
 
 async function lockWalletForUpdate(
@@ -121,7 +178,20 @@ async function applyEntryInTx(
 				"This idempotency key was already used for a different grant"
 			);
 		}
-		return { applied: false, entryId: existing.id };
+		return {
+			applied: false,
+			balance: wallet.balance,
+			entryId: existing.id,
+			lowBalanceThreshold: wallet.lowBalanceThreshold,
+		};
+	}
+
+	if (input.kind === "workspace_brief" && wallet.monthlySpendLimit !== null) {
+		// `getMonthlyAiSpent` runs inside `tx` after inserting the new row, so it already includes `input.delta`.
+		const monthlySpent = await getMonthlyAiSpent(tx, input.organizationId);
+		if (monthlySpent > wallet.monthlySpendLimit) {
+			throw monthlySpendLimitReached();
+		}
 	}
 
 	const balance = wallet.balance + input.delta;
@@ -138,7 +208,12 @@ async function applyEntryInTx(
 		.update(workspaceWallet)
 		.set({ balance })
 		.where(eq(workspaceWallet.organizationId, input.organizationId));
-	return { applied: true, entryId: inserted.id };
+	return {
+		applied: true,
+		balance,
+		entryId: inserted.id,
+		lowBalanceThreshold: wallet.lowBalanceThreshold,
+	};
 }
 
 async function postEntryInTx(tx: WalletTransaction, input: WalletEntryInput) {
@@ -342,7 +417,11 @@ async function getWallet(database: Database, organizationId: string) {
 	return await database.transaction(
 		async (tx) => {
 			const [wallet] = await tx
-				.select({ balance: workspaceWallet.balance })
+				.select({
+					balance: workspaceWallet.balance,
+					lowBalanceThreshold: workspaceWallet.lowBalanceThreshold,
+					monthlySpendLimit: workspaceWallet.monthlySpendLimit,
+				})
 				.from(organization)
 				.leftJoin(
 					workspaceWallet,
@@ -352,20 +431,28 @@ async function getWallet(database: Database, organizationId: string) {
 			if (!wallet) {
 				throw new NotFoundError("Organization");
 			}
-			const entries = await tx
-				.select({
-					createdAt: walletEntry.createdAt,
-					delta: walletEntry.delta,
-					id: walletEntry.id,
-					kind: walletEntry.kind,
-				})
-				.from(walletEntry)
-				.where(eq(walletEntry.organizationId, organizationId))
-				.orderBy(desc(walletEntry.createdAt), desc(walletEntry.id))
-				.limit(20);
+			const [entries, monthlySpent] = await Promise.all([
+				tx
+					.select({
+						createdAt: walletEntry.createdAt,
+						delta: walletEntry.delta,
+						id: walletEntry.id,
+						kind: walletEntry.kind,
+					})
+					.from(walletEntry)
+					.where(eq(walletEntry.organizationId, organizationId))
+					.orderBy(desc(walletEntry.createdAt), desc(walletEntry.id))
+					.limit(20),
+				getMonthlyAiSpent(tx, organizationId),
+			]);
 			return {
 				balance: wallet.balance ?? 0,
 				entries,
+				limits: {
+					lowBalanceThreshold: wallet.lowBalanceThreshold ?? null,
+					monthlySpendLimit: wallet.monthlySpendLimit ?? null,
+					monthlySpent,
+				},
 				prices: { workspace_brief: WORKSPACE_BRIEF_CREDIT_COST },
 			};
 		},
@@ -384,7 +471,7 @@ async function grantCredits(
 	}
 ) {
 	try {
-		return await database.transaction((tx) =>
+		const entry = await database.transaction((tx) =>
 			postEntryInTx(tx, {
 				actorId: params.actorId,
 				delta: params.credits,
@@ -394,6 +481,7 @@ async function grantCredits(
 				reason: params.reason,
 			})
 		);
+		return { applied: entry.applied, entryId: entry.entryId };
 	} catch (error) {
 		if (isPgErrorCode(error, "23503")) {
 			throw new NotFoundError("Organization or grant actor", {
@@ -427,7 +515,75 @@ async function chargeWorkspaceBrief(
 			code: "AI_REQUEST_ALREADY_CHARGED",
 		});
 	}
+	notifyLowBalanceIfNeeded(
+		params.organizationId,
+		entry.balance,
+		entry.lowBalanceThreshold
+	);
 	return entry.entryId;
+}
+
+async function assertWithinAiBudget(
+	database: Database,
+	organizationId: string,
+	plannedCredits = 0
+): Promise<void> {
+	const [wallet] = await database
+		.select({ monthlySpendLimit: workspaceWallet.monthlySpendLimit })
+		.from(workspaceWallet)
+		.where(eq(workspaceWallet.organizationId, organizationId))
+		.limit(1);
+	if (!wallet || wallet.monthlySpendLimit === null) {
+		return;
+	}
+	const monthlySpent = await getMonthlyAiSpent(database, organizationId);
+	const exceeds =
+		plannedCredits > 0
+			? monthlySpent + plannedCredits > wallet.monthlySpendLimit
+			: monthlySpent >= wallet.monthlySpendLimit;
+	if (exceeds) {
+		throw monthlySpendLimitReached();
+	}
+}
+
+async function updateWalletLimits(
+	database: Database,
+	organizationId: string,
+	input: UpdateWalletLimitsInput
+) {
+	try {
+		return await database.transaction(async (tx) => {
+			const wallet = await lockWalletForUpdate(tx, organizationId, true);
+			if (!wallet) {
+				throw new NotFoundError("Organization");
+			}
+			const lowBalanceThreshold =
+				input.lowBalanceThreshold === undefined
+					? wallet.lowBalanceThreshold
+					: input.lowBalanceThreshold;
+			const monthlySpendLimit =
+				input.monthlySpendLimit === undefined
+					? wallet.monthlySpendLimit
+					: input.monthlySpendLimit;
+
+			await tx
+				.update(workspaceWallet)
+				.set({ lowBalanceThreshold, monthlySpendLimit })
+				.where(eq(workspaceWallet.organizationId, organizationId));
+
+			const monthlySpent = await getMonthlyAiSpent(tx, organizationId);
+			return {
+				lowBalanceThreshold,
+				monthlySpendLimit,
+				monthlySpent,
+			};
+		});
+	} catch (error) {
+		if (isPgErrorCode(error, "23503")) {
+			throw new NotFoundError("Organization", { cause: error });
+		}
+		throw error;
+	}
 }
 
 async function reverseCharge(
@@ -468,18 +624,26 @@ async function reverseCharge(
 			organizationId: params.organizationId,
 			reason: params.reason,
 		});
-		return { ...entry, credits: -charge.delta };
+		return {
+			applied: entry.applied,
+			credits: -charge.delta,
+			entryId: entry.entryId,
+		};
 	});
 }
 
 export function createWalletService(database: Database = db) {
 	return {
-		getAiChargeStatus: getAiChargeStatus.bind(null, database),
+		assertWithinAiBudget: assertWithinAiBudget.bind(null, database),
+		chargeWorkspaceBrief: chargeWorkspaceBrief.bind(null, database),
 		findChargesByRequestId: findChargesByRequestId.bind(null, database),
+		getAiChargeStatus: getAiChargeStatus.bind(null, database),
+		getAiUsageSummary: getAiUsageSummary.bind(null, database),
 		getWallet: getWallet.bind(null, database),
 		grantCredits: grantCredits.bind(null, database),
-		chargeWorkspaceBrief: chargeWorkspaceBrief.bind(null, database),
+		recordAiUsage: recordAiUsage.bind(null, database),
 		reverseCharge: reverseCharge.bind(null, database),
+		updateWalletLimits: updateWalletLimits.bind(null, database),
 	};
 }
 

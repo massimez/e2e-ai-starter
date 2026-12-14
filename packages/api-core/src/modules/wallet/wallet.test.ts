@@ -1,10 +1,13 @@
-import { describe, expect, test } from "bun:test";
-import { createDbConnection } from "@workspace/db";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { createDbConnection, type Database } from "@workspace/db";
 import { organization, user } from "@workspace/db/schema";
 import { eq, inArray } from "drizzle-orm";
+import { notificationService } from "../notification/service";
+import { aiUsageQuerySchema, updateWalletLimitsSchema } from "./schema";
 import { createWalletService } from "./service";
 
 const databaseUrl = process.env.WALLET_TEST_DATABASE_URL;
+const LOW_BALANCE_DEDUPE_KEY_PATTERN = /^low-balance:org_1:\d{4}-\d{2}-\d{2}$/u;
 
 describe.skipIf(!databaseUrl)("wallet ledger PostgreSQL integration", () => {
 	async function withTestOrganizations<T>(
@@ -210,5 +213,211 @@ describe.skipIf(!databaseUrl)("wallet ledger PostgreSQL integration", () => {
 				).toEqual([]);
 			}
 		);
+	});
+});
+
+describe("wallet spend limits, low-balance alerts, and usage tracking", () => {
+	afterEach(() => {
+		mock.restore();
+	});
+
+	test("validates wallet limit and AI usage query schemas", () => {
+		expect(updateWalletLimitsSchema.safeParse({}).success).toBe(false);
+		expect(
+			updateWalletLimitsSchema.safeParse({ monthlySpendLimit: -1 }).success
+		).toBe(false);
+		expect(
+			updateWalletLimitsSchema.parse({
+				lowBalanceThreshold: 10,
+				monthlySpendLimit: null,
+			})
+		).toEqual({ lowBalanceThreshold: 10, monthlySpendLimit: null });
+
+		expect(aiUsageQuerySchema.parse({})).toEqual({ days: 30 });
+		expect(aiUsageQuerySchema.safeParse({ days: 0 }).success).toBe(false);
+		expect(aiUsageQuerySchema.safeParse({ days: 400 }).success).toBe(false);
+	});
+
+	test("assertWithinAiBudget blocks requests once monthlySpendLimit is reached", async () => {
+		let selectCall = 0;
+		const fakeDb = {
+			select: () => ({
+				from: () => ({
+					where: () => {
+						selectCall += 1;
+						if (selectCall === 1) {
+							return {
+								limit: () => Promise.resolve([{ monthlySpendLimit: 10 }]),
+							};
+						}
+						return Promise.resolve([{ spent: 10 }]);
+					},
+				}),
+			}),
+		} as unknown as Database;
+
+		const wallet = createWalletService(fakeDb);
+		await expect(wallet.assertWithinAiBudget("org_1")).rejects.toMatchObject({
+			code: "MONTHLY_SPEND_LIMIT_REACHED",
+			statusCode: 402,
+		});
+	});
+
+	test("chargeWorkspaceBrief triggers deduplicated low-balance alert when balance drops to threshold", async () => {
+		const notifySpy = spyOn(
+			notificationService,
+			"sendToOrganizationAdmins"
+		).mockResolvedValue(undefined);
+
+		const fakeTx = {
+			insert: () => ({
+				values: () => ({
+					onConflictDoNothing: () => ({
+						returning: () => Promise.resolve([{ id: "entry_1" }]),
+					}),
+				}),
+			}),
+			select: () => ({
+				from: () => ({
+					where: () => ({
+						for: () =>
+							Promise.resolve([
+								{
+									balance: 8,
+									lowBalanceThreshold: 5,
+									monthlySpendLimit: null,
+									organizationId: "org_1",
+								},
+							]),
+					}),
+				}),
+			}),
+			update: () => ({
+				set: () => ({
+					where: () => Promise.resolve(),
+				}),
+			}),
+		};
+		const fakeDb = {
+			transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(fakeTx),
+		} as unknown as Database;
+
+		const wallet = createWalletService(fakeDb);
+		const entryId = await wallet.chargeWorkspaceBrief({
+			actorId: "user_1",
+			operationId: "550e8400-e29b-41d4-a716-446655440000",
+			organizationId: "org_1",
+		});
+
+		expect(entryId).toBe("entry_1");
+		expect(notifySpy).toHaveBeenCalledTimes(1);
+		const [orgId, payload, options] = notifySpy.mock.calls[0] ?? [];
+		expect(orgId).toBe("org_1");
+		expect(payload).toMatchObject({
+			category: "billing",
+			data: { balance: 5, lowBalanceThreshold: 5 },
+			type: "low_balance",
+		});
+		expect(options?.dedupeKey).toMatch(LOW_BALANCE_DEDUPE_KEY_PATTERN);
+		expect(options?.dedupeTtlMs).toBe(86_400_000);
+	});
+
+	test("chargeWorkspaceBrief allows spend equal to monthlySpendLimit and blocks when exceeded", async () => {
+		let txMonthlySpent = 3;
+		const fakeTx = {
+			insert: () => ({
+				values: () => ({
+					onConflictDoNothing: () => ({
+						returning: () => Promise.resolve([{ id: "entry_limit_1" }]),
+					}),
+				}),
+			}),
+			select: () => ({
+				from: () => ({
+					where: () => ({
+						for: () =>
+							Promise.resolve([
+								{
+									balance: 10,
+									lowBalanceThreshold: null,
+									monthlySpendLimit: 3,
+									organizationId: "org_1",
+								},
+							]),
+						// biome-ignore lint/suspicious/noThenProperty: simulates Drizzle select().from().where() promise
+						then: (resolve: (value: Array<{ spent: number }>) => void) =>
+							resolve([{ spent: txMonthlySpent }]),
+					}),
+				}),
+			}),
+			update: () => ({
+				set: () => ({
+					where: () => Promise.resolve(),
+				}),
+			}),
+		};
+		const fakeDb = {
+			transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(fakeTx),
+		} as unknown as Database;
+
+		const wallet = createWalletService(fakeDb);
+		// Spending 3 when limit is 3 (tx already includes the inserted 3) must succeed
+		expect(
+			await wallet.chargeWorkspaceBrief({
+				actorId: "user_1",
+				operationId: "550e8400-e29b-41d4-a716-446655440001",
+				organizationId: "org_1",
+			})
+		).toBe("entry_limit_1");
+
+		// Next charge brings tx monthly total to 6 > 3 -> rejected with 402
+		txMonthlySpent = 6;
+		await expect(
+			wallet.chargeWorkspaceBrief({
+				actorId: "user_1",
+				operationId: "550e8400-e29b-41d4-a716-446655440002",
+				organizationId: "org_1",
+			})
+		).rejects.toMatchObject({
+			code: "MONTHLY_SPEND_LIMIT_REACHED",
+			statusCode: 402,
+		});
+	});
+
+	test("recordAiUsage clamps negative and NaN token values to zero", async () => {
+		const inserted: unknown[] = [];
+		const fakeDb = {
+			insert: () => ({
+				values: (row: unknown) => {
+					inserted.push(row);
+					return Promise.resolve();
+				},
+			}),
+		} as unknown as Database;
+
+		const wallet = createWalletService(fakeDb);
+		await wallet.recordAiUsage({
+			creditsCharged: -2,
+			inputTokens: Number.NaN,
+			model: "openai/gpt-4o-mini",
+			operation: "chat",
+			organizationId: "org_1",
+			outputTokens: 42.9,
+			userId: "user_1",
+		});
+
+		expect(inserted).toEqual([
+			{
+				creditsCharged: 0,
+				inputTokens: 0,
+				model: "openai/gpt-4o-mini",
+				operation: "chat",
+				organizationId: "org_1",
+				outputTokens: 42,
+				requestId: null,
+				totalTokens: 42,
+				userId: "user_1",
+			},
+		]);
 	});
 });

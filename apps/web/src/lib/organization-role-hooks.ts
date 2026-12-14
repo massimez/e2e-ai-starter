@@ -25,6 +25,8 @@ interface DynamicRoleRecord {
 }
 
 export const organizationKeys = {
+	aiUsage: (organizationId: string, days = 30) =>
+		[...organizationKeys.all, "ai-usage", organizationId, days] as const,
 	all: ["organizations"] as const,
 	detail: (organizationId: string) =>
 		[...organizationKeys.all, "detail", organizationId] as const,

@@ -312,6 +312,35 @@
       "invalidCheckoutUrl": "URL de redirection de paiement non valide",
       "checkoutFailed": "Impossible de démarrer le paiement",
       "syncFailed": "Impossible de vérifier le statut du paiement"
+    },
+    "usage": {
+      "title": "Utilisation IA et plafonds",
+      "description": "Consultez l’utilisation des modèles sur 30 jours et configurez vos plafonds mensuels et alertes de solde bas.",
+      "loadFailed": "Impossible de charger l’utilisation IA de l’espace de travail.",
+      "empty": "Aucune requête IA enregistrée au cours des 30 derniers jours.",
+      "monthlySpendLabel": "Dépense du mois en cours",
+      "monthlySpendUnlimited": "{spent} crédits (sans plafond mensuel)",
+      "monthlySpendWithCap": "{spent} / {limit} crédits",
+      "monthlyLimitLabel": "Plafond mensuel (crédits)",
+      "lowBalanceLabel": "Seuil d’alerte de solde bas (crédits)",
+      "unlimitedPlaceholder": "Illimité",
+      "disabledPlaceholder": "Alertes désactivées",
+      "saveLimits": "Enregistrer les plafonds",
+      "savingLimits": "Enregistrement…",
+      "invalidLimit": "Les plafonds doivent être des entiers compris entre 0 et 1 000 000.",
+      "limitsSaved": "Plafonds de dépense mis à jour.",
+      "limitsSaveFailed": "Impossible de mettre à jour les plafonds de dépense.",
+      "stats": {
+        "requests": "Requêtes (30 j)",
+        "tokens": "Jetons (30 j)",
+        "credits": "Crédits utilisés (30 j)"
+      },
+      "columns": {
+        "model": "Modèle",
+        "requests": "Requêtes",
+        "tokens": "Jetons",
+        "credits": "Crédits"
+      }
     }
   },
   "mockCheckout": {

@@ -312,6 +312,35 @@
       "invalidCheckoutUrl": "Received an invalid checkout redirect URL",
       "checkoutFailed": "Unable to start checkout",
       "syncFailed": "Unable to check payment status"
+    },
+    "usage": {
+      "title": "AI Usage & Spend Limits",
+      "description": "Review 30-day model usage and configure monthly credit caps and low-balance alerts.",
+      "loadFailed": "Unable to load workspace AI usage.",
+      "empty": "No AI requests recorded in the last 30 days.",
+      "monthlySpendLabel": "Current month spend",
+      "monthlySpendUnlimited": "{spent} credits (no monthly cap)",
+      "monthlySpendWithCap": "{spent} / {limit} credits",
+      "monthlyLimitLabel": "Monthly spend limit (credits)",
+      "lowBalanceLabel": "Low-balance alert threshold (credits)",
+      "unlimitedPlaceholder": "Unlimited",
+      "disabledPlaceholder": "Alerts disabled",
+      "saveLimits": "Save limits",
+      "savingLimits": "Saving…",
+      "invalidLimit": "Limits must be whole numbers between 0 and 1,000,000.",
+      "limitsSaved": "Workspace spend limits updated.",
+      "limitsSaveFailed": "Unable to update workspace spend limits.",
+      "stats": {
+        "requests": "Requests (30d)",
+        "tokens": "Tokens (30d)",
+        "credits": "Credits spent (30d)"
+      },
+      "columns": {
+        "model": "Model",
+        "requests": "Requests",
+        "tokens": "Tokens",
+        "credits": "Credits"
+      }
     }
   },
   "mockCheckout": {

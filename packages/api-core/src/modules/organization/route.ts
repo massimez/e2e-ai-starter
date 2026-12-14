@@ -1,6 +1,10 @@
 import { createSuccessResponse } from "../../http/responses";
 import { createAccountRouter } from "../../http/routers";
-import { jsonValidator, paramValidator } from "../../http/validators";
+import {
+	jsonValidator,
+	paramValidator,
+	queryValidator,
+} from "../../http/validators";
 import { NotFoundError } from "../../lib/errors";
 import { tenantActorMiddleware } from "../../middleware/actor";
 import {
@@ -15,6 +19,7 @@ import {
 	requireTrustedOrigin,
 } from "../../middleware/request-guards";
 import { tenantBoundaryMiddleware } from "../../middleware/tenant-boundary";
+import { aiUsageQuerySchema, updateWalletLimitsSchema } from "../wallet/schema";
 import { walletService } from "../wallet/service";
 import { resolveSessionOrganizationOnConnect } from "./default-organization";
 import {
@@ -73,6 +78,39 @@ export const organizationRoutes = createAccountRouter()
 			c.header("Cache-Control", "no-store");
 			return c.json(
 				createSuccessResponse(await walletService.getWallet(organizationId))
+			);
+		}
+	)
+	.patch(
+		"/current/wallet/limits",
+		requireNonImpersonatedSession,
+		requireTrustedOrigin,
+		requireJsonContentType,
+		hasOrgPermission("billing:manage"),
+		jsonValidator(updateWalletLimitsSchema),
+		async (c) => {
+			const { organizationId } = c.var.actor;
+			const input = c.req.valid("json");
+			c.header("Cache-Control", "no-store");
+			return c.json(
+				createSuccessResponse(
+					await walletService.updateWalletLimits(organizationId, input)
+				)
+			);
+		}
+	)
+	.get(
+		"/current/ai-usage",
+		hasAnyOrgPermission(["ai:read", "billing:read"]),
+		queryValidator(aiUsageQuerySchema),
+		async (c) => {
+			const { organizationId } = c.var.actor;
+			const { days } = c.req.valid("query");
+			c.header("Cache-Control", "no-store");
+			return c.json(
+				createSuccessResponse(
+					await walletService.getAiUsageSummary(organizationId, days)
+				)
 			);
 		}
 	)

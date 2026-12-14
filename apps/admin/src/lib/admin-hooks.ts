@@ -98,6 +98,8 @@ const adminKeys = {
 	billingOrders: (filters: AdminBillingOrderQueryFilters) =>
 		["admin", "billing", "orders", filters] as const,
 	billingPacks: ["admin", "billing", "packs"] as const,
+	organizationAiUsage: (organizationId: string, days = 30) =>
+		["admin", "organizations", "ai-usage", organizationId, days] as const,
 	organizationDetail: (organizationId: string) =>
 		["admin", "organizations", "detail", organizationId] as const,
 	organizations: (filters: AdminOrganizationQueryFilters) =>
@@ -329,6 +331,48 @@ export function useUpdateAdminOrganizationStorageLimit() {
 				})
 			),
 		invalidateOrganizationQueries
+	);
+}
+
+export function useAdminOrganizationAiUsage(
+	organizationId: string | null,
+	days = 30
+) {
+	return useQuery({
+		enabled: Boolean(organizationId),
+		queryFn: async ({ signal }) => {
+			if (!organizationId) {
+				return null;
+			}
+			return parseApiData(
+				await client.api.admin.organizations[":organizationId"][
+					"ai-usage"
+				].$get(
+					{ param: { organizationId }, query: { days: String(days) } },
+					{ init: { signal } }
+				)
+			);
+		},
+		queryKey: adminKeys.organizationAiUsage(organizationId ?? "", days),
+		staleTime: 15_000,
+	});
+}
+
+export function useUpdateAdminWalletLimits(organizationId: string) {
+	return useAdminMutation(
+		async (input: {
+			lowBalanceThreshold?: number | null;
+			monthlySpendLimit?: number | null;
+		}) =>
+			parseApiData(
+				await client.api.admin.organizations[
+					":organizationId"
+				].wallet.limits.$patch({
+					json: input,
+					param: { organizationId },
+				})
+			),
+		invalidateKey(adminKeys.organizationAiUsage(organizationId))
 	);
 }
 

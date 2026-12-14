@@ -10,7 +10,11 @@ export interface AiModuleOptions {
 	ai?: AiRouteService;
 	aiWallet?: Pick<
 		WalletService,
-		"getAiChargeStatus" | "chargeWorkspaceBrief" | "reverseCharge"
+		| "assertWithinAiBudget"
+		| "chargeWorkspaceBrief"
+		| "getAiChargeStatus"
+		| "recordAiUsage"
+		| "reverseCharge"
 	>;
 }
 

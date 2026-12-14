@@ -5,8 +5,10 @@ import {
 	formatTenantMemoryResourceId,
 } from "@workspace/ai-core";
 import { NotFoundError } from "@workspace/api-core";
-import { logError } from "@workspace/shared/logger";
+import type { WalletService } from "@workspace/api-core/wallet";
+import { logError, logWarning } from "@workspace/shared/logger";
 import { createUIMessageStreamResponse, type UIMessageChunk } from "ai";
+import { z } from "zod";
 import { type AiRepository, drizzleAiRepository } from "./repository";
 import {
 	assertModelProviderConfigured,
@@ -31,6 +33,71 @@ function sanitizeUserMessages(messages: AiChatRequest["messages"]) {
 	}));
 }
 
+export type AiChatWallet = Pick<
+	WalletService,
+	"assertWithinAiBudget" | "recordAiUsage"
+>;
+
+const tokenUsageSchema = z.object({
+	inputTokens: z.number().optional(),
+	outputTokens: z.number().optional(),
+	totalTokens: z.number().optional(),
+});
+
+const finishUsageEventSchema = z.object({
+	totalUsage: tokenUsageSchema.optional(),
+	usage: tokenUsageSchema.optional(),
+});
+
+function extractTokenUsage(event: unknown) {
+	const parsed = finishUsageEventSchema.safeParse(event);
+	const raw = parsed.success
+		? (parsed.data.totalUsage ?? parsed.data.usage)
+		: undefined;
+	const inputTokens = raw?.inputTokens ?? 0;
+	const outputTokens = raw?.outputTokens ?? 0;
+	return {
+		inputTokens,
+		outputTokens,
+		totalTokens: raw?.totalTokens ?? inputTokens + outputTokens,
+	};
+}
+
+function createChatUsageFinishHandler(
+	wallet: Partial<AiChatWallet> | undefined,
+	selectedModel: string,
+	params: Pick<CreateAiChatParams, "organizationId" | "requestId" | "userId">
+) {
+	return (event: unknown) => {
+		if (!wallet?.recordAiUsage) {
+			return;
+		}
+		const usage = extractTokenUsage(event);
+		void wallet
+			.recordAiUsage({
+				creditsCharged: 0,
+				inputTokens: usage.inputTokens,
+				model: selectedModel,
+				operation: "chat",
+				organizationId: params.organizationId,
+				outputTokens: usage.outputTokens,
+				requestId: params.requestId ?? null,
+				totalTokens: usage.totalTokens,
+				userId: params.userId,
+			})
+			.catch((usageError) => {
+				logWarning("AIService:ChatStream", "Failed to record AI usage", {
+					error:
+						usageError instanceof Error
+							? usageError.message
+							: String(usageError),
+					organizationId: params.organizationId,
+					requestId: params.requestId,
+				});
+			});
+	};
+}
+
 export interface CreateAiChatParams extends TenantAiRequest {
 	abortSignal?: AbortSignal;
 	input: AiChatRequest;
@@ -38,7 +105,8 @@ export interface CreateAiChatParams extends TenantAiRequest {
 
 export async function createAiChatResponse(
 	params: CreateAiChatParams,
-	repository: AiRepository = drizzleAiRepository
+	repository: AiRepository = drizzleAiRepository,
+	wallet?: Partial<AiChatWallet>
 ): Promise<Response> {
 	const selectedModel = assertModelProviderConfigured(params.input.modelId);
 
@@ -46,6 +114,10 @@ export async function createAiChatResponse(
 	const agentId = params.input.agentId ?? DEFAULT_AI_AGENT_ID;
 	if (!runtime.agents[agentId]) {
 		throw new NotFoundError(`AI agent '${agentId}' was not found`);
+	}
+
+	if (wallet?.assertWithinAiBudget) {
+		await wallet.assertWithinAiBudget(params.organizationId);
 	}
 
 	const requestContext = await resolveTenantAiContext(
@@ -85,6 +157,7 @@ export async function createAiChatResponse(
 			defaultOptions: {
 				maxSteps: 5,
 				modelSettings: { maxOutputTokens: 2048, maxRetries: 1 },
+				onFinish: createChatUsageFinishHandler(wallet, selectedModel, params),
 				tracingOptions: { hideInput: true, hideOutput: true },
 			},
 			mastra: runtime.mastra,

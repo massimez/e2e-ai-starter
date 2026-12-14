@@ -590,8 +590,15 @@ describe("/api/ai routes security and behavior", () => {
 		const wallet = spyOn(walletService, "getWallet").mockResolvedValue({
 			balance: 0,
 			entries: [],
+			limits: {
+				lowBalanceThreshold: null,
+				monthlySpendLimit: null,
+				monthlySpent: 0,
+			},
 			prices: { workspace_brief: 3 },
 		});
+		spyOn(walletService, "assertWithinAiBudget").mockResolvedValue(undefined);
+		spyOn(walletService, "recordAiUsage").mockResolvedValue(undefined);
 		const previousKey = env.GOOGLE_GENERATIVE_AI_API_KEY;
 		env.GOOGLE_GENERATIVE_AI_API_KEY = "test-chat-key";
 		try {
@@ -629,6 +636,7 @@ describe("/api/ai routes security and behavior", () => {
 
 	test("chat provider failures keep prompt and nested cause out of logs and responses", async () => {
 		const log = spyOn(logger, "logError").mockImplementation(() => undefined);
+		spyOn(walletService, "assertWithinAiBudget").mockResolvedValue(undefined);
 		spyOn(auth.api, "hasPermission").mockResolvedValue({
 			error: null,
 			success: true,

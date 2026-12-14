@@ -7,10 +7,12 @@ import {
 	queryValidator,
 } from "../../../http/validators";
 import {
+	aiUsageQuerySchema,
 	grantCreditsSchema,
 	requireWalletOperationId,
 	reverseChargeBodySchema,
 	reverseChargeParamSchema,
+	updateWalletLimitsSchema,
 	walletChargeLookupSchema,
 } from "../../wallet/schema";
 import { walletService } from "../../wallet/service";
@@ -74,6 +76,44 @@ export const adminOrganizationsRoutes = createRouter()
 			c.set("auditMeta", {
 				action: "admin.organization.storage_limit_update",
 				details: { storageLimitBytes: body.storageLimitBytes },
+				entityId: organizationId,
+				entityType: "organization",
+				organizationId,
+			});
+			return c.json(createSuccessResponse(result));
+		}
+	)
+	.get(
+		"/:organizationId/ai-usage",
+		paramValidator(organizationIdParamSchema),
+		queryValidator(aiUsageQuerySchema),
+		async (c) => {
+			const { organizationId } = c.req.valid("param");
+			const { days } = c.req.valid("query");
+			return c.json(
+				createSuccessResponse(
+					await walletService.getAiUsageSummary(organizationId, days)
+				)
+			);
+		}
+	)
+	.patch(
+		"/:organizationId/wallet/limits",
+		paramValidator(organizationIdParamSchema),
+		jsonValidator(updateWalletLimitsSchema),
+		async (c) => {
+			const { organizationId } = c.req.valid("param");
+			const body = c.req.valid("json");
+			const result = await walletService.updateWalletLimits(
+				organizationId,
+				body
+			);
+			c.set("auditMeta", {
+				action: "admin.organization.wallet_limits_update",
+				details: {
+					lowBalanceThreshold: result.lowBalanceThreshold,
+					monthlySpendLimit: result.monthlySpendLimit,
+				},
 				entityId: organizationId,
 				entityType: "organization",
 				organizationId,

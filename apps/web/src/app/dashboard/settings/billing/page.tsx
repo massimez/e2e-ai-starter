@@ -26,6 +26,7 @@ import {
 	useCurrentOrganization,
 	useWorkspaceWallet,
 } from "@/lib/organization-hooks";
+import { AiUsageSpendSection } from "./_components/ai-usage-spend-section";
 import {
 	deriveCatalogSelection,
 	getBillingStatusLabel,
@@ -525,6 +526,13 @@ function WorkspaceBillingContent() {
 				canManageBilling={canManageBilling}
 				catalogQuery={catalogQuery}
 				key={`packs:${activeOrgId ?? "none"}`}
+			/>
+
+			<AiUsageSpendSection
+				activeOrgId={activeOrgId}
+				canManageBilling={canManageBilling}
+				enabled={canReadWallet}
+				key={`usage:${activeOrgId ?? "none"}`}
 			/>
 
 			<PurchaseHistorySection

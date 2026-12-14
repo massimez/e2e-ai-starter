@@ -312,6 +312,35 @@
       "invalidCheckoutUrl": "تم استلام رابط إعادة توجيه دفع غير صالح",
       "checkoutFailed": "تعذّر بدء عملية الدفع",
       "syncFailed": "تعذّر التحقق من حالة الدفع"
+    },
+    "usage": {
+      "title": "استخدام الذكاء الاصطناعي وحدود الإنفاق",
+      "description": "راجع استخدام النماذج خلال 30 يومًا واضبط حد الإنفاق الشهري وتنبيهات انخفاض الرصيد.",
+      "loadFailed": "تعذّر تحميل استخدام الذكاء الاصطناعي لمساحة العمل.",
+      "empty": "لم تُسجّل أي طلبات ذكاء اصطناعي خلال آخر 30 يومًا.",
+      "monthlySpendLabel": "الإنفاق الشهري الحالي",
+      "monthlySpendUnlimited": "{spent} رصيد (دون حد شهري)",
+      "monthlySpendWithCap": "{spent} / {limit} رصيد",
+      "monthlyLimitLabel": "حد الإنفاق الشهري (بالرصيد)",
+      "lowBalanceLabel": "عتبة تنبيه انخفاض الرصيد (بالرصيد)",
+      "unlimitedPlaceholder": "غير محدود",
+      "disabledPlaceholder": "التنبيهات معطّلة",
+      "saveLimits": "حفظ الحدود",
+      "savingLimits": "جارٍ الحفظ…",
+      "invalidLimit": "يجب أن تكون الحدود أعدادًا صحيحة بين 0 و1,000,000.",
+      "limitsSaved": "تم تحديث حدود الإنفاق لمساحة العمل.",
+      "limitsSaveFailed": "تعذّر تحديث حدود الإنفاق.",
+      "stats": {
+        "requests": "الطلبات (30 يومًا)",
+        "tokens": "الرموز (30 يومًا)",
+        "credits": "الرصيد المستهلك (30 يومًا)"
+      },
+      "columns": {
+        "model": "النموذج",
+        "requests": "الطلبات",
+        "tokens": "الرموز",
+        "credits": "الرصيد"
+      }
     }
   },
   "mockCheckout": {

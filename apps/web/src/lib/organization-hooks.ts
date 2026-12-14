@@ -66,6 +66,11 @@ export type WorkspaceWallet = InferResponseType<
 	200
 >["data"];
 
+export type WorkspaceAiUsage = InferResponseType<
+	(typeof client.api.organizations.current)["ai-usage"]["$get"],
+	200
+>["data"];
+
 export function useWorkspaceWallet({
 	activeOrgId,
 	enabled = true,
@@ -85,6 +90,57 @@ export function useWorkspaceWallet({
 				)
 			),
 		queryKey: organizationKeys.wallet(activeOrgId ?? "none", userId),
+	});
+}
+
+export function useWorkspaceAiUsage({
+	activeOrgId,
+	days = 30,
+	enabled = true,
+}: {
+	activeOrgId: string | undefined;
+	days?: number;
+	enabled?: boolean;
+}) {
+	return useQuery<WorkspaceAiUsage>({
+		enabled: Boolean(activeOrgId && enabled),
+		queryFn: async () =>
+			parseApiResponse<WorkspaceAiUsage>(
+				await client.api.organizations.current["ai-usage"].$get(
+					{ query: { days: String(days) } },
+					orgHeadersInit(activeOrgId)
+				)
+			),
+		queryKey: organizationKeys.aiUsage(activeOrgId ?? "none", days),
+	});
+}
+
+export function useUpdateWalletLimits(activeOrgId: string | undefined) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input: {
+			lowBalanceThreshold?: number | null;
+			monthlySpendLimit?: number | null;
+		}) =>
+			parseApiResponse<WorkspaceWallet["limits"]>(
+				await client.api.organizations.current.wallet.limits.$patch(
+					{ json: input },
+					orgHeadersInit(activeOrgId)
+				)
+			),
+		onSuccess: async () => {
+			if (!activeOrgId) {
+				return;
+			}
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: [...organizationKeys.all, "wallet", activeOrgId],
+				}),
+				queryClient.invalidateQueries({
+					queryKey: [...organizationKeys.all, "ai-usage", activeOrgId],
+				}),
+			]);
+		},
 	});
 }
 

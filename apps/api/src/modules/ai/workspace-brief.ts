@@ -4,8 +4,12 @@ import {
 	workspaceBriefResponseSchema,
 } from "@workspace/ai-core";
 import { type AuditLogWriter, persistAuditLog } from "@workspace/api-core";
-import { type WalletService, walletService } from "@workspace/api-core/wallet";
-import { logError } from "@workspace/shared/logger";
+import {
+	type WalletService,
+	WORKSPACE_BRIEF_CREDIT_COST,
+	walletService,
+} from "@workspace/api-core/wallet";
+import { logError, logWarning } from "@workspace/shared/logger";
 import { reverseWorkspaceBriefCharge } from "./brief-wallet-reversal";
 import { type AiRepository, drizzleAiRepository } from "./repository";
 import {
@@ -19,7 +23,8 @@ import { resolveTenantAiContext, type TenantAiRequest } from "./tenant-context";
 export type WorkspaceBriefWallet = Pick<
 	WalletService,
 	"chargeWorkspaceBrief" | "reverseCharge"
->;
+> &
+	Partial<Pick<WalletService, "recordAiUsage">>;
 
 export interface RunWorkspaceBriefParams extends TenantAiRequest {
 	input: WorkspaceBriefRequest;
@@ -65,7 +70,29 @@ export async function runWorkspaceBrief(
 				? result.error
 				: new Error("Workspace brief did not complete");
 		}
-		return workspaceBriefResponseSchema.parse(result.result);
+		const parsed = workspaceBriefResponseSchema.parse(result.result);
+		if (wallet.recordAiUsage) {
+			void wallet
+				.recordAiUsage({
+					creditsCharged: WORKSPACE_BRIEF_CREDIT_COST,
+					model: selectedModel,
+					operation: "workspace_brief",
+					organizationId: params.organizationId,
+					requestId: params.requestId ?? null,
+					userId: params.userId,
+				})
+				.catch((usageError) => {
+					logWarning("AIService:WorkspaceBrief", "Failed to record AI usage", {
+						error:
+							usageError instanceof Error
+								? usageError.message
+								: String(usageError),
+						organizationId: params.organizationId,
+						requestId: params.requestId,
+					});
+				});
+		}
+		return parsed;
 	} catch (error) {
 		await reverseWorkspaceBriefCharge(entryId, params, wallet, writeAuditLog);
 		const failure = toAiProviderError(error, "AI_WORKFLOW_FAILED");

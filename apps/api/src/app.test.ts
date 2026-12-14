@@ -99,6 +99,11 @@ describe("project API composition", () => {
 		const getWallet = spyOn(walletService, "getWallet").mockResolvedValue({
 			balance: 2,
 			entries: [],
+			limits: {
+				lowBalanceThreshold: null,
+				monthlySpendLimit: null,
+				monthlySpent: 0,
+			},
 			prices: { workspace_brief: 3 },
 		});
 		const path = "/api/organizations/current/wallet";

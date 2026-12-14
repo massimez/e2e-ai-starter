@@ -5,7 +5,11 @@ import {
 } from "@workspace/ai-core";
 import { type AuditLogWriter, persistAuditLog } from "@workspace/api-core";
 import { walletService } from "@workspace/api-core/wallet";
-import { type CreateAiChatParams, createAiChatResponse } from "./chat";
+import {
+	type AiChatWallet,
+	type CreateAiChatParams,
+	createAiChatResponse,
+} from "./chat";
 import { type AiRepository, drizzleAiRepository } from "./repository";
 import {
 	cleanupTenantAiMemory,
@@ -63,16 +67,18 @@ export function listAiAgents(): AiAgentsResponse {
 	};
 }
 
+export type AiServiceWallet = WorkspaceBriefWallet & Partial<AiChatWallet>;
+
 export function createAiService(
 	repository: AiRepository = drizzleAiRepository,
-	wallet: WorkspaceBriefWallet = walletService,
+	wallet: AiServiceWallet = walletService,
 	writeAuditLog: AuditLogWriter = persistAuditLog
 ) {
 	return {
 		cleanupTenantAiMemory,
 		closeAiRuntime,
 		createAiChatResponse: (params: CreateAiChatParams) =>
-			createAiChatResponse(params, repository),
+			createAiChatResponse(params, repository, wallet),
 		deleteAiThread,
 		getAiThread,
 		listAiAgents,

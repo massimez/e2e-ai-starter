@@ -4,7 +4,10 @@ import type { UIMessage } from "ai";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { useCurrentOrganization } from "@/lib/organization-hooks";
+import {
+	useCurrentOrganization,
+	type WorkspaceWallet,
+} from "@/lib/organization-hooks";
 import { AiChatSessionPane } from "./ai-chat-pane";
 import {
 	ThreadHistorySidebar,
@@ -71,23 +74,7 @@ function AiWorkspaceSidebar({
 	setThreadPage: React.Dispatch<React.SetStateAction<number>>;
 	threadPage: number;
 	threadsQuery: ReturnType<typeof useAiWorkspaceData>["threadsQuery"];
-	wallet:
-		| {
-				balance: number;
-				entries: {
-					createdAt: string;
-					delta: number;
-					id: string;
-					kind:
-						| "grant"
-						| "purchase"
-						| "refund_clawback"
-						| "reversal"
-						| "workspace_brief";
-				}[];
-				prices: { workspace_brief: number };
-		  }
-		| undefined;
+	wallet: WorkspaceWallet | undefined;
 	workspaceKey: string;
 }) {
 	return (
