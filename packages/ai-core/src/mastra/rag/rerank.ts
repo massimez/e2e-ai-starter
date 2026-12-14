@@ -166,6 +166,7 @@ export async function rerankCandidates<T extends RerankCandidate>(params: {
 				!Number.isInteger(entry.index) ||
 				entry.index < 0 ||
 				entry.index >= boundedCandidates.length ||
+				!Number.isFinite(entry.score) ||
 				seen.has(entry.index)
 			) {
 				continue;

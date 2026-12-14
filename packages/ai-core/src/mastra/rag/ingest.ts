@@ -232,7 +232,7 @@ async function claimDocumentIndex(
 function startIndexLease(
 	database: typeof db,
 	claimed: KnowledgeDocument,
-	ownsClaim: SQL | undefined
+	ownsClaim: SQL
 ) {
 	const abortController = new AbortController();
 	const { signal } = abortController;
@@ -291,6 +291,7 @@ async function prepareIndex(
 		embeddingModel,
 	} = config;
 	const chunks = await chunkExtractedDocument(extractedDoc, {
+		abortSignal: signal,
 		contextModel,
 		contextualChunks,
 		targetTokens: chunkTokens,
@@ -355,7 +356,7 @@ async function publishKnowledgeIndex(
 	}: Awaited<ReturnType<typeof prepareIndex>> & {
 		claimed: KnowledgeDocument;
 		organizationId: string;
-		ownsClaim: SQL | undefined;
+		ownsClaim: SQL;
 		finalStatus: KnowledgeIndexStatus;
 	}
 ) {
@@ -418,7 +419,7 @@ async function publishKnowledgeIndex(
 
 async function recordIndexFailure(
 	database: typeof db,
-	ownsClaim: SQL | undefined,
+	ownsClaim: SQL,
 	error: unknown
 ): Promise<never> {
 	const classified = classifyIndexError(error);
@@ -432,7 +433,12 @@ async function recordIndexFailure(
 			updatedAt: new Date(),
 		})
 		.where(ownsClaim)
-		.catch(() => undefined);
+		.catch((dbError: unknown) => {
+			console.warn(
+				"Could not persist knowledge indexing failure",
+				dbError instanceof Error ? dbError.name : "unknown"
+			);
+		});
 	// The original error can contain private document content.
 	throw new Error(classified.message);
 }
@@ -471,6 +477,9 @@ export async function processKnowledgeDocumentIndex(
 		eq(knowledgeDocuments.status, "processing"),
 		eq(knowledgeDocuments.updatedAt, claimed.updatedAt)
 	);
+	if (!ownsClaim) {
+		throw new Error("Could not construct claim predicate");
+	}
 	const { signal, timedOut, release } = startIndexLease(
 		database,
 		claimed,
@@ -491,10 +500,16 @@ export async function processKnowledgeDocumentIndex(
 
 		const extractedDoc = deserializeExtractedDocument(claimed.extractedText);
 
-		const preparedIndex = await Promise.race([
-			prepareIndex(extractedDoc, config, params.embedFn, signal),
-			timedOut,
-		]);
+		const preparePromise = prepareIndex(
+			extractedDoc,
+			config,
+			params.embedFn,
+			signal
+		);
+		// Prevent unhandled rejections if the timeout wins the race and aborts work.
+		preparePromise.catch(() => undefined);
+
+		const preparedIndex = await Promise.race([preparePromise, timedOut]);
 
 		const finalStatus = indexedStatus(
 			preparedIndex.chunks.length,

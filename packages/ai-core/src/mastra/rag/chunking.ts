@@ -31,6 +31,7 @@ export interface ChunkedChunk {
 }
 
 export interface ChunkingOptions {
+	abortSignal?: AbortSignal;
 	contextModel?: string;
 	contextualChunks?: boolean;
 	overlapRatio?: number;
@@ -306,6 +307,7 @@ export async function chunkExtractedDocument(
 	}
 
 	if (options.contextualChunks && chunks.length > 0 && options.contextModel) {
+		options.abortSignal?.throwIfAborted();
 		await addChunkSummaries(chunks, options.contextModel);
 	}
 

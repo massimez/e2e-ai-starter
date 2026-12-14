@@ -29,6 +29,10 @@ import {
 import { type EmailJobData, processEmailJob } from "../src/processors/email";
 import { escapeHtml, sanitizeHttpUrl } from "../src/processors/email/templates";
 import {
+	type KnowledgeIndexJobData,
+	processKnowledgeIndexJob,
+} from "../src/processors/knowledge-index";
+import {
 	type NotificationJobData,
 	processNotificationJob,
 } from "../src/processors/notification";
@@ -852,4 +856,13 @@ describe("automated data retention processor", () => {
 			} as Job<RetentionJobData>)
 		).rejects.toBeInstanceOf(UnrecoverableError);
 	});
+});
+
+test("rejects malformed knowledge index jobs without retrying", async () => {
+	await expect(
+		processKnowledgeIndexJob({
+			id: "index-invalid",
+			data: { documentId: "invalid", organizationId: "org", reason: "commit" },
+		} as Job<KnowledgeIndexJobData>)
+	).rejects.toBeInstanceOf(UnrecoverableError);
 });

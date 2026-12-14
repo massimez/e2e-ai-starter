@@ -439,3 +439,51 @@ export type WorkspaceDocumentSectionOutput = z.infer<
 export type WorkspaceKnowledgeChunk = z.infer<
 	typeof workspaceKnowledgeChunkSchema
 >;
+
+const AI_MODEL_ID_REGEX = /^[a-z0-9-]+\/.+$/iu;
+
+const optionalAiEnvString = z
+	.string()
+	.optional()
+	.transform((value) => {
+		const trimmed = value?.trim();
+		return trimmed ? trimmed : undefined;
+	});
+
+/** Shared AI / Mastra environment validation fields used by both API and Worker. */
+export const aiEnvFields = {
+	ANTHROPIC_API_KEY: optionalAiEnvString,
+	GOOGLE_API_KEY: optionalAiEnvString,
+	GOOGLE_GENERATIVE_AI_API_KEY: optionalAiEnvString,
+	MASTRA_DEFAULT_MODEL: z
+		.string()
+		.trim()
+		.regex(
+			AI_MODEL_ID_REGEX,
+			`MASTRA_DEFAULT_MODEL must use the provider/model format (e.g. ${DEFAULT_CHAT_MODEL})`
+		)
+		.default(DEFAULT_CHAT_MODEL),
+	MASTRA_EMBEDDING_DIMENSIONS: z.preprocess(
+		(value) =>
+			typeof value === "string" && value.trim() === "" ? undefined : value,
+		z.coerce
+			.number()
+			.int()
+			.positive()
+			.max(2000)
+			.default(RAG_EMBEDDING_COLUMN_DIMENSIONS)
+			.refine((value) => value === RAG_EMBEDDING_COLUMN_DIMENSIONS, {
+				message: `MASTRA_EMBEDDING_DIMENSIONS must match the knowledge_chunks halfvec column dimension (${RAG_EMBEDDING_COLUMN_DIMENSIONS}). Create a new migration and run scripts/rag-reindex.ts to change dimensions.`,
+			})
+	),
+	MASTRA_EMBEDDING_MODEL: z
+		.string()
+		.trim()
+		.refine(
+			isSupportedEmbeddingModel,
+			"MASTRA_EMBEDDING_MODEL must be a supported embedding model (e.g. google/* or openai/*)"
+		)
+		.default(DEFAULT_EMBEDDING_MODEL),
+	OPENAI_API_KEY: optionalAiEnvString,
+	OPENROUTER_API_KEY: optionalAiEnvString,
+};

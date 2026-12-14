@@ -3,7 +3,7 @@ import {
 	type KnowledgeIndexJobData,
 	knowledgeIndexJobDataSchema,
 } from "@workspace/shared/queues";
-import type { Job } from "bullmq";
+import { type Job, UnrecoverableError } from "bullmq";
 import { env } from "../../env";
 import { logInfo } from "../../lib/logger";
 
@@ -13,7 +13,13 @@ export { KNOWLEDGE_INDEX_QUEUE_NAME } from "@workspace/shared/queues";
 export async function processKnowledgeIndexJob(
 	job: Job<KnowledgeIndexJobData>
 ): Promise<void> {
-	const data = knowledgeIndexJobDataSchema.parse(job.data);
+	const parsed = knowledgeIndexJobDataSchema.safeParse(job.data);
+	if (!parsed.success) {
+		throw new UnrecoverableError(
+			`Invalid knowledge index job payload: ${parsed.error.message}`
+		);
+	}
+	const { data } = parsed;
 	const startedAt = Date.now();
 
 	const result = await processKnowledgeDocumentIndex({

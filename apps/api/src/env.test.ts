@@ -40,6 +40,35 @@ describe("API environment validation", () => {
 		expect(parsed.OPENROUTER_API_KEY).toBe("sk-or-test");
 	});
 
+	test("handles blank MASTRA_EMBEDDING_DIMENSIONS and rejects invalid AI model config", () => {
+		const blankDims = parseApiEnv({
+			MASTRA_EMBEDDING_DIMENSIONS: "  ",
+			NODE_ENV: "development",
+		});
+		expect(blankDims.MASTRA_EMBEDDING_DIMENSIONS).toBe(768);
+
+		expect(() =>
+			parseApiEnv({
+				MASTRA_DEFAULT_MODEL: "missing-provider-prefix",
+				NODE_ENV: "development",
+			})
+		).toThrow("Invalid API environment variables");
+
+		expect(() =>
+			parseApiEnv({
+				MASTRA_EMBEDDING_MODEL: "anthropic/claude-embed",
+				NODE_ENV: "development",
+			})
+		).toThrow("Invalid API environment variables");
+
+		expect(() =>
+			parseApiEnv({
+				MASTRA_EMBEDDING_DIMENSIONS: "1536",
+				NODE_ENV: "development",
+			})
+		).toThrow("Invalid API environment variables");
+	});
+
 	test("rejects partial Google OAuth configuration", () => {
 		expect(() =>
 			parseApiEnv({
