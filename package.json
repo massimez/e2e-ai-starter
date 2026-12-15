@@ -61,6 +61,7 @@
     "test": "NODE_ENV=test bun test"
   },
   "overrides": {
+    "cross-spawn": "7.1.1",
     "kysely": "0.28.17"
   },
   "devDependencies": {

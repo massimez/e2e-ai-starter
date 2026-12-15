@@ -5,127 +5,22 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1794519888788,
-      "tag": "0000_unusual_lilith",
+      "when": 1797346594750,
+      "tag": "0000_enable_pgvector",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1794532052195,
-      "tag": "0001_green_lilith",
+      "when": 1797346600577,
+      "tag": "0001_init",
       "breakpoints": true
     },
     {
       "idx": 2,
       "version": "7",
-      "when": 1794566176297,
-      "tag": "0002_damp_felicia_hardy",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1794570631673,
-      "tag": "0003_enable_pgvector",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1794757268059,
-      "tag": "0004_flaky_the_enforcers",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1794952161465,
-      "tag": "0005_chief_shape",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1795087273088,
-      "tag": "0006_fat_daimon_hellstrom",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1795258300799,
-      "tag": "0007_sweet_freak",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1795696645744,
-      "tag": "0008_iso27001_controls",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1795721000000,
-      "tag": "0009_audit_retention_prune_fn",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1795782250191,
-      "tag": "0010_workspace_wallet",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1795861633649,
-      "tag": "0011_billing_packs_and_orders",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1795984992585,
-      "tag": "0012_enterprise_rag",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "7",
-      "when": 1796063318267,
-      "tag": "0013_storage_object_deletion",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "7",
-      "when": 1796400501255,
-      "tag": "0014_enqueue_deleted_upload_objects",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "7",
-      "when": 1797245835981,
-      "tag": "0015_notification_dedupe",
-      "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "7",
-      "when": 1797246310679,
-      "tag": "0016_ai_usage_and_spend_limits",
-      "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "7",
-      "when": 1797248356822,
-      "tag": "0017_platform_settings",
+      "when": 1797346601157,
+      "tag": "0002_triggers_and_functions",
       "breakpoints": true
     }
   ]
