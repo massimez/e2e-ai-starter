@@ -8,7 +8,7 @@
 #   3. Domains tab (Traefik):
 #        - web   (3000) -> https://app.example.com
 #        - admin (3003) -> https://admin.example.com
-#        - api   (3001) -> https://api.example.com
+#        - api   (3001) -> optional (only if exposing webhooks directly)
 # ==============================================================================
 
 x-common: &common
@@ -65,6 +65,7 @@ services:
       PORT: "3001"
       QUEUE_DRIVER: redis
       DATABASE_SSL: ${DATABASE_SSL:-true}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-${WEB_APP_URL:?WEB_APP_URL is required}}
       CORS_ORIGIN: ${CORS_ORIGIN:-${WEB_APP_URL:?WEB_APP_URL is required}}
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:-${ADMIN_APP_URL:?ADMIN_APP_URL is required}}
       BILLING_PUBLIC_APP_URL: ${BILLING_PUBLIC_APP_URL:-${WEB_APP_URL}}
