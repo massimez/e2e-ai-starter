@@ -1,0 +1,161 @@
+# ==============================================================================
+# Production Docker Compose  (App-Only, Hardened)
+#
+# Uses external managed Postgres (TLS), Redis, and S3/R2.
+# setup:
+#   1. Compose Path: docker/docker-compose.prod.yml
+#   2. Environment tab: paste values from docker/.env.prod.example
+#   3. Domains tab (Traefik):
+#        - web   (3000) -> https://app.example.com
+#        - admin (3003) -> https://admin.example.com
+#        - api   (3001) -> https://api.example.com
+# ==============================================================================
+
+x-common: &common
+  init: true
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-backend-env-file: &backend-env-file
+  - path: .env
+    required: false
+
+services:
+  migrate:
+    <<: *common
+    image: ${COMPOSE_PROJECT_NAME:-starter}-api:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    restart: "no"
+    command: [ "bun", "run", "packages/db/src/migrate.ts" ]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DATABASE_SSL: ${DATABASE_SSL:-true}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    mem_limit: 512m
+    networks:
+      - app-internal
+
+  api:
+    <<: *common
+    image: ${COMPOSE_PROJECT_NAME:-starter}-api:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    stop_grace_period: 15s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    env_file: *backend-env-file
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      QUEUE_DRIVER: redis
+      DATABASE_SSL: ${DATABASE_SSL:-true}
+      CORS_ORIGIN: ${CORS_ORIGIN:-${WEB_APP_URL:?WEB_APP_URL is required}}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:-${ADMIN_APP_URL:?ADMIN_APP_URL is required}}
+      BILLING_PUBLIC_APP_URL: ${BILLING_PUBLIC_APP_URL:-${WEB_APP_URL}}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    mem_limit: 1g
+    networks:
+      - app-internal
+      - dokploy-network
+
+  worker:
+    <<: *common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    env_file: *backend-env-file
+    environment:
+      NODE_ENV: production
+      DATABASE_SSL: ${DATABASE_SSL:-true}
+      WORKER_HEALTH_HOST: "0.0.0.0"
+      WORKER_HEALTH_PORT: "3002"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    mem_limit: 768m
+    networks:
+      - app-internal
+
+  web:
+    <<: *common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+      args:
+        INTERNAL_API_URL: http://api:3001
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        NEXT_PUBLIC_APP_URL: ${WEB_APP_URL:?WEB_APP_URL is required}
+        NEXT_PUBLIC_GOOGLE_AUTH_ENABLED: ${NEXT_PUBLIC_GOOGLE_AUTH_ENABLED:-false}
+        NEXT_PUBLIC_STORAGE_ORIGIN: ${NEXT_PUBLIC_STORAGE_ORIGIN:-}
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+    restart: unless-stopped
+    stop_grace_period: 15s
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      INTERNAL_API_URL: http://api:3001
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /app/apps/web/.next/cache:rw,noexec,nosuid,nodev,size=128m
+    mem_limit: 768m
+    networks:
+      - app-internal
+      - dokploy-network
+
+  admin:
+    <<: *common
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.admin
+      args:
+        INTERNAL_API_URL: http://api:3001
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        NEXT_PUBLIC_APP_URL: ${ADMIN_APP_URL:?ADMIN_APP_URL is required}
+        NEXT_PUBLIC_STORAGE_ORIGIN: ${NEXT_PUBLIC_STORAGE_ORIGIN:-}
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
+    restart: unless-stopped
+    stop_grace_period: 15s
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      INTERNAL_API_URL: http://api:3001
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /app/apps/admin/.next/cache:rw,noexec,nosuid,nodev,size=64m
+    mem_limit: 512m
+    networks:
+      - app-internal
+      - dokploy-network
+
+networks:
+  app-internal:
+    driver: bridge
+  dokploy-network:
+    external: true
