@@ -1,4 +1,3 @@
-import { SettingsPage } from "@workspace/ui/components/settings-shell";
 import type { Metadata } from "next";
 import { getScopedTranslations } from "@/i18n/server";
 import { DeleteAccountSection } from "./delete-account-section";
@@ -13,9 +12,12 @@ export default async function ProfilePage() {
 	const t = await getScopedTranslations("AccountSettings.profile");
 
 	return (
-		<SettingsPage description={t("description")} title={t("title")}>
+		<div className="@container">
+			<h1 className="border-b pb-5 text-2xl font-semibold tracking-tight">
+				{t("title")}
+			</h1>
 			<ProfileForm />
 			<DeleteAccountSection />
-		</SettingsPage>
+		</div>
 	);
 }

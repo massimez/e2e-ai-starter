@@ -4,11 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@workspace/ui/components/button";
 import { ConfirmationDialog } from "@workspace/ui/components/confirmation-dialog";
 import {
-	SettingsSection,
-	SettingsSectionContent,
-	SettingsSectionHeader,
-} from "@workspace/ui/components/settings-shell";
-import {
 	ApiError,
 	client,
 	parseApiResponse,
@@ -46,28 +41,31 @@ export function DeleteAccountSection() {
 	};
 
 	return (
-		<SettingsSection className="border-destructive/30">
-			<SettingsSectionHeader
-				description={t("description")}
-				title={t("title")}
-			/>
-			<SettingsSectionContent className="flex flex-wrap items-center justify-between gap-4">
-				<p className="text-muted-foreground max-w-xl text-sm">{t("warning")}</p>
-				<ConfirmationDialog
-					cancelLabel={tCommon("cancel")}
-					confirmationKeyword="DELETE"
-					confirmationPrompt={t("confirmLabel")}
-					confirmLabel={t("confirmButton")}
-					description={t("dialogDescription")}
-					onConfirm={handleDelete}
-					processingLabel={t("deleting")}
-					title={t("dialogTitle")}
+		<section className="mt-10 flex flex-col gap-4 border-t pt-6 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+			<div className="max-w-xl space-y-1">
+				<h2 className="font-semibold">{t("title")}</h2>
+				<p className="text-sm">{t("description")}</p>
+				<p className="text-muted-foreground text-sm">{t("warning")}</p>
+			</div>
+			<ConfirmationDialog
+				cancelLabel={tCommon("cancel")}
+				confirmationKeyword="DELETE"
+				confirmationPrompt={t("confirmLabel")}
+				confirmLabel={t("confirmButton")}
+				description={t("dialogDescription")}
+				onConfirm={handleDelete}
+				processingLabel={t("deleting")}
+				title={t("dialogTitle")}
+			>
+				<Button
+					className="border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive shrink-0"
+					size="lg"
+					type="button"
+					variant="outline"
 				>
-					<Button size="sm" type="button" variant="destructive">
-						{t("button")}
-					</Button>
-				</ConfirmationDialog>
-			</SettingsSectionContent>
-		</SettingsSection>
+					{t("button")}
+				</Button>
+			</ConfirmationDialog>
+		</section>
 	);
 }

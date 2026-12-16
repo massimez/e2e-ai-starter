@@ -90,9 +90,9 @@
     },
     "workspace": {
       "overview": "Overview",
-      "general": "General Profile",
-      "members": "Members & Team",
-      "roles": "Roles Matrix",
+      "general": "General",
+      "members": "Members",
+      "roles": "Roles",
       "notifications": "Notifications",
       "billing": "Billing",
       "advanced": "Danger Zone"

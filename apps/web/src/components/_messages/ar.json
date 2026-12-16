@@ -90,9 +90,9 @@
     },
     "workspace": {
       "overview": "نظرة عامة",
-      "general": "الملف العام",
-      "members": "الأعضاء والفريق",
-      "roles": "مصفوفة الأدوار",
+      "general": "عام",
+      "members": "الأعضاء",
+      "roles": "الأدوار",
       "notifications": "الإشعارات",
       "billing": "الفوترة",
       "advanced": "منطقة الخطر"

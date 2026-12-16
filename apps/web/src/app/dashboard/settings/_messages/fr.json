@@ -9,6 +9,7 @@
     "processing": "Traitement en cours…",
     "refresh": "Actualiser",
     "retry": "Réessayer",
+    "discard": "Annuler les modifications",
     "saveChanges": "Enregistrer les modifications",
     "saving": "Enregistrement…",
     "unknownDate": "Date inconnue",
@@ -21,57 +22,31 @@
   },
   "overview": {
     "title": "Paramètres de l’espace de travail",
-    "description": "Gérez le profil de votre organisation, les accès de l’équipe, les rôles, la facturation et les crédits, les canaux de notification et la gouvernance.",
-    "categories": {
-      "general": {
-        "badge": "Général",
-        "title": "Profil général et image de marque",
-        "description": "Configurez l’identité de l’espace de travail, son identifiant URL et son logo."
-      },
-      "members": {
-        "badge": "Équipe",
-        "title": "Membres et contrôle d’accès",
-        "description": "Invitez des collaborateurs, consultez l’effectif et ajustez les rôles attribués."
-      },
-      "roles": {
-        "badge": "Sécurité",
-        "title": "Rôles et matrice RBAC",
-        "description": "Consultez les autorisations détaillées des rôles Propriétaire, Administrateur, Membre et Observateur."
-      },
-      "notifications": {
-        "badge": "Alertes",
-        "title": "Canaux de notification",
-        "description": "Configurez les préférences dans l’application, par e-mail et par notifications Web Push par catégorie."
-      },
-      "billing": {
-        "badge": "Facturation",
-        "title": "Facturation et crédits",
-        "description": "Achetez des packs de crédits IA ponctuels et consultez vos reçus de paiement."
-      },
-      "advanced": {
-        "badge": "Critique",
-        "title": "Zone de danger et gouvernance",
-        "description": "Transférez la propriété principale de l’espace ou supprimez définitivement l’organisation."
-      }
+    "members": "{count, plural, one {# membre} other {# membres}}",
+    "pending": "{count, plural, one {# invitation en attente} other {# invitations en attente}}",
+    "systemRoles": "{count, plural, one {# rôle par défaut} other {# rôles par défaut}}",
+    "customRoles": "{count, plural, one {# rôle personnalisé} other {# rôles personnalisés}}",
+    "credits": "{count, plural, one {# crédit restant} other {# crédits restants}}",
+    "muted": "Tous les canaux sont désactivés",
+    "fallback": {
+      "members": "Invitez des membres et attribuez des rôles.",
+      "roles": "Définissez les droits de chaque rôle.",
+      "notifications": "Choisissez vos alertes et leurs canaux.",
+      "billing": "Achetez des crédits IA et consultez vos reçus."
     }
   },
   "general": {
-    "title": "Profil général de l’organisation",
-    "description": "Gérez le profil de votre organisation, son image de marque et l’identifiant de l’espace de travail.",
+    "title": "Profil de l’espace de travail",
     "badges": {
-      "liveWorkspace": "Espace actif",
-      "readOnly": "Accès en lecture seule"
+      "readOnly": "Lecture seule"
     },
     "logo": {
-      "title": "Identité visuelle de l’espace",
-      "description": "L’icône de votre organisation apparaît dans les invitations, les notifications et les menus de navigation.",
+      "title": "Logo de l’espace",
       "uploadAriaLabel": "Téléverser le logo de l’espace de travail",
       "fileInputAriaLabel": "Fichier du logo de l’espace de travail",
-      "change": "Modifier",
       "uploading": "Téléversement…",
-      "uploadNew": "Téléverser un nouveau logo",
-      "remove": "Supprimer",
-      "hint": "Formats recommandés : PNG, JPG, WebP ou GIF. Un fond transparent offre un meilleur rendu. 5 Mo maximum.",
+      "remove": "Supprimer le logo",
+      "hint": "PNG, JPG, WebP ou GIF · 5 Mo maximum",
       "library": {
         "trigger": "Choisir dans la bibliothèque",
         "title": "Choisir le logo de l’espace de travail",
@@ -84,27 +59,22 @@
         "useAsLogo": "Utiliser comme logo"
       }
     },
-    "attributes": {
-      "title": "Attributs de l’organisation",
-      "description": "Identifiants principaux et métadonnées publiques associés à cet espace de travail."
-    },
     "fields": {
       "name": {
-        "label": "Nom de l’organisation",
+        "label": "Nom de l’espace",
         "placeholder": "P. ex. Acme Corporation"
       },
       "slug": {
-        "label": "Identifiant de l’espace (slug)",
+        "label": "Identifiant de l’espace",
         "placeholder": "acme-corp",
-        "identifier": "Identifiant : <value>{slug}</value>",
-        "fallback": "espace"
+        "hint": "Utilisez des minuscules, des chiffres et des tirets."
       },
       "email": {
-        "label": "E-mail administratif",
+        "label": "E-mail de contact",
         "placeholder": "team@acme.com"
       },
       "website": {
-        "label": "Site web officiel",
+        "label": "Site web",
         "placeholder": "https://acme.com"
       }
     },

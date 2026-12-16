@@ -90,9 +90,9 @@
     },
     "workspace": {
       "overview": "Vue d’ensemble",
-      "general": "Profil général",
-      "members": "Membres et équipe",
-      "roles": "Matrice des rôles",
+      "general": "Général",
+      "members": "Membres",
+      "roles": "Rôles",
       "notifications": "Notifications",
       "billing": "Facturation",
       "advanced": "Zone de danger"

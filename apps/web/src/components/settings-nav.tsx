@@ -1,64 +1,17 @@
 "use client";
 
-import { cn } from "@workspace/ui/lib/utils";
 import {
-	AlertTriangle,
-	Bell,
-	Building,
-	CreditCard,
-	LayoutGrid,
+	ChevronDown,
+	type LucideIcon,
 	ShieldCheck,
 	UserRound,
-	Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-
-const workspaceNav = [
-	{
-		href: "/settings/workspace",
-		icon: LayoutGrid,
-		labelKey: "settingsNav.workspace.overview",
-	},
-	{
-		href: "/settings/workspace/general",
-		icon: Building,
-		labelKey: "settingsNav.workspace.general",
-	},
-	{
-		href: "/settings/workspace/members",
-		icon: Users,
-		labelKey: "settingsNav.workspace.members",
-	},
-	{
-		href: "/settings/workspace/roles",
-		icon: ShieldCheck,
-		labelKey: "settingsNav.workspace.roles",
-	},
-	{
-		href: "/settings/workspace/notifications",
-		icon: Bell,
-		labelKey: "settingsNav.workspace.notifications",
-	},
-	{
-		href: "/settings/workspace/billing",
-		icon: CreditCard,
-		labelKey: "settingsNav.workspace.billing",
-	},
-	{
-		href: "/settings/workspace/advanced",
-		icon: AlertTriangle,
-		labelKey: "settingsNav.workspace.advanced",
-	},
-] as const;
+import { type ReactNode, useState } from "react";
 
 const accountNav = [
-	{
-		href: "/settings/account",
-		icon: LayoutGrid,
-		labelKey: "settingsNav.account.overview",
-	},
 	{
 		href: "/settings/account/profile",
 		icon: UserRound,
@@ -71,54 +24,116 @@ const accountNav = [
 	},
 ] as const;
 
-const ROOT_SCOPE_HREFS = new Set(["/settings/account", "/settings/workspace"]);
-
-const NAV_CONFIG = {
-	account: { items: accountNav, labelKey: "settingsNav.labels.account" },
-	workspace: { items: workspaceNav, labelKey: "settingsNav.labels.workspace" },
-} as const;
-
-export function SettingsNav({ scope }: { scope: "workspace" | "account" }) {
+export function AccountSettingsNav() {
 	const t = useTranslations("Shell");
-	const { items: navItems, labelKey } = NAV_CONFIG[scope];
 	const pathname = usePathname();
-
+	const items = accountNav.map(({ href, icon, labelKey }) => ({
+		href,
+		icon,
+		label: t(labelKey),
+		active:
+			pathname === href ||
+			pathname.startsWith(`${href}/`) ||
+			(pathname === "/settings/account" &&
+				href === "/settings/account/profile"),
+	}));
 	return (
-		<div className="border-border/50 flex border-b pb-1">
-			<nav
-				aria-label={t(labelKey)}
-				className="-mb-px flex gap-1.5 overflow-x-auto sm:gap-2"
-			>
-				{navItems.map((item) => {
-					const Icon = item.icon;
-					const isActive = ROOT_SCOPE_HREFS.has(item.href)
-						? pathname === item.href
-						: pathname === item.href || pathname.startsWith(`${item.href}/`);
+		<SettingsMenu
+			groups={[{ key: "account", items }]}
+			label={t("settingsNav.labels.account")}
+			scope="account"
+		/>
+	);
+}
 
-					return (
-						<Link
-							aria-current={isActive ? "page" : undefined}
-							className={cn(
-								"flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap transition-all duration-200 sm:text-sm",
-								isActive
-									? "border-primary text-foreground font-semibold"
-									: "text-muted-foreground hover:border-border/80 hover:text-foreground border-transparent"
-							)}
-							href={item.href}
-							key={item.href}
+interface MenuItem {
+	active: boolean;
+	danger?: boolean;
+	href: string;
+	icon: LucideIcon;
+	label: string;
+	summary?: ReactNode;
+}
+
+export function SettingsMenu({
+	groups,
+	label,
+	scope,
+}: {
+	groups: { key: string; items: MenuItem[] }[];
+	label: string;
+	scope: "workspace" | "account";
+}) {
+	const [open, setOpen] = useState(false);
+	const active = groups
+		.flatMap((group) => group.items)
+		.find((item) => item.active);
+	const id = `${scope}-settings-links`;
+	return (
+		<nav
+			aria-label={label}
+			className="min-w-0 xl:sticky xl:top-20 xl:max-h-[calc(100svh-6rem)] xl:overflow-y-auto xl:border-e xl:pe-4"
+		>
+			<button
+				aria-controls={id}
+				aria-expanded={open}
+				className="bg-card flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-sm font-medium xl:hidden"
+				onClick={() => setOpen(!open)}
+				type="button"
+			>
+				{active?.label ?? label}
+				<ChevronDown
+					aria-hidden="true"
+					className="size-4 transition-transform in-aria-expanded:rotate-180"
+				/>
+			</button>
+			<div className={open ? "block" : "hidden xl:block"} id={id}>
+				{groups.map((group) =>
+					group.items.length ? (
+						<ul
+							className="border-t py-2 xl:first:border-t-0 xl:first:pt-0"
+							key={group.key}
 						>
-							<Icon
-								aria-hidden="true"
-								className={cn(
-									"h-4 w-4 transition-colors",
-									isActive ? "text-primary" : "text-muted-foreground"
-								)}
-							/>
-							{t(item.labelKey)}
-						</Link>
-					);
-				})}
-			</nav>
-		</div>
+							{group.items.map(
+								({
+									href,
+									icon: Icon,
+									label: itemLabel,
+									active: isActive,
+									danger,
+									summary,
+								}) => (
+									<li key={href}>
+										<Link
+											aria-current={isActive ? "page" : undefined}
+											className="hover:bg-muted focus-visible:outline-ring text-foreground/85 hover:text-foreground flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 aria-[current=page]:bg-violet-100/70 aria-[current=page]:text-violet-700 xl:min-h-9 dark:aria-[current=page]:bg-violet-400/15 dark:aria-[current=page]:text-violet-200"
+											href={href}
+											onNavigate={() => setOpen(false)}
+										>
+											<Icon
+												aria-hidden="true"
+												className={
+													danger
+														? "text-destructive size-3.5 shrink-0"
+														: "size-3.5 shrink-0"
+												}
+											/>
+											<span className="min-w-0">
+												{itemLabel}
+												{!!summary && (
+													<span className="text-muted-foreground block text-xs leading-4 font-normal">
+														{summary}
+													</span>
+												)}
+											</span>
+										</Link>
+									</li>
+								)
+							)}
+						</ul>
+					) : null
+				)}
+			</div>
+		</nav>
 	);
 }

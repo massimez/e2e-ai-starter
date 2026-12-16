@@ -9,7 +9,8 @@
     "processing": "Processing…",
     "refresh": "Refresh",
     "retry": "Retry",
-    "saveChanges": "Save Changes",
+    "discard": "Discard",
+    "saveChanges": "Save changes",
     "saving": "Saving…",
     "unknownDate": "Unknown date",
     "roles": {
@@ -20,58 +21,32 @@
     }
   },
   "overview": {
-    "title": "Workspace Settings",
-    "description": "Manage your organization profile, team access, roles, billing & credits, notification channels, and governance controls.",
-    "categories": {
-      "general": {
-        "badge": "Core",
-        "title": "General Profile & Branding",
-        "description": "Configure workspace brand identity, workspace slug, and cloud logo imagery."
-      },
-      "members": {
-        "badge": "Team",
-        "title": "Members & Access Control",
-        "description": "Invite teammates, audit member roster, and adjust granular role allocations."
-      },
-      "roles": {
-        "badge": "Security",
-        "title": "Roles & RBAC Matrix",
-        "description": "Review granular permissions matrix for Owner, Admin, Member, and Viewer roles."
-      },
-      "notifications": {
-        "badge": "Alerts",
-        "title": "Notification Channels",
-        "description": "Configure in-app, email, and browser Web Push preferences by category."
-      },
-      "billing": {
-        "badge": "Billing",
-        "title": "Billing & Credits",
-        "description": "Purchase one-time workspace AI credit packs and inspect payment receipts."
-      },
-      "advanced": {
-        "badge": "Critical",
-        "title": "Danger Zone & Governance",
-        "description": "Transfer primary workspace ownership or execute permanent organization deletion."
-      }
+    "title": "Workspace settings",
+    "members": "{count, plural, one {# member} other {# members}}",
+    "pending": "{count, plural, one {# pending invitation} other {# pending invitations}}",
+    "systemRoles": "{count, plural, one {# default role} other {# default roles}}",
+    "customRoles": "{count, plural, one {# custom role} other {# custom roles}}",
+    "credits": "{count, plural, one {# credit remaining} other {# credits remaining}}",
+    "muted": "All channels off",
+    "fallback": {
+      "members": "Invite people and assign roles.",
+      "roles": "Choose what each role can do.",
+      "notifications": "Choose which alerts you get and where.",
+      "billing": "Buy AI credits and view receipts."
     }
   },
   "general": {
-    "title": "General Organization Profile",
-    "description": "Manage your organization profile, custom branding, and workspace identifier.",
+    "title": "Workspace profile",
     "badges": {
-      "liveWorkspace": "Live Workspace",
-      "readOnly": "Read-only Scope"
+      "readOnly": "Read only"
     },
     "logo": {
-      "title": "Workspace Brand Identity",
-      "description": "Your organization icon appears across invites, notifications, and navigation dropdowns.",
+      "title": "Workspace logo",
       "uploadAriaLabel": "Upload workspace logo",
       "fileInputAriaLabel": "Workspace logo file",
-      "change": "Change",
       "uploading": "Uploading…",
-      "uploadNew": "Upload New Logo",
-      "remove": "Remove",
-      "hint": "Recommended format: PNG, JPG, WebP, or GIF. Transparent background looks best. Max 5MB.",
+      "remove": "Remove logo",
+      "hint": "PNG, JPG, WebP or GIF · Up to 5 MB",
       "library": {
         "trigger": "Choose from library",
         "title": "Choose a workspace logo",
@@ -84,27 +59,22 @@
         "useAsLogo": "Use as logo"
       }
     },
-    "attributes": {
-      "title": "Organization Attributes",
-      "description": "Primary identifiers and public metadata bound to this tenant context."
-    },
     "fields": {
       "name": {
-        "label": "Organization Name",
+        "label": "Workspace name",
         "placeholder": "e.g. Acme Corporation"
       },
       "slug": {
-        "label": "Workspace Slug",
+        "label": "Workspace handle",
         "placeholder": "acme-corp",
-        "identifier": "Identifier: <value>{slug}</value>",
-        "fallback": "workspace"
+        "hint": "Use lowercase letters, numbers and hyphens."
       },
       "email": {
-        "label": "Administrative Email",
+        "label": "Contact email",
         "placeholder": "team@acme.com"
       },
       "website": {
-        "label": "Official Website",
+        "label": "Website",
         "placeholder": "https://acme.com"
       }
     },

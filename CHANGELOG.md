@@ -18,6 +18,7 @@ Follows [Semantic Versioning](https://semver.org/). When syncing a release into 
 - Guarded `POST /api/admin/system/storage-cleanup` endpoint and matching admin System page control for sweeping queued storage deletions. The background sweep processes up to 20 batches per interval and continues after failed batches. Manual runs process one batch. Each S3 delete has a 10-second deadline, and failed deletions are eligible for retry after five minutes.
 
 ### Changed
+- Workspace and account settings now open General and Profile directly, with a responsive side menu, compact forms and separate logo controls. Existing settings URLs still work. No environment changes or migrations are required.
 - Knowledge extraction now limits each storage download to 60 seconds. Admin queue status reports an unconfigured knowledge queue as unavailable. No environment variables or migrations are required.
 - Tests launched inside `apps/api` and `packages/api-core` use the same isolated PostgreSQL and Redis settings as root tests. Keep both workspace `bunfig.toml` files and `scripts/test-env.ts` together when syncing.
 - Moved internal HTTP helpers to `packages/api-core/src/http/`. Existing `@workspace/api-core` exports are unchanged. No environment changes or migrations are needed.

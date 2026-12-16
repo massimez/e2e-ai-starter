@@ -10,24 +10,8 @@ import { Button } from "@workspace/ui/components/button";
 import { ContentLoader } from "@workspace/ui/components/content-loader";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
-import {
-	SettingsPage,
-	SettingsSection,
-	SettingsSectionContent,
-	SettingsSectionHeader,
-} from "@workspace/ui/components/settings-shell";
 import { sanitizeSlug } from "@workspace/ui/lib/utils";
-import {
-	Building2,
-	Camera,
-	CheckCircle2,
-	Globe,
-	ImagePlus,
-	Loader2,
-	Lock,
-	Mail,
-	Trash2,
-} from "lucide-react";
+import { Camera, Loader2, Lock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -115,98 +99,92 @@ function WorkspaceLogoSection({
 	onRemoveLogo: () => Promise<void>;
 }) {
 	const t = useTranslations("WorkspaceSettings.general.logo");
-	const fallbackInitials = name ? name.charAt(0).toUpperCase() : "W";
-
+	const initials = name
+		.trim()
+		.split(" ")
+		.filter(Boolean)
+		.slice(0, 2)
+		.map((word) => Array.from(word)[0])
+		.join("")
+		.toUpperCase();
+	const busy = isSubmitting || isUploadingLogo;
+	const hintId = useId();
 	return (
-		<SettingsSection>
-			<SettingsSectionHeader
-				description={t("description")}
-				title={t("title")}
-			/>
-			<SettingsSectionContent>
-				<div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+		<div className="flex flex-col items-center border-y py-5 text-center">
+			<div className="group/logo relative">
+				<button
+					aria-describedby={canManageSettings ? hintId : undefined}
+					aria-label={canManageSettings ? t("uploadAriaLabel") : t("title")}
+					className="group ring-border relative block size-24 overflow-hidden rounded-2xl ring-1 transition-shadow focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-500 enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-violet-400"
+					disabled={!canManageSettings || busy}
+					onClick={() => fileInputRef.current?.click()}
+					title={canManageSettings ? t("uploadAriaLabel") : undefined}
+					type="button"
+				>
+					<Avatar className="bg-card size-full rounded-none">
+						{logoUrl ? (
+							<AvatarImage alt="" className="object-contain" src={logoUrl} />
+						) : null}
+						<AvatarFallback className="rounded-none bg-violet-100 text-3xl font-semibold tracking-tight text-violet-900 dark:bg-violet-950 dark:text-violet-200">
+							{initials || "W"}
+						</AvatarFallback>
+					</Avatar>
+					{canManageSettings ? (
+						<span className="absolute inset-0 grid place-items-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+							<Camera aria-hidden="true" className="size-4" />
+						</span>
+					) : null}
+				</button>
+				{canManageSettings && logoUrl ? (
 					<button
-						aria-label={t("uploadAriaLabel")}
-						className="group border-border/70 focus-visible:ring-ring relative h-24 w-24 cursor-pointer overflow-hidden rounded-2xl border-2 p-0 shadow-xs transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:outline-hidden"
-						disabled={!canManageSettings || isUploadingLogo}
-						onClick={() => fileInputRef.current?.click()}
+						aria-label={t("remove")}
+						className="bg-card text-muted-foreground hover:text-destructive focus-visible:outline-ring absolute -end-2 -top-2 grid size-8 place-items-center rounded-full border shadow-xs transition-opacity group-focus-within/logo:opacity-100 group-hover/logo:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 enabled:cursor-pointer disabled:opacity-50 [@media(hover:hover)_and_(pointer:fine)]:size-6 [@media(hover:hover)_and_(pointer:fine)]:opacity-0"
+						disabled={busy}
+						onClick={onRemoveLogo}
+						title={t("remove")}
 						type="button"
 					>
-						<Avatar className="h-full w-full rounded-2xl">
-							{logoUrl ? <AvatarImage alt={name} src={logoUrl} /> : null}
-							<AvatarFallback className="from-primary/20 via-primary/10 to-primary/5 text-primary rounded-2xl bg-linear-to-br text-3xl font-bold">
-								{fallbackInitials}
-							</AvatarFallback>
-						</Avatar>
-
-						{canManageSettings ? (
-							<div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100">
-								<Camera className="h-5 w-5" />
-								<span className="mt-1 text-[10px] font-medium">
-									{t("change")}
-								</span>
-							</div>
-						) : null}
+						<X aria-hidden="true" className="size-3.5" />
 					</button>
-
-					<div className="space-y-3 text-center sm:text-start">
-						<div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
-							<input
-								accept="image/png,image/jpeg,image/webp,image/gif"
-								aria-label={t("fileInputAriaLabel")}
-								className="hidden"
-								disabled={!canManageSettings || isUploadingLogo || isSubmitting}
-								onChange={onLogoUpload}
-								ref={fileInputRef}
-								type="file"
-							/>
-							<Button
-								disabled={!canManageSettings || isUploadingLogo || isSubmitting}
-								onClick={() => fileInputRef.current?.click()}
-								size="sm"
-								type="button"
-								variant="outline"
-							>
-								{isUploadingLogo ? (
-									<>
-										<Loader2 className="me-2 h-4 w-4 animate-spin" />
-										{t("uploading")}
-									</>
-								) : (
-									<>
-										<ImagePlus className="me-2 h-4 w-4" />
-										{t("uploadNew")}
-									</>
-								)}
-							</Button>
-
-							{mediaPicker}
-							{logoUrl ? (
-								<Button
-									disabled={
-										!canManageSettings || isSubmitting || isUploadingLogo
-									}
-									onClick={onRemoveLogo}
-									size="sm"
-									type="button"
-									variant="ghost"
-								>
-									<Trash2 className="text-destructive me-2 h-4 w-4" />
-									{t("remove")}
-								</Button>
-							) : null}
-						</div>
-						<p className="text-muted-foreground text-xs">{t("hint")}</p>
-					</div>
+				) : null}
+			</div>
+			{canManageSettings ? (
+				<div className="mt-2">
+					<input
+						accept="image/png,image/jpeg,image/webp,image/gif"
+						aria-label={t("fileInputAriaLabel")}
+						className="hidden"
+						disabled={busy}
+						onChange={onLogoUpload}
+						ref={fileInputRef}
+						type="file"
+					/>
+					{mediaPicker}
+					<p
+						className="text-muted-foreground text-xs"
+						id={hintId}
+						role="status"
+					>
+						{isUploadingLogo ? t("uploading") : t("hint")}
+					</p>
 				</div>
-			</SettingsSectionContent>
-		</SettingsSection>
+			) : null}
+		</div>
 	);
 }
+
+const profileFields = [
+	{ key: "name", type: "text" },
+	{ key: "slug", type: "text" },
+	{ key: "email", type: "email" },
+	{ key: "website", type: "url" },
+] as const;
 
 function WorkspaceProfileForm({
 	canManageSettings,
 	fields,
+	isDirty,
+	onDiscard,
 	isSubmitting,
 	isUploadingLogo,
 	onFieldChange,
@@ -214,6 +192,8 @@ function WorkspaceProfileForm({
 }: {
 	canManageSettings: boolean;
 	fields: OrgProfileFields;
+	isDirty: boolean;
+	onDiscard: () => void;
 	isSubmitting: boolean;
 	isUploadingLogo: boolean;
 	onFieldChange: <K extends keyof OrgProfileFields>(
@@ -224,153 +204,80 @@ function WorkspaceProfileForm({
 }) {
 	const t = useTranslations("WorkspaceSettings.general");
 	const tCommon = useTranslations("WorkspaceSettings.common");
-	const orgNameId = useId();
-	const orgSlugId = useId();
-	const orgEmailId = useId();
-	const orgWebsiteId = useId();
+	const prefix = useId();
 
 	return (
-		<SettingsSection>
-			<SettingsSectionHeader
-				description={t("attributes.description")}
-				title={t("attributes.title")}
-			/>
-			<SettingsSectionContent>
-				<form className="space-y-6" onSubmit={onSubmit}>
-					<div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-						<div className="space-y-2">
-							<Label
-								className="text-foreground flex items-center gap-1.5 text-xs font-medium"
-								htmlFor={orgNameId}
-							>
-								<Building2 className="text-muted-foreground h-3.5 w-3.5" />
-								{t("fields.name.label")}
+		<form onSubmit={onSubmit}>
+			<div className="space-y-4 py-4">
+				{profileFields.map(({ key, type }) => {
+					const id = `${prefix}-${key}`;
+					return (
+						<div
+							className="grid items-start gap-1.5 @xl:grid-cols-[minmax(9rem,25%)_1fr] @xl:gap-4"
+							key={key}
+						>
+							<Label className="text-sm font-medium @xl:pt-3.5" htmlFor={id}>
+								{t(`fields.${key}.label`)}
 							</Label>
-							<Input
-								disabled={!canManageSettings || isSubmitting}
-								id={orgNameId}
-								onChange={(e) => onFieldChange("name", e.target.value)}
-								placeholder={t("fields.name.placeholder")}
-								required
-								value={fields.name}
-							/>
-						</div>
-
-						<div className="space-y-2">
-							<Label
-								className="text-foreground flex items-center gap-1.5 text-xs font-medium"
-								htmlFor={orgSlugId}
-							>
-								{t("fields.slug.label")}
-							</Label>
-							<div className="relative">
+							<div className="min-w-0 space-y-1.5">
 								<Input
-									dir="ltr"
+									aria-describedby={key === "slug" ? `${id}-hint` : undefined}
+									className="bg-card border-foreground/20 h-12 rounded-lg px-4 shadow-none focus-visible:border-violet-600 focus-visible:ring-violet-500/20 md:text-base"
+									dir={key === "name" ? undefined : "ltr"}
 									disabled={!canManageSettings || isSubmitting}
-									id={orgSlugId}
-									onChange={(e) => onFieldChange("slug", e.target.value)}
-									placeholder={t("fields.slug.placeholder")}
-									required
-									value={fields.slug}
+									id={id}
+									onChange={(e) => onFieldChange(key, e.target.value)}
+									placeholder={t(`fields.${key}.placeholder`)}
+									required={key === "name" || key === "slug"}
+									type={type}
+									value={fields[key]}
 								/>
+								{key === "slug" ? (
+									<p
+										className="text-muted-foreground text-xs"
+										id={`${id}-hint`}
+									>
+										{t("fields.slug.hint")}
+									</p>
+								) : null}
 							</div>
-							<p className="text-muted-foreground font-mono text-[11px]">
-								{t.rich("fields.slug.identifier", {
-									slug: fields.slug || t("fields.slug.fallback"),
-									value: (chunks) => (
-										<bdi className="text-foreground" dir="ltr">
-											{chunks}
-										</bdi>
-									),
-								})}
-							</p>
 						</div>
-
-						<div className="space-y-2">
-							<Label
-								className="text-foreground flex items-center gap-1.5 text-xs font-medium"
-								htmlFor={orgEmailId}
-							>
-								<Mail className="text-muted-foreground h-3.5 w-3.5" />
-								{t("fields.email.label")}
-							</Label>
-							<Input
-								dir="ltr"
-								disabled={!canManageSettings || isSubmitting}
-								id={orgEmailId}
-								onChange={(e) => onFieldChange("email", e.target.value)}
-								placeholder={t("fields.email.placeholder")}
-								type="email"
-								value={fields.email}
-							/>
-						</div>
-
-						<div className="space-y-2">
-							<Label
-								className="text-foreground flex items-center gap-1.5 text-xs font-medium"
-								htmlFor={orgWebsiteId}
-							>
-								<Globe className="text-muted-foreground h-3.5 w-3.5" />
-								{t("fields.website.label")}
-							</Label>
-							<Input
-								dir="ltr"
-								disabled={!canManageSettings || isSubmitting}
-								id={orgWebsiteId}
-								onChange={(e) => onFieldChange("website", e.target.value)}
-								placeholder={t("fields.website.placeholder")}
-								type="url"
-								value={fields.website}
-							/>
-						</div>
-					</div>
-
-					{canManageSettings ? (
-						<div className="border-border/50 flex items-center justify-end border-t pt-5">
-							<Button
-								disabled={isSubmitting || isUploadingLogo}
-								size="sm"
-								type="submit"
-								variant="primary"
-							>
-								{isSubmitting ? (
-									<>
-										<Loader2 className="me-2 h-4 w-4 animate-spin" />
-										{tCommon("saving")}
-									</>
-								) : (
-									tCommon("saveChanges")
-								)}
-							</Button>
-						</div>
+					);
+				})}
+			</div>
+			{canManageSettings ? (
+				<div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+					{isDirty ? (
+						<Button
+							className="@max-lg:flex-1"
+							disabled={isSubmitting}
+							onClick={onDiscard}
+							size="lg"
+							type="button"
+							variant="ghost"
+						>
+							{tCommon("discard")}
+						</Button>
 					) : null}
-				</form>
-			</SettingsSectionContent>
-		</SettingsSection>
-	);
-}
-
-function WorkspaceAccessBadge({
-	canManageSettings,
-}: {
-	canManageSettings: boolean;
-}) {
-	const t = useTranslations("WorkspaceSettings.general.badges");
-	return canManageSettings ? (
-		<Badge
-			className="gap-1 border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-			variant="outline"
-		>
-			<CheckCircle2 aria-hidden="true" className="size-3" />{" "}
-			{t("liveWorkspace")}
-		</Badge>
-	) : (
-		<Badge
-			className="gap-1 border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-			variant="outline"
-		>
-			<Lock aria-hidden="true" className="size-3" /> {t("readOnly")}
-		</Badge>
+					<Button
+						className="bg-violet-600 text-white hover:bg-violet-700 focus-visible:ring-violet-500 @max-lg:flex-1"
+						disabled={!isDirty || isSubmitting || isUploadingLogo}
+						size="lg"
+						type="submit"
+						variant="primary"
+					>
+						{isSubmitting ? (
+							<>
+								<Loader2 aria-hidden="true" className="size-5 animate-spin" />
+								{tCommon("saving")}
+							</>
+						) : (
+							tCommon("saveChanges")
+						)}
+					</Button>
+				</div>
+			) : null}
+		</form>
 	);
 }
 
@@ -488,42 +395,16 @@ function GeneralSettingsForm({
 	const initial = extractProfileFields(
 		fullOrg?.id === activeOrgId ? fullOrg : activeOrg
 	);
-	const [fields, setFields] = useState<OrgProfileFields>(initial.fields);
-	const [logoUrl, setLogoUrl] = useState<string | null>(initial.logoUrl);
-	const [isDirty, setIsDirty] = useState(false);
-	const hasFullOrgSyncedRef = useRef(fullOrg?.id === activeOrgId);
+	const [edits, setEdits] = useState<Partial<OrgProfileFields>>({});
+	const fields = { ...initial.fields, ...edits };
+	const isDirty = profileFields.some(
+		({ key }) => fields[key] !== initial.fields[key]
+	);
+	const [logoUrl, setLogoUrl] = useState(initial.logoUrl);
 
 	useEffect(() => {
-		if (fullOrg && fullOrg.id === activeOrgId) {
-			if (!hasFullOrgSyncedRef.current) {
-				hasFullOrgSyncedRef.current = true;
-				const next = extractProfileFields(fullOrg);
-				if (isDirty) {
-					setFields((prev) => ({
-						...prev,
-						email: prev.email || next.fields.email,
-						website: prev.website || next.fields.website,
-					}));
-				} else {
-					setFields(next.fields);
-					setLogoUrl(next.logoUrl);
-				}
-			} else if (!isDirty) {
-				const next = extractProfileFields(fullOrg);
-				setFields(next.fields);
-				setLogoUrl(next.logoUrl);
-			}
-			return;
-		}
-		if (activeOrg && activeOrg.id === activeOrgId && !isDirty) {
-			setFields((prev) => ({
-				...prev,
-				name: activeOrg.name || "",
-				slug: activeOrg.slug || "",
-			}));
-			setLogoUrl(activeOrg.logo ?? null);
-		}
-	}, [activeOrg, activeOrgId, fullOrg, isDirty]);
+		setLogoUrl(initial.logoUrl);
+	}, [initial.logoUrl]);
 
 	const {
 		fileInputRef,
@@ -537,13 +418,22 @@ function GeneralSettingsForm({
 		key: K,
 		value: OrgProfileFields[K]
 	) => {
-		setIsDirty(true);
-		setFields((prev) => ({ ...prev, [key]: value }));
+		setEdits((prev) => {
+			if (value !== initial.fields[key]) {
+				return { ...prev, [key]: value };
+			}
+			const { [key]: _restored, ...remaining } = prev;
+			return remaining;
+		});
 	};
 
 	const handleSaveProfile = async (e: React.FormEvent) => {
 		e.preventDefault();
-		if (!activeOrgId || isUploadingLogo) {
+		if (
+			!(activeOrgId && canManageSettings && isDirty) ||
+			isSubmitting ||
+			isUploadingLogo
+		) {
 			return;
 		}
 
@@ -560,7 +450,6 @@ function GeneralSettingsForm({
 
 		try {
 			await updateOrganization({
-				logo: logoUrl,
 				metadata: {
 					email: fields.email.trim(),
 					website: fields.website.trim(),
@@ -569,8 +458,7 @@ function GeneralSettingsForm({
 				organizationId: activeOrgId,
 				slug: formattedSlug,
 			});
-			setIsDirty(false);
-			setFields((prev) => ({ ...prev, slug: formattedSlug }));
+			setEdits({});
 			toast.success(t("toasts.profileUpdated"));
 		} catch (error) {
 			toast.error(
@@ -605,8 +493,10 @@ function GeneralSettingsForm({
 			<WorkspaceProfileForm
 				canManageSettings={canManageSettings}
 				fields={fields}
+				isDirty={isDirty}
 				isSubmitting={isSubmitting}
 				isUploadingLogo={isUploadingLogo}
+				onDiscard={() => setEdits({})}
 				onFieldChange={handleFieldChange}
 				onSubmit={handleSaveProfile}
 			/>
@@ -631,13 +521,16 @@ export default function GeneralSettingsPage() {
 	}
 
 	return (
-		<SettingsPage
-			description={t("description")}
-			title={t("title")}
-			titleAccessory={
-				<WorkspaceAccessBadge canManageSettings={canManageSettings} />
-			}
-		>
+		<div className="@container">
+			<header className="flex flex-wrap items-center gap-3 pb-5">
+				<h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+				{!canManageSettings && (
+					<Badge className="gap-1" variant="outline">
+						<Lock aria-hidden="true" className="size-3" />{" "}
+						{t("badges.readOnly")}
+					</Badge>
+				)}
+			</header>
 			<GeneralSettingsForm
 				activeOrg={activeOrg}
 				activeOrgId={activeOrgId}
@@ -646,6 +539,6 @@ export default function GeneralSettingsPage() {
 				fullOrg={fullOrg}
 				key={activeOrgId ?? "none"}
 			/>
-		</SettingsPage>
+		</div>
 	);
 }

@@ -10,11 +10,6 @@ import { ContentLoader } from "@workspace/ui/components/content-loader";
 import { ErrorState } from "@workspace/ui/components/error-state";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
-import {
-	SettingsSection,
-	SettingsSectionContent,
-	SettingsSectionHeader,
-} from "@workspace/ui/components/settings-shell";
 import { useTranslations } from "next-intl";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -66,25 +61,38 @@ function ProfileEditor({ user }: { user: ProfileUser }) {
 		}
 	}
 	return (
-		<form className="space-y-6" onSubmit={save}>
-			<div className="flex items-center gap-4">
-				<Avatar className="size-14">
-					<AvatarImage alt="" src={user.image || undefined} />
-					<AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
-				</Avatar>
-				<div className="min-w-0">
-					<p className="text-sm font-medium">{t("signInEmail")}</p>
-					<p className="text-muted-foreground text-sm break-all">
-						<bdi dir="ltr">{user.email}</bdi>
-					</p>
+		<form className="space-y-4" onSubmit={save}>
+			<div className="grid items-center gap-3 border-b py-4 @xl:grid-cols-[32%_1fr] @xl:gap-5">
+				<p className="hidden text-sm font-medium @xl:block">
+					{t("signInEmail")}
+				</p>
+				<div className="flex min-w-0 items-center gap-3 @max-xl:justify-center">
+					<Avatar className="size-12">
+						<AvatarImage alt="" src={user.image || undefined} />
+						<AvatarFallback className="bg-violet-100 text-lg font-semibold text-violet-900 dark:bg-violet-950 dark:text-violet-200">
+							{user.name.charAt(0).toUpperCase()}
+						</AvatarFallback>
+					</Avatar>
+					<div className="min-w-0">
+						<p className="text-muted-foreground text-xs @xl:hidden">
+							{t("signInEmail")}
+						</p>
+						<p className="text-sm break-all">
+							<bdi dir="ltr">{user.email}</bdi>
+						</p>
+					</div>
 				</div>
 			</div>
-			<fieldset className="grid gap-5 sm:grid-cols-2" disabled={saving}>
+			<fieldset className="min-w-0 space-y-4" disabled={saving}>
 				{fields.map(({ key, autoComplete }) => (
-					<div className="space-y-2" key={key}>
+					<div
+						className="grid items-center gap-1.5 @xl:grid-cols-[32%_1fr] @xl:gap-5"
+						key={key}
+					>
 						<Label htmlFor={key}>{t(key)}</Label>
 						<Input
 							autoComplete={autoComplete}
+							className="bg-card h-12 rounded-lg px-4 shadow-none focus-visible:border-violet-500 focus-visible:ring-violet-500/15 md:text-base"
 							id={key}
 							name={key}
 							onChange={(event) => {
@@ -102,9 +110,16 @@ function ProfileEditor({ user }: { user: ProfileUser }) {
 					{error}
 				</p>
 			)}
-			<Button disabled={!(changed && firstName) || saving} type="submit">
-				{saving ? t("saving") : t("saveChanges")}
-			</Button>
+			<div className="flex justify-end border-t pt-4">
+				<Button
+					className="@max-lg:w-full"
+					disabled={!(changed && firstName) || saving}
+					size="lg"
+					type="submit"
+				>
+					{saving ? t("saving") : t("saveChanges")}
+				</Button>
+			</div>
 		</form>
 	);
 }
@@ -134,10 +149,5 @@ export function ProfileForm() {
 			/>
 		);
 	}
-	return (
-		<SettingsSection>
-			<SettingsSectionHeader title={t("sectionTitle")} />
-			<SettingsSectionContent>{content}</SettingsSectionContent>
-		</SettingsSection>
-	);
+	return content;
 }

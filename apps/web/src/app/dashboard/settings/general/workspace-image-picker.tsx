@@ -23,7 +23,6 @@ import {
 	orgHeadersInit,
 	parseApiData,
 } from "@workspace/web-core/api-client";
-import { Images } from "lucide-react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -172,8 +171,12 @@ export function WorkspaceImagePicker({
 			open={open}
 		>
 			<DialogTrigger asChild>
-				<Button disabled={disabled} size="sm" type="button" variant="outline">
-					<Images aria-hidden="true" className="me-2 size-4" />
+				<Button
+					className="h-9 px-2 text-sm text-violet-700 underline-offset-4 hover:underline dark:text-violet-300"
+					disabled={disabled}
+					type="button"
+					variant="link"
+				>
 					{t("trigger")}
 				</Button>
 			</DialogTrigger>
