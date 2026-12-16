@@ -9,6 +9,7 @@ import {
 	SettingsSectionHeader,
 } from "@workspace/ui/components/settings-shell";
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import { StatCard, StatSummary } from "@workspace/ui/components/stat-summary";
 import {
 	Table,
 	TableBody,
@@ -24,10 +25,8 @@ import {
 	ArrowUpRight,
 	Building2,
 	CreditCard,
-	HardDrive,
 	RefreshCw,
 	ScrollText,
-	ShieldAlert,
 	Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -36,86 +35,66 @@ import {
 	useAdminOverview,
 } from "@/lib/admin-hooks";
 
-function MetricCard({
-	detail,
-	icon: Icon,
-	label,
-	tone = "default",
-	value,
-}: {
-	detail: string;
-	icon: typeof Users;
-	label: string;
-	tone?: "default" | "warning";
-	value: string;
-}) {
-	return (
-		<div className="border-border bg-card rounded-xl border p-4 shadow-2xs">
-			<div className="flex items-center justify-between gap-2">
-				<span className="text-muted-foreground text-xs font-medium">
-					{label}
-				</span>
-				<Icon
-					aria-hidden="true"
-					className={
-						tone === "warning"
-							? "size-4 text-amber-600 dark:text-amber-400"
-							: "text-muted-foreground size-4"
-					}
-				/>
-			</div>
-			<p className="mt-2 font-mono text-2xl font-semibold tracking-tight">
-				{value}
-			</p>
-			<p className="text-muted-foreground mt-1 text-xs">{detail}</p>
-		</div>
-	);
-}
-
 function MetricsGrid({
 	metrics,
 }: {
 	metrics: AdminOverviewResponse["metrics"] | undefined;
 }) {
-	if (!metrics) {
-		return (
-			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-				<Skeleton className="h-28 w-full rounded-xl" />
-				<Skeleton className="h-28 w-full rounded-xl" />
-				<Skeleton className="h-28 w-full rounded-xl" />
-				<Skeleton className="h-28 w-full rounded-xl" />
-			</div>
-		);
-	}
+	const storagePercent =
+		metrics && metrics.totalStorageLimitBytes > 0
+			? (metrics.totalStorageUsedBytes / metrics.totalStorageLimitBytes) * 100
+			: undefined;
 
 	return (
-		<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-			<MetricCard
-				detail={`${metrics.verifiedUsers} verified · ${metrics.twoFactorAdoptionPercent}% 2FA · ${metrics.platformAdmins} admins`}
-				icon={Users}
-				label="Total Users"
-				value={metrics.totalUsers.toLocaleString()}
+		<StatSummary>
+			<StatCard
+				helper={
+					metrics &&
+					`${metrics.verifiedUsers.toLocaleString()} verified · ${metrics.twoFactorAdoptionPercent}% 2FA · ${metrics.platformAdmins.toLocaleString()} admins`
+				}
+				isLoading={!metrics}
+				label="Total users"
+				value={metrics?.totalUsers.toLocaleString() ?? "—"}
 			/>
-			<MetricCard
-				detail={`${metrics.activeSessions.toLocaleString()} active sessions · ${metrics.bannedUsers} banned`}
-				icon={Building2}
+			<StatCard
+				helper={
+					metrics &&
+					`${metrics.activeSessions.toLocaleString()} active sessions · ${metrics.bannedUsers.toLocaleString()} banned users`
+				}
+				isLoading={!metrics}
 				label="Organizations"
-				value={metrics.totalOrganizations.toLocaleString()}
+				value={metrics?.totalOrganizations.toLocaleString() ?? "—"}
 			/>
-			<MetricCard
-				detail={`${formatBytes(metrics.totalStorageLimitBytes)} allocated · ${metrics.committedFiles.toLocaleString()} files`}
-				icon={HardDrive}
-				label="Storage Used"
-				value={formatBytes(metrics.totalStorageUsedBytes)}
+			<StatCard
+				helper={
+					metrics &&
+					`${formatBytes(metrics.totalStorageLimitBytes)} allocated · ${metrics.committedFiles.toLocaleString()} files`
+				}
+				isLoading={!metrics}
+				label="Storage used"
+				utilization={storagePercent}
+				value={metrics ? formatBytes(metrics.totalStorageUsedBytes) : "—"}
 			/>
-			<MetricCard
-				detail={`${metrics.securityEvents24h.toLocaleString()} security denials in 24h`}
-				icon={ShieldAlert}
-				label="Audit Events (24h)"
-				tone={metrics.securityEvents24h > 0 ? "warning" : "default"}
-				value={metrics.auditEvents24h.toLocaleString()}
+			<StatCard
+				helper={
+					metrics && (
+						<span
+							className={
+								metrics.securityEvents24h > 0
+									? "font-medium text-amber-700 dark:text-amber-400"
+									: undefined
+							}
+						>
+							{metrics.securityEvents24h.toLocaleString()} security{" "}
+							{metrics.securityEvents24h === 1 ? "denial" : "denials"}
+						</span>
+					)
+				}
+				isLoading={!metrics}
+				label="Audit events (24h)"
+				value={metrics?.auditEvents24h.toLocaleString() ?? "—"}
 			/>
-		</div>
+		</StatSummary>
 	);
 }
 
